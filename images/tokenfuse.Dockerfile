@@ -19,7 +19,7 @@ RUN cargo build --release -p tokenfuse-gateway -p tokenfuse-cloud
 
 # Debian slim rather than distroless: these link against system OpenSSL, and
 # swapping that for rustls is a change to the stack, not to its packaging.
-FROM debian:12-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates libssl3 \
  && rm -rf /var/lib/apt/lists/* \
