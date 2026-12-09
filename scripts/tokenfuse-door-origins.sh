@@ -32,7 +32,9 @@ PINS = {
 }
 GATEWAY = ["http://tokenfuse-gateway:4100", "http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100"]
 BROKER = ["http://tokenfuse-mcp-broker:4200", "http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200"]
-WARDRYX = GATEWAY + BROKER
+# The Bedrock door (CLAUDE.md invariant 100), opt-in; wardryx names its origins on every cluster.
+BEDROCK = ["http://tokenfuse-gateway-bedrock:4100", "http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100"]
+WARDRYX = GATEWAY + BROKER + BEDROCK
 ORIGIN = re.compile(r"^https?://[a-z0-9.-]+(:[0-9]{1,5})?$")
 bad = []
 
@@ -78,8 +80,10 @@ def check_list(label, doc, name, expected, must_contain=None):
 
 p10 = read("manifests/10-planes.yaml")
 p52 = read("manifests/52-tokenfuse-mcp-broker.yaml")
+p61 = read("manifests/61-tokenfuse-gateway-bedrock.yaml")
 
-for path, text in (("manifests/10-planes.yaml", p10), ("manifests/52-tokenfuse-mcp-broker.yaml", p52)):
+for path, text in (("manifests/10-planes.yaml", p10), ("manifests/52-tokenfuse-mcp-broker.yaml", p52),
+                   ("manifests/61-tokenfuse-gateway-bedrock.yaml", p61)):
     found = re.findall(r"image: ghcr\.io/taipanbox/(tokenfuse(?:-control-plane)?):([^@\s]+)@(sha256:[0-9a-f]{64})", live(text))
     if not found:
         print(f"FAIL {path} names no tokenfuse image: the tokenfuse pin is measured NOTHING")
@@ -108,10 +112,17 @@ if br is None:
 for n in ("TOKENFUSE_DELEGATION_ORIGINS", "TOKENFUSE_MCP_PROOF_ORIGINS"):
     check_list("tokenfuse-mcp-broker", br, n, BROKER, must_contain=env_value(br, "TOKENFUSE_DELEGATION_URL"))
 
+bd = deployment(p61, "tokenfuse-gateway-bedrock")
+if bd is None:
+    print("FAIL manifests/61-tokenfuse-gateway-bedrock.yaml has no tokenfuse-gateway-bedrock Deployment: the Bedrock door's origins are measured NOTHING")
+    sys.exit(1)
+check_list("tokenfuse-gateway-bedrock", bd, "TOKENFUSE_DELEGATION_ORIGINS", BEDROCK,
+           must_contain=env_value(bd, "TOKENFUSE_DELEGATION_URL"))
+
 if bad:
     for b in bad:
         print("FAIL " + b)
     print(f"{len(bad)} problem(s). See CLAUDE.md invariant 74.")
     sys.exit(1)
-print("OK: the stack runs tokenfuse v1.28.0 by tag and digest; each tokenfuse door names only its own two origins, wardryx's agent-token door names their union, and every entry is an origin.")
+print("OK: the stack runs tokenfuse v1.28.0 by tag and digest; each tokenfuse door (the Bedrock door too) names only its own two origins, wardryx's agent-token door names their union, and every entry is an origin.")
 PY

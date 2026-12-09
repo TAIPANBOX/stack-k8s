@@ -157,9 +157,10 @@ vouchryx_federation_settle() {
     vxf_agents_ok "$td"
     enrolled="$(k_ "-n $VXF_NS get configmap vouchryx-agents -o jsonpath='{.data.agents}'" 2>/dev/null)" \
       || die "could not read ConfigMap vouchryx-agents to check the peer agents against the agents enrolled here. Nothing was applied."
+    enrolled="$(printf '%s\n' "$enrolled" | cut -d'|' -f1 | sed 's/[[:space:]]//g')"
     while IFS= read -r id; do
       [ -n "$id" ] || continue
-      if printf '%s\n' "$enrolled" | cut -d'|' -f1 | sed 's/[[:space:]]//g' | grep -qxF "$id"; then
+      if grep -qxF "$id" <<<"$enrolled"; then
         die "VOUCHRYX_PEER_AGENTS: '$id' is already enrolled here; a peer's agent must be an agent of its own, or vouchryx refuses the duplicate and stops. Nothing was applied."
       fi
       peer_agents="$peer_agents$id|$VXF_UNIT|$VXF_ORG|workload:$VOUCHRYX_PEER_ISSUER#$id"$'\n'

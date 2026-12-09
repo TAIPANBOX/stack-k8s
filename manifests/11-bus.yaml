@@ -93,6 +93,7 @@ data:
     	tokenfuse.ndjson:20010 \
     	tokenfuse-cloud.ndjson:20013 \
     	tokenfuse-mcp.ndjson:20012 \
+    	tokenfuse-openai.ndjson:20011 \
     	wardryx.ndjson:20001 \
     	vouchryx.ndjson:20002 \
     	typryx.ndjson:20005 \
@@ -145,6 +146,9 @@ data:
     # make it as root.
     own_dir "$B/focus" 10003 2751
     own_dir "$B/focus/gateway" 20010 2775
+    # The Bedrock door's own folder (CLAUDE.md invariant 100), made on every cluster so the console finds it
+    # when it starts, whether or not the door runs; its focus-export (uid 20011) writes there.
+    own_dir "$B/focus/gateway-bedrock" 20011 2775
 
     # Keyryx custody's own stream (keyryx v0.2.0, CLAUDE.md invariant 97), beside the bus and not in it: custody
     # writes its announcements only into a regular file that its own uid owns, so the file cannot be one of the
@@ -181,7 +185,7 @@ spec:
         runAsUser: 20000
         runAsGroup: 10001
         # every producer's group, so the owner can give each stream to its producer (chgrp)
-        supplementalGroups: [20001, 20002, 20005, 20010, 20012, 20013, 20020, 20030, 20040, 10002, 10003, 20101]
+        supplementalGroups: [20001, 20002, 20005, 20010, 20011, 20012, 20013, 20020, 20030, 20040, 10002, 10003, 20101]
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: owner

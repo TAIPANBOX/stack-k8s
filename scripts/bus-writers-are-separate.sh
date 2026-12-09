@@ -67,6 +67,7 @@ WRITERS = {
                                 ("manifests/49-costcrew.yaml", "CronJob", "costcrew-crew", "crew")]),
     "typryx.ndjson": (20005, [("manifests/51-typryx.yaml", "Deployment", "typryx", "typryx")]),
     "tokenfuse-mcp.ndjson": (20012, [("manifests/52-tokenfuse-mcp-broker.yaml", "Deployment", "tokenfuse-mcp-broker", "broker")]),
+    "tokenfuse-openai.ndjson": (20011, [("manifests/61-tokenfuse-gateway-bedrock.yaml", "Deployment", "tokenfuse-gateway-bedrock", "gateway")]),
     "vouchryx.ndjson": (20002, [("manifests/54-delegation.yaml", "Deployment", "vouchryx", "vouchryx")]),
 }
 PRODUCER_GIDS = {gid for gid, _ in WRITERS.values()} | {20101}
@@ -74,6 +75,8 @@ CONFORM = ("manifests/40-routines-and-secrets.yaml", "CronJob", "agent-conform",
 # The gateway's FOCUS export (CLAUDE.md invariant 95): focus-export writes focus/gateway, the costcrew
 # console reads focus/, and nobody else mounts either.
 FOCUS_WRITER = ("manifests/10-planes.yaml", "Deployment", "tokenfuse-gateway", "focus-export")
+# The Bedrock door's focus-export writes its own folder, focus/gateway-bedrock (CLAUDE.md invariant 100).
+FOCUS_WRITER_BEDROCK = ("manifests/61-tokenfuse-gateway-bedrock.yaml", "Deployment", "tokenfuse-gateway-bedrock", "focus-export")
 FOCUS_READER = ("manifests/49-costcrew.yaml", "Deployment", "costcrew", "costcrew")
 # Keyryx custody's own stream (CLAUDE.md invariant 97): keyryx v0.2.0 writes only into a file its own uid owns,
 # so custody makes keyryx-custody.ndjson in custody/, beside the bus, through group 20101. Only custody's own
@@ -240,6 +243,10 @@ for f, d, spec, vols, claim_ro in bus_pods:
                 if sub == "focus/gateway":
                     if (f, kind, name, cname) != FOCUS_WRITER or ckind != "container" or ro:
                         bad.append(f"{where}: mounts subPath focus/gateway, which only the gateway's focus-export writes")
+                    continue
+                if sub == "focus/gateway-bedrock":
+                    if (f, kind, name, cname) != FOCUS_WRITER_BEDROCK or ckind != "container" or ro:
+                        bad.append(f"{where}: mounts subPath focus/gateway-bedrock, which only the Bedrock door's focus-export writes")
                     continue
                 if sub == "focus":
                     if (f, kind, name, cname) != FOCUS_READER or ckind != "container" or not ro:

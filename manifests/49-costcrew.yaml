@@ -116,7 +116,7 @@ spec:
         - name: bus-ready
           image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
           securityContext: { runAsNonRoot: true, runAsUser: 10003, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
-          command: ["sh", "-c", "i=0; until [ -f /bus/streams/.layout ] && [ \"$(stat -c %u:%g:%a /bus/focus/gateway 2>/dev/null)\" = 20000:20010:2775 ]; do i=$((i+1)); if [ $i -gt 300 ]; then echo 'streams/.layout or focus/gateway is not there: the bus-owner Job has not made the bus'; exit 1; fi; sleep 2; done"]
+          command: ["sh", "-c", "i=0; until [ -f /bus/streams/.layout ] && [ \"$(stat -c %u:%g:%a /bus/focus/gateway 2>/dev/null)\" = 20000:20010:2775 ] && [ \"$(stat -c %u:%g:%a /bus/focus/gateway-bedrock 2>/dev/null)\" = 20000:20011:2775 ]; do i=$((i+1)); if [ $i -gt 300 ]; then echo 'streams/.layout, focus/gateway or focus/gateway-bedrock is not there: the bus-owner Job has not made the bus'; exit 1; fi; sleep 2; done"]
           volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
       containers:
         - name: costcrew
@@ -162,6 +162,12 @@ spec:
             - name: COSTCREW_OWNER
               valueFrom:
                 configMapKeyRef: { name: stack-wiring, key: COSTCREW_OWNER, optional: true }
+            # The Bedrock door's FOCUS folder (CLAUDE.md invariant 100), set as the environment twin and never as
+            # the flag -focus-dir-bedrock: the costcrew pinned here, v0.11.0, does not know that flag and an unknown
+            # flag stops the console at start, while an environment value it does not read is ignored. The release
+            # that reads it (costcrew invariant 115) picks the folder up with no change here. The bus owner makes
+            # the folder on every cluster, and bus-ready above waits for it, so it exists whether or not the door runs.
+            - { name: COSTCREW_FOCUS_DIR_BEDROCK, value: "/var/lib/stack/focus/gateway-bedrock" }
           ports: [{ name: http, containerPort: 8321 }]
           volumeMounts:
             # Read-write: this plane APPENDS its stream here. idryx mounts the

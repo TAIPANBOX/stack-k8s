@@ -1165,6 +1165,47 @@ No named exception remains. The scheduled CostCrew run (the CronJob `costcrew-cr
 `49-costcrew.yaml`, which is opt-in) presents its own client key, `costcrew-client-key`, and holds no
 provider key. CLAUDE.md invariant 53 holds the rule and the gate that checks it.
 
+## The Bedrock door (opt-in)
+
+A second gateway can sit in front of Amazon Bedrock, on the OpenAI wire, for agents that should run on
+models AWS hosts. It is off unless you ask for it:
+
+```bash
+./deploy.sh ... --with-bedrock --bedrock-key-file /path/to/the/bedrock-api-key
+```
+
+`deploy-gcp.sh` and `deploy-aws.sh` take the same two flags. The door is
+`tokenfuse-gateway-bedrock:4100`, it forwards to
+`https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/chat/completions`, and an agent names the
+model in its request body. Three models are wired in our runs: `openai.gpt-oss-20b-1:0`,
+`openai.gpt-oss-120b-1:0` and `amazon.nova-2-lite-v1:0`. Bedrock decides which models your account may
+call in that region; the door does not.
+
+What it shares with the first gateway, and what it keeps for itself:
+
+- The same image by tag and digest, and every hardened setting at the same value: the firewall in
+  enforce, the PII scanners in shadow, the run-budget ceiling, wardryx in enforce failing closed, the
+  semantic cache off, strict identity, agent tokens required, the same security context and a memory
+  limit. `--run-budget-ceiling`, `--firewall` and `--pii-mode` move the door with the first gateway.
+- The Bedrock API key is read from your file once, sent on stdin and made into the Secret
+  `gateway-bedrock-upstream-key`, which only the door mounts, as a file. It is never printed and never a
+  value in a manifest. A re-run keeps the Secret; to replace the key, delete it and deploy again.
+- Client keys and an identity map of its own (`gateway-bedrock-client-keys`,
+  `gateway-bedrock-identity-map`), minted on the first run: a unit's monthly counter lives in one gateway
+  process, so a unit shared with the first door would get its cap twice. The door admits no static key,
+  so an agent calls it with its own agent token, as it calls the first gateway.
+- Its own traces (`traces/gateway-bedrock`), its own stream on the bus (`tokenfuse-openai.ndjson`, which
+  heraldyx and idryx read as source `tokenfuse`) and its own FOCUS export, `focus/gateway-bedrock`, which
+  the CostCrew console reads beside the first gateway's folder. The bus owner makes that folder on every
+  cluster, so the console starts the same way whether or not the door runs. The console is pointed at it
+  through `COSTCREW_FOCUS_DIR_BEDROCK`; the CostCrew release pinned here reads the folder once it carries
+  that setting, and ignores it until then.
+
+TokenFuse's price book has no Bedrock rows for these models yet, so each call is charged at the book's
+fallback price, which is higher than what AWS bills. A run without `--with-bedrock` removes a door an
+earlier run left, and keeps its Secrets and map. CLAUDE.md invariant 100 holds all of this, and
+`scripts/bedrock-door-is-hardened.sh` checks it.
+
 ## Agent tokens
 
 An agent holds its own short-lived token, bound to a proof key, and the doors check it. The gateway and

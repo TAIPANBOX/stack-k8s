@@ -6312,6 +6312,52 @@ run_case "vouchryx-issuer: a comment in the library is reworded (must pass)" pas
 	"$VXF" \
 	"$(py 'edit("lib/vouchryx-federation.sh", "# Two issuers are the same when they differ only by a trailing slash.", "# Two issuers are one issuer when only a trailing slash tells them apart.")')"
 
+BRD=./scripts/bedrock-door-is-hardened.sh
+run_case "bedrock-door: the kustomization lists the door" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/kustomization.yaml", "  - 58-agent-tokens-network.yaml\n", "  - 58-agent-tokens-network.yaml\n  - 61-tokenfuse-gateway-bedrock.yaml\n")')" \
+	"lists the Bedrock door, so every default deploy runs it"
+run_case "bedrock-door: a run without the flag leaves the door behind" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "      k_ \"delete --ignore-not-found -f -\" < \"$root/$BRD_MANIFEST\" >/dev/null \\\n", "      true \\\n")')" \
+	"does not remove it"
+run_case "bedrock-door: the door's firewall drops to shadow" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "            - \x7b name: TOKENFUSE_FIREWALL, value: \"enforce\" \x7d\n", "            - \x7b name: TOKENFUSE_FIREWALL, value: \"shadow\" \x7d\n")')" \
+	"the door's TOKENFUSE_FIREWALL is"
+run_case "bedrock-door: the door's wardryx fails open" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "TOKENFUSE_WARDRYX_FAILMODE, value: \"closed\"", "TOKENFUSE_WARDRYX_FAILMODE, value: \"open\"")')" \
+	"the door's TOKENFUSE_WARDRYX_FAILMODE is"
+run_case "bedrock-door: the door loses its memory limit" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "            requests: \x7b cpu: 50m, memory: 96Mi \x7d\n            limits: \x7b memory: 512Mi \x7d\n", "            requests: \x7b cpu: 50m, memory: 96Mi \x7d\n")')" \
+	"container has no memory limit"
+run_case "bedrock-door: the key is printed by the settle" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "  value=\"\"\n  note \"Bedrock key: Secret", "  note \"key $value\"\n  value=\"\"\n  note \"Bedrock key: Secret")')" \
+	"the Bedrock key was printed or passed as an argument"
+run_case "bedrock-door: the door reads the first gateway's provider Secret" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "secret: \x7b secretName: gateway-bedrock-upstream-key,", "secret: \x7b secretName: gateway-upstream-key,")')" \
+	"not read only under a required mount of Secret gateway-bedrock-upstream-key"
+run_case "bedrock-door: costcrew is given the -focus-dir-bedrock flag" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/49-costcrew.yaml", "            - \"-focus-replace-generated\"\n", "            - \"-focus-replace-generated\"\n            - \"-focus-dir-bedrock\"\n            - \"/var/lib/stack/focus/gateway-bedrock\"\n")')" \
+	"a flag the pinned v0.11.0 does not know"
+run_case "bedrock-door: the bus owner stops making the door's folder" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/11-bus.yaml", "    own_dir \"$B/focus/gateway-bedrock\" 20011 2775\n", "")')" \
+	"does not make focus/gateway-bedrock"
+run_case "bedrock-door: the door's manifest is taken away (measured nothing)" fail \
+	"$BRD" \
+	"$(py 'import os
+os.remove("manifests/61-tokenfuse-gateway-bedrock.yaml")')" \
+	"measured NOTHING"
+run_case "bedrock-door: a comment in the library is reworded (must pass)" pass \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "# The checks a launcher makes before it installs anything. Refusals name the flag, never the key.", "# What a launcher checks before it installs anything. A refusal names the flag and never the key.")')"
+
 # listing did not take.
 if [ "${TEETH_LIST:-}" = 1 ]; then
 	exit 0

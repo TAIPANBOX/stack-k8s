@@ -66,7 +66,8 @@ trap 'rm -rf "$scratch"' EXIT
 
 # ---- A. the manifests -------------------------------------------------------------
 python3 - <<'PY' || problems=$((problems + 1))
-import glob, re, sys
+import glob, os, re, sys
+pathlib_exists = os.path.exists
 
 def live(line):
     return line.strip() and not line.strip().startswith("#")
@@ -131,6 +132,10 @@ def ref(entry, kind):
 
 problems = []
 gateways = 0
+# The Bedrock door (CLAUDE.md invariant 100) holds client keys of its own, minted by lib/bedrock-door.sh, so a
+# unit is never counted on two doors; every other rule here holds for it as written.
+OWN_KEYS = {"manifests/61-tokenfuse-gateway-bedrock.yaml": "gateway-bedrock-client-keys"}
+own_keys_seen = set()
 for path in sorted(glob.glob("manifests/*.yaml")):
     for name, image, command, args, t in containers(path):
         where = f"{path} {name}"
@@ -141,8 +146,11 @@ for path in sorted(glob.glob("manifests/*.yaml")):
                 problems.append(f"{where} sets TOKENFUSE_CLIENT_KEYS {len(e)} time(s), not once, so it answers every caller or the later entry wins without a word.")
             else:
                 f = ref(e[0], "secretKeyRef")
-                if f is None or (f.get("name"), f.get("key")) != ("gateway-client-keys", "client_keys"):
-                    problems.append(f"{where} does not read TOKENFUSE_CLIENT_KEYS from gateway-client-keys/client_keys, the Secret the deploy mints and identity/up.sh writes.")
+                want = OWN_KEYS.get(path, "gateway-client-keys")
+                if path in OWN_KEYS:
+                    own_keys_seen.add(path)
+                if f is None or (f.get("name"), f.get("key")) != (want, "client_keys"):
+                    problems.append(f"{where} does not read TOKENFUSE_CLIENT_KEYS from {want}/client_keys, the Secret the deploy mints{'' if path in OWN_KEYS else ' and identity/up.sh writes'}.")
                 elif f.get("optional") == "true":
                     problems.append(f"{where} reads TOKENFUSE_CLIENT_KEYS optional: true, so a cluster with no Secret starts a gateway that answers every caller.")
             e = env_entries(t, "TOKENFUSE_IDENTITY_STRICT")
@@ -170,6 +178,9 @@ for p in problems:
     print("FAIL: " + p)
 if problems:
     sys.exit(1)
+for path in sorted(set(OWN_KEYS) - own_keys_seen):
+    if pathlib_exists(path):
+        problems.append(f"{path} is named in OWN_KEYS and holds no gateway reading client keys, so the exception matches nothing.")
 print(f"manifests: {gateways} gateway container(s) require gateway-client-keys and run strict; the console reads Felyx's key")
 PY
 

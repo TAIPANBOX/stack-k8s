@@ -1,0 +1,287 @@
+# The Bedrock door (CLAUDE.md invariant 100): a second tokenfuse gateway on the OpenAI wire, in front of
+# Amazon Bedrock's OpenAI-compatible endpoint in eu-central-1. OFF by default: not in kustomization.yaml,
+# applied only by lib/bedrock-door.sh when a launcher is given --with-bedrock and --bedrock-key-file, and
+# removed by the same file on a run without them.
+#
+# `@decided 2026-12-09` (paraphrased, the plan for agent runs through AWS and Bedrock, item Z3): an opt-in
+# Bedrock door, a gateway like the first in every hardened setting, with its own client keys, its own traces
+# and its own FOCUS export folder that the FinOps console reads.
+#
+# Every hardened setting of tokenfuse-gateway in 10-planes.yaml is written out here in full, not through a
+# patch of that Deployment, so each gate that reads a tokenfuse gateway judges this one too: firewall
+# enforce, PII shadow, the run-budget ceiling, wardryx enforce and fail closed, the semantic cache off,
+# strict identity, agent tokens required, the governed profile, the same image by tag and digest, the same
+# security context and a memory limit. The launchers move the ceiling, the firewall and the PII mode on
+# this door exactly as on the first (lib/bedrock-door.sh), because `apply` puts this file's values back.
+#
+# The models are Bedrock's own names, sent by the caller as `model`: openai.gpt-oss-20b-1:0,
+# openai.gpt-oss-120b-1:0 and amazon.nova-2-lite-v1:0 (README, "The Bedrock door"). tokenfuse's built-in
+# price book has no row for any of them yet, so each call is charged at the book's fallback price, which
+# overstates it; no price is written here.
+#
+# The provider key is a Bedrock API key. lib/bedrock-door.sh reads it from the file --bedrock-key-file
+# names and creates the Secret gateway-bedrock-upstream-key once, on stdin; this door reads it as a file,
+# TOKENFUSE_UPSTREAM_KEY_FILE, and sends it as `Authorization: Bearer` (tokenfuse invariant 122, the OpenAI
+# wire's header). It is never a value in this file and never an environment value.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tokenfuse-gateway-bedrock
+  namespace: agent-stack
+  labels: { app: tokenfuse-gateway-bedrock, plane: money }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: tokenfuse-gateway-bedrock } }
+  template:
+    metadata:
+      labels: { app: tokenfuse-gateway-bedrock, plane: money }
+    spec:
+      # No workload here talks to the Kubernetes API (CLAUDE.md invariant 15).
+      automountServiceAccountToken: false
+      # uid and group 20011, the door's own (the OpenAI-wire door's uid in stack-single): tokenfuse-openai.ndjson
+      # is the bus owner's file in group 20011 (CLAUDE.md invariant 89), so this door appends to it and to no
+      # other plane's stream.
+      securityContext: { runAsNonRoot: true, runAsUser: 20011, runAsGroup: 20011, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      # Leave a dead node in 30 s, not the default 300 s (CLAUDE.md invariant 21).
+      tolerations:
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+      # bus-ready (CLAUDE.md invariant 89): the bus owner makes streams/ and focus/gateway-bedrock before this
+      # pod mounts them as subPaths; kubelet would make a missing subPath itself, as root. fetch-vouchryx-jwks:
+      # the door checks an agent's token against the key set vouchryx serves (invariant 54).
+      initContainers:
+        - name: bus-ready
+          image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+          securityContext: { runAsNonRoot: true, runAsUser: 20011, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          command: ["sh", "-c", "i=0; until [ -f /bus/streams/.layout ] && [ \"$(stat -c %u:%g:%a /bus/focus/gateway-bedrock 2>/dev/null)\" = 20000:20011:2775 ]; do i=$((i+1)); if [ $i -gt 300 ]; then echo 'streams/.layout or focus/gateway-bedrock is not there: the bus-owner Job has not made the bus'; exit 1; fi; sleep 2; done"]
+          volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
+        - name: fetch-vouchryx-jwks
+          image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+          securityContext: { runAsNonRoot: true, runAsUser: 20011, runAsGroup: 20011, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          command: ["sh", "-c", "i=0; until wget -q -T 5 -O /jwks/jwks.json http://vouchryx:4310/.well-known/jwks.json && grep -q keys /jwks/jwks.json; do i=$((i+1)); [ $i -gt 150 ] && exit 1; sleep 2; done"]
+          volumeMounts: [{ name: vouchryx-jwks, mountPath: /jwks }]
+      containers:
+        - name: gateway
+          image: ghcr.io/taipanbox/tokenfuse:v1.28.0@sha256:86a5c06f949cddeb764e5d556c7584fafcdb13ee33efecd95911132553c5e526
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/tokenfuse"]
+          env:
+            - { name: TOKENFUSE_ADDR, value: "0.0.0.0:4100" }
+            - name: TOKENFUSE_ADMIN_KEYS
+              valueFrom: { secretKeyRef: { name: stack-keys, key: gateway_admin } }
+            - name: TOKENFUSE_DECLASSIFY_KEY
+              valueFrom: { secretKeyRef: { name: stack-keys, key: declassify_key } }
+            # Client keys and a map of its own (lib/bedrock-door.sh): a unit's month counter lives in one gateway
+            # process (tokenfuse docs/20), so a unit shared with the first gateway would get its cap on each door.
+            # The minted key only anchors the map: under `require` and with no static-key list, this door admits
+            # an agent token alone.
+            - name: TOKENFUSE_CLIENT_KEYS
+              valueFrom: { secretKeyRef: { name: gateway-bedrock-client-keys, key: client_keys } }
+            - name: TOKENFUSE_IDENTITY_MAP
+              valueFrom: { configMapKeyRef: { name: gateway-bedrock-identity-map, key: map_path } }
+            - { name: TOKENFUSE_IDENTITY_STRICT, value: "enforce" }
+            - { name: TOKENFUSE_PROFILE, value: "governed" }
+            - { name: TOKENFUSE_AGENT_TOKENS, value: "require" }
+            # The site's one issuer (CLAUDE.md invariant 99), the audience, the revocation list and vouchryx's key set,
+            # as on the first gateway.
+            - name: TOKENFUSE_DELEGATION_ISSUER
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }
+            - { name: TOKENFUSE_DELEGATION_JWKS, value: "/etc/tokenfuse/delegation/jwks.json" }
+            - { name: TOKENFUSE_DELEGATION_AUDIENCE, value: "https://vouchryx.agent-stack.invalid" }
+            # The door's own two origins (CLAUDE.md invariant 74); wardryx's agent-token door list names them too.
+            - { name: TOKENFUSE_DELEGATION_URL, value: "http://tokenfuse-gateway-bedrock:4100" }
+            - { name: TOKENFUSE_DELEGATION_ORIGINS, value: "http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100" }
+            - { name: TOKENFUSE_DELEGATION_REVOCATIONS, value: "http://vouchryx:4310/v1/revocations" }
+            - { name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: "12000" }
+            - { name: TOKENFUSE_DELEGATION_REVOCATIONS_FAILMODE, value: "closed" }
+            - { name: TOKENFUSE_DELEGATION_REVOCATIONS_MAX_AGE_SECS, value: "60" }
+            - { name: TOKENFUSE_MODE, value: "enforce" }
+            # Moved by --run-budget-ceiling, --firewall and --pii-mode after the apply, as on the first gateway.
+            - { name: TOKENFUSE_MAX_RUN_BUDGET_USD, value: "5.00" }
+            - { name: TOKENFUSE_FIREWALL, value: "enforce" }
+            - { name: TOKENFUSE_DLP_PII, value: "shadow" }
+            - { name: TOKENFUSE_REQUIRE_RUN_ID, value: "1" }
+            - { name: TOKENFUSE_DLP, value: "block" }
+            # Its own trace directory, which focus-export below reads, and its own stream on the bus:
+            # tokenfuse-openai.ndjson, the stem heraldyx reads as source tokenfuse for a second gateway on the
+            # OpenAI wire (CLAUDE.md invariant 100). Set here because stack-wiring's TOKENFUSE_EVENTS_PATH names
+            # the first gateway's file, and two writers on one chained file fork its chain.
+            - { name: TOKENFUSE_DATA_DIR, value: "/var/lib/stack/traces/gateway-bedrock" }
+            - { name: TOKENFUSE_EVENTS_PATH, value: "/var/lib/stack/events/tokenfuse-openai.ndjson" }
+            - { name: TOKENFUSE_WIRE, value: "openai" }
+            - { name: TOKENFUSE_UPSTREAM, value: "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/chat/completions" }
+            - { name: TOKENFUSE_UPSTREAM_KEY_FILE, value: "/run/upstream/bedrock_key" }
+            - name: TOKENFUSE_CLOUD_KEY
+              valueFrom: { secretKeyRef: { name: stack-keys, key: cloud_admin } }
+            - { name: TOKENFUSE_WARDRYX_MODE, value: "enforce" }
+            - { name: TOKENFUSE_WARDRYX_URL, value: "http://wardryx:8090" }
+            - name: TOKENFUSE_WARDRYX_KEY
+              valueFrom: { secretKeyRef: { name: stack-keys, key: wardryx_gateway } }
+            - { name: TOKENFUSE_WARDRYX_FAILMODE, value: "closed" }
+            - { name: TOKENFUSE_WARDRYX_TIMEOUT_MS, value: "250" }
+            - { name: TOKENFUSE_WARDRYX_CACHE_TTL_MS, value: "3000" }
+            - { name: TOKENFUSE_CACHE, value: "off" }
+          envFrom:
+            - configMapRef: { name: stack-wiring }
+          ports: [{ name: http, containerPort: 4100 }]
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
+          volumeMounts:
+            - { name: events, mountPath: /var/lib/stack/events, subPath: streams }
+            - { name: traces, mountPath: /var/lib/stack/traces }
+            - { name: identity, mountPath: /etc/tokenfuse/identity, readOnly: true }
+            - { name: upstream, mountPath: /run/upstream, readOnly: true }
+            - { name: vouchryx-jwks, mountPath: /etc/tokenfuse/delegation, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 512Mi }
+        # The door's FOCUS export (CLAUDE.md invariants 95 and 100): one whole CSV in focus/gateway-bedrock, which
+        # the FinOps console reads beside the first gateway's folder. The same script as the first gateway's,
+        # with this door's names.
+        - name: focus-export
+          image: ghcr.io/taipanbox/tokenfuse:v1.28.0@sha256:86a5c06f949cddeb764e5d556c7584fafcdb13ee33efecd95911132553c5e526
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -u
+              traces=/var/lib/stack/traces/gateway-bedrock
+              out=/var/lib/stack/focus/gateway-bedrock
+              csv="$out/focus-gateway-bedrock.csv"
+              part="$out/.focus-gateway-bedrock.partial"
+              interval="${FOCUS_EXPORT_INTERVAL:-900}"
+              case "$interval" in
+                ''|*[!0-9]*) echo "focus-export: FOCUS_EXPORT_INTERVAL is not a whole number of seconds; using 900"; interval=900 ;;
+              esac
+              [ "$interval" -ge 60 ] || { echo "focus-export: FOCUS_EXPORT_INTERVAL is below 60 seconds; using 60"; interval=60; }
+              while :; do
+                if [ ! -d "$traces" ]; then
+                  echo "focus-export: gateway-bedrock: no trace directory at $traces yet"
+                elif said="$(tokenfuse focus-export --traces "$traces" --out "$part" 2>&1)"; then
+                  if chmod 0644 "$part" && mv -f "$part" "$csv"; then
+                    echo "focus-export: gateway-bedrock: wrote $csv"
+                  else
+                    echo "focus-export: gateway-bedrock: could not put the export in place at $csv"
+                  fi
+                else
+                  rm -f "$part"
+                  echo "focus-export: gateway-bedrock: nothing exported this window: $said"
+                fi
+                sleep "$interval"
+              done
+          env:
+            - { name: FOCUS_EXPORT_INTERVAL, value: "900" }
+          volumeMounts:
+            - { name: traces, mountPath: /var/lib/stack/traces, readOnly: true }
+            - { name: events, mountPath: /var/lib/stack/focus/gateway-bedrock, subPath: focus/gateway-bedrock }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 10m, memory: 96Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: events
+          persistentVolumeClaim: { claimName: stack-events }
+        - name: traces
+          emptyDir: {}
+        - name: identity
+          configMap: { name: gateway-bedrock-identity-map, defaultMode: 0444, items: [{ key: identity.json, path: identity.json }] }
+        - name: upstream
+          secret: { secretName: gateway-bedrock-upstream-key, defaultMode: 0440, items: [{ key: bedrock_key, path: bedrock_key }] }
+        - name: vouchryx-jwks
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: tokenfuse-gateway-bedrock, namespace: agent-stack, labels: { app: tokenfuse-gateway-bedrock } }
+spec:
+  selector: { app: tokenfuse-gateway-bedrock }
+  ports: [{ name: http, port: 4100, targetPort: http }]
+---
+# The door reaches the money and policy planes, vouchryx, and Bedrock over public 443, and no private range:
+# the same boundary as gateway-egress-internet and gateway-egress-vouchryx (30-network-policy.yaml,
+# 54-delegation.yaml) draw for the first gateway.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bedrock-door-egress
+  namespace: agent-stack
+  labels: { app: tokenfuse-gateway-bedrock }
+spec:
+  podSelector: { matchLabels: { app: tokenfuse-gateway-bedrock } }
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { plane: money } }
+        - podSelector: { matchLabels: { plane: policy } }
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 8090 }
+    - to:
+        - podSelector: { matchLabels: { app: vouchryx } }
+      ports:
+        - { protocol: TCP, port: 4310 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+# Who may call the door: agent pods (the label that opens their two other doors, 58-agent-tokens-network.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bedrock-door-ingress-agent-token-pods
+  namespace: agent-stack
+  labels: { app: tokenfuse-gateway-bedrock }
+spec:
+  podSelector: { matchLabels: { app: tokenfuse-gateway-bedrock } }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { taipanbox.dev/agent-token: "true" } }
+      ports:
+        - { protocol: TCP, port: 4100 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-token-pods-egress-bedrock-door
+  namespace: agent-stack
+  labels: { app: tokenfuse-gateway-bedrock }
+spec:
+  podSelector: { matchLabels: { taipanbox.dev/agent-token: "true" } }
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector: { matchLabels: { app: tokenfuse-gateway-bedrock } }
+      ports:
+        - { protocol: TCP, port: 4100 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vouchryx-ingress-bedrock-door
+  namespace: agent-stack
+  labels: { app: tokenfuse-gateway-bedrock }
+spec:
+  podSelector: { matchLabels: { app: vouchryx } }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { app: tokenfuse-gateway-bedrock } }
+      ports:
+        - { protocol: TCP, port: 4310 }

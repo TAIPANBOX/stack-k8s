@@ -52,8 +52,11 @@ import glob
 import re
 import sys
 
-PROVIDER_SECRETS = {"gateway-upstream-key", "stack-copilot", "costcrew-engine"}
+PROVIDER_SECRETS = {"gateway-upstream-key", "gateway-bedrock-upstream-key", "stack-copilot", "costcrew-engine"}
 UPSTREAM_SECRET = "gateway-upstream-key"
+# Each gateway Deployment reads its provider key from its own Secret: the Bedrock door (CLAUDE.md
+# invariant 100) holds a Bedrock API key, never the Anthropic one.
+UPSTREAM_SECRET_OF = {"tokenfuse-gateway-bedrock": "gateway-bedrock-upstream-key"}
 PROVIDER_ENV_RE = re.compile(r"(ANTHROPIC|OPENAI|OPENROUTER|COPILOT_KEY|JEV_KEY)")
 CLIENT_KEY_RE = re.compile(r"-client-keys?$")
 
@@ -315,11 +318,11 @@ def violations_for_doc(doc, label, found):
             good = False
             for vname, path in mounted:
                 sec, optional = volumes.get(vname, (None, False))
-                if sec == UPSTREAM_SECRET and not optional and path.rstrip("/") == keydir.rstrip("/"):
+                if sec == UPSTREAM_SECRET_OF.get(obj, UPSTREAM_SECRET) and not optional and path.rstrip("/") == keydir.rstrip("/"):
                     good = True
             if not good:
                 bad.append(f"{label}: {kind} {obj}, gateway container {cname}: TOKENFUSE_UPSTREAM_KEY_FILE "
-                           f"{keypath} is not under a mounted, non-optional Secret {UPSTREAM_SECRET}")
+                           f"{keypath} is not under a mounted, non-optional Secret {UPSTREAM_SECRET_OF.get(obj, UPSTREAM_SECRET)}")
             found["file_gateways"] += 1 if good else 0
     return bad
 

@@ -23,6 +23,11 @@
 # (ghcr.io/taipanbox/genaryx since stack-k8s 1.19.0, built and signed by genaryx's own
 # release workflow). Nothing builds the console here any more.
 #
+# `--with-bedrock` with `--bedrock-key-file <path>` runs the Bedrock door, off by default: a second tokenfuse
+# gateway on the OpenAI wire in front of Amazon Bedrock (eu-central-1), every hardened setting of the first,
+# client keys and a FOCUS folder of its own. The key file becomes the Secret gateway-bedrock-upstream-key once,
+# on stdin; a re-run keeps it. A run without the flag removes a door an earlier run left. lib/bedrock-door.sh,
+# CLAUDE.md invariant 100.
 # `--anthropic-key-file <path>` gives the gateway its provider key: the one file the
 # gateway reads, made into the Secret gateway-upstream-key on the node, on stdin, once. The
 # console and the agents never hold a provider key (CLAUDE.md invariant 53). Given with it,
@@ -111,6 +116,9 @@ SSH_KEY="${SSH_KEY:-$HOME/.ssh/stack-k8s-gcp}"
 SSH_USER="${SSH_USER:-ubuntu}"
 # The provider key the gateway holds (CLAUDE.md invariant 53); a file, never a value.
 ANTHROPIC_KEY_FILE="${ANTHROPIC_KEY_FILE:-}"
+# The Bedrock door (CLAUDE.md invariant 100, lib/bedrock-door.sh), off unless 1. The key is a file, never a value.
+WITH_BEDROCK="${WITH_BEDROCK:-}"
+BEDROCK_KEY_FILE="${BEDROCK_KEY_FILE:-}"
 # Notifications, the same three questions the other two deploy scripts ask.
 ALERT_TO="${ALERT_TO:-}"
 ALERT_ASKED=0
@@ -197,6 +205,8 @@ while [ $# -gt 0 ]; do
     --agents)        AGENTS="$2"; shift 2 ;;
     --ssh-key)       SSH_KEY="$2"; shift 2 ;;
     --anthropic-key-file) ANTHROPIC_KEY_FILE="$2"; shift 2 ;;
+    --with-bedrock) WITH_BEDROCK=1; shift ;;
+    --bedrock-key-file) BEDROCK_KEY_FILE="$2"; shift 2 ;;
     --copilot-key-file) ANTHROPIC_KEY_FILE="$2"; shift 2 ;;
     --alert-to)      ALERT_TO="$2"; ALERT_ASKED=1; shift 2 ;;
     --no-alerts)     ALERT_TO=""; ALERT_ASKED=1; shift ;;
@@ -422,6 +432,8 @@ TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]
 # federation is one setting per site, unique per site, and never a second literal in a manifest.
 . "$ROOT/lib/vouchryx-federation.sh" || die "no lib/vouchryx-federation.sh in $ROOT"
 vouchryx_federation_check "$ROOT"
+. "$ROOT/lib/bedrock-door.sh" || die "no lib/bedrock-door.sh in $ROOT"
+bedrock_door_check
 
 # ---- the run-budget ceiling, refused BEFORE anything is installed -------------
 # budget/ceiling.sh is the one copy of this check (CLAUDE.md invariant 28): a figure the
@@ -907,6 +919,10 @@ if [ -n "$PII_MODE" ]; then
       || die "could not set the PII scanners' mode on the MCP broker"
   fi
 fi
+
+# The Bedrock door (CLAUDE.md invariant 100), after the kustomization and after the run's own ceiling,
+# firewall and PII mode, which it sets on the door too; a run without the flag removes a door left behind.
+bedrock_door_settle "$ROOT"
 
 say "waiting for rollouts"
 for d in $(k_ "-n agent-stack get deploy -o name"); do
