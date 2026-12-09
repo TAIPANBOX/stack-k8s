@@ -240,6 +240,18 @@ k_() {
     for dep in ("vouchryx", "tokenfuse-gateway", "wardryx"):
         if not re.search(r"rollout restart deployment/" + dep + r"\b", calls):
             fail(f"a changed issuer does not restart {dep}, which reads the issuer at start")
+    # the same peer with a new key set: the trust anchor changed, so vouchryx restarts onto it
+    same_peer = {"fed-issuer": "https://cloud.acme.example",
+                 "fed-peer_workload": f"https://forge.acme.example|https://cloud.acme.example|{PEER_PATH}|peer",
+                 "fed-peer_agents": "agent://acme.example/agents/edge|agents|stack|workload:https://forge.acme.example#agent://acme.example/agents/edge\n"
+                                    "agent://acme.example/agents/edge2|agents|stack|workload:https://forge.acme.example#agent://acme.example/agents/edge2",
+                 "fed-peer_audience_entry": ",https://forge.acme.example",
+                 "fed-peer_jwks_sha256": "0" * 64}
+    rc, out, err, calls, created = run(PEER, "vouchryx_federation_settle", state=dict(ENROLLED, **same_peer))
+    if "peer_jwks_sha256:" not in created:
+        fail("settle does not record the peer key set's sha256 in vouchryx-federation, so a new key set cannot be told from the old")
+    if not re.search(r"rollout restart deployment/vouchryx\b", calls):
+        fail("a new peer key set with every other setting unchanged does not restart vouchryx, which keeps the old trust anchor")
     # nothing changed: nothing restarts
     rc, out, err, calls, created = run({}, "vouchryx_federation_settle",
                                        state=dict(ENROLLED, **{"fed-issuer": DEFAULT, "fed-peer_workload": "",

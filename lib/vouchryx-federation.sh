@@ -137,13 +137,16 @@ vouchryx_federation_check() {
   [ -z "$root" ] || vxf_doors_ok "$root"
 }
 
+# The sha256 of stdin, hex.
+vxf_sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
+
 # A YAML double-quoted value: every value written here was checked to hold no quote, backslash or `$`.
 vxf_q() { printf '"%s"' "$1"; }
 
 vouchryx_federation_settle() {
   vouchryx_federation_check ""
   local own="${VOUCHRYX_ISSUER:-$VXF_DEFAULT_ISSUER}" td peer_line="" peer_agents="" aud_entry="" id enrolled
-  local old_issuer old_line old_agents old_aud changed="" jwks
+  local old_issuer old_line old_agents old_aud old_sha changed="" jwks jwks_sha=""
   td="$(k_ "-n $VXF_NS get configmap stack-wiring -o jsonpath='{.data.TRAILRYX_TRUST_DOMAIN}'" 2>/dev/null)" || td=""
   if [ -n "${VOUCHRYX_PEER_ISSUER:-}" ]; then
     peer_line="$VOUCHRYX_PEER_ISSUER|$own|$VXF_PEER_JWKS_PATH|peer"
@@ -166,6 +169,11 @@ EOF
     peer_agents="${peer_agents%$'\n'}"
   fi
   [ -z "${VOUCHRYX_PEER_AUDIENCE:-}" ] || aud_entry=",$VOUCHRYX_PEER_AUDIENCE"
+  # The peer's key set is its trust anchor: a new one with every other setting unchanged must still restart
+  # vouchryx, so its digest is recorded beside the settings and compared with them. Empty with no peer.
+  if [ -n "${VOUCHRYX_PEER_JWKS_FILE:-}" ]; then
+    jwks_sha="$(vxf_sha < "$VOUCHRYX_PEER_JWKS_FILE")" || die "could not digest VOUCHRYX_PEER_JWKS_FILE. Nothing was applied."
+  fi
 
   # The cluster's own workload ConfigMap is read without `optional` (an unresolved $(VAR) would stay in the
   # value as written), so it exists from the first deploy: empty until agent-tokens/up.sh writes a line.
@@ -180,7 +188,9 @@ EOF
     old_line="$(k_ "-n $VXF_NS get configmap vouchryx-federation -o jsonpath='{.data.peer_workload}'" 2>/dev/null)" || old_line=""
     old_agents="$(k_ "-n $VXF_NS get configmap vouchryx-federation -o jsonpath='{.data.peer_agents}'" 2>/dev/null)" || old_agents=""
     old_aud="$(k_ "-n $VXF_NS get configmap vouchryx-federation -o jsonpath='{.data.peer_audience_entry}'" 2>/dev/null)" || old_aud=""
-    if [ "$old_issuer" != "$own" ] || [ "$old_line" != "$peer_line" ] || [ "$old_agents" != "$peer_agents" ] || [ "$old_aud" != "$aud_entry" ]; then
+    old_sha="$(k_ "-n $VXF_NS get configmap vouchryx-federation -o jsonpath='{.data.peer_jwks_sha256}'" 2>/dev/null)" || old_sha=""
+    if [ "$old_issuer" != "$own" ] || [ "$old_line" != "$peer_line" ] || [ "$old_agents" != "$peer_agents" ] \
+       || [ "$old_aud" != "$aud_entry" ] || [ "$old_sha" != "$jwks_sha" ]; then
       changed=1
     fi
   fi
@@ -200,6 +210,7 @@ EOF
       printf '  peer_agents: ""\n'
     fi
     printf '  peer_audience_entry: %s\n' "$(vxf_q "$aud_entry")"
+    printf '  peer_jwks_sha256: %s\n' "$(vxf_q "$jwks_sha")"
   } | k_ "-n $VXF_NS apply -f -" >/dev/null || die "could not write ConfigMap vouchryx-federation"
   note "vouchryx issuer: $own$([ -n "$peer_line" ] && printf '; peer %s trusted as |peer' "$VOUCHRYX_PEER_ISSUER")"
 
@@ -210,6 +221,6 @@ EOF
         k_ "-n $VXF_NS rollout restart deployment/$d" >/dev/null || die "could not restart $d onto the new issuer"
       fi
     done
-    note "the issuer or the peer changed: vouchryx and every door restarted onto it"
+    note "the issuer, the peer or its key set changed: vouchryx and every door restarted onto it"
   fi
 }

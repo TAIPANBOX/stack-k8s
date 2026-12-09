@@ -6304,6 +6304,10 @@ run_case "vouchryx-issuer: the library is taken away (measured nothing)" fail \
 	"$(py 'import os
 os.remove("lib/vouchryx-federation.sh")')" \
 	"measured NOTHING"
+run_case "vouchryx-issuer: a new peer key set does not restart vouchryx" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", " \\\n       || [ \"$old_aud\" != \"$aud_entry\" ] || [ \"$old_sha\" != \"$jwks_sha\" ]; then", " \\\n       || [ \"$old_aud\" != \"$aud_entry\" ]; then")')" \
+	"does not restart vouchryx, which keeps the old trust anchor"
 run_case "vouchryx-issuer: a comment in the library is reworded (must pass)" pass \
 	"$VXF" \
 	"$(py 'edit("lib/vouchryx-federation.sh", "# Two issuers are the same when they differ only by a trailing slash.", "# Two issuers are one issuer when only a trailing slash tells them apart.")')"
