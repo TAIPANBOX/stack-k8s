@@ -9,7 +9,7 @@
 # with custody but the image, and reads the event streams read only (56); only
 # labelled consumers reach a Keyryx role, and neither has egress (57).
 #
-# Images: keyryx v0.2.0, pinned by the index digest of the tag. busybox is
+# Images: keyryx v0.2.1, pinned by the index digest of the tag. busybox is
 # used once, by the init containers, to copy a root key from a Secret into a
 # memory volume: the distroless keyryx image has no shell, and the key file
 # must be owned by the role's own uid, which a Secret volume cannot provide.
@@ -133,7 +133,7 @@ spec:
               mountPath: /run/keyryx
       containers:
         - name: keyryx
-          image: ghcr.io/taipanbox/keyryx:v0.2.0@sha256:ead031a117958ce34c9157937713c000a3d6a0cea86e0ce1d0bc05fce5270c38
+          image: ghcr.io/taipanbox/keyryx:v0.2.1@sha256:33c95c1bcf01a4dc4867612ee1a8ef24d7f7fe6368a01749b7b5f084084db1bd
           args: [custody]
           env:
             - name: KEYRYX_DATA
@@ -275,7 +275,7 @@ spec:
               mountPath: /var/lib/keyryx-witness
       containers:
         - name: keyryx-witness
-          image: ghcr.io/taipanbox/keyryx:v0.2.0@sha256:ead031a117958ce34c9157937713c000a3d6a0cea86e0ce1d0bc05fce5270c38
+          image: ghcr.io/taipanbox/keyryx:v0.2.1@sha256:33c95c1bcf01a4dc4867612ee1a8ef24d7f7fe6368a01749b7b5f084084db1bd
           args: [witness]
           env:
             - name: KEYRYX_WITNESS_DATA
