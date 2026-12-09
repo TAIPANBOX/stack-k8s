@@ -1205,6 +1205,39 @@ kubectl -n agent-stack patch configmap gateway-static-keys --type merge -p '{"da
 kubectl -n agent-stack rollout restart deployment/tokenfuse-gateway
 ```
 
+### One issuer per site, and a peer site
+
+Every door that takes an agent token (the gateway, the MCP broker, the Bedrock door and wardryx) reads
+the issuer from one place, ConfigMap `vouchryx-federation`, which the deploy writes from `VOUCHRYX_ISSUER`
+(CLAUDE.md invariant 99). Unset, it is `http://vouchryx:4310`, the in-cluster Service, which every default
+site shares. Two sites that trust each other each need an issuer of their own:
+
+```sh
+# on the cloud: the forge's vouchryx is a peer, and one of its agents is enrolled here
+VOUCHRYX_ISSUER=https://vouchryx.cloud.example \
+VOUCHRYX_PEER_ISSUER=https://vouchryx.forge.example \
+VOUCHRYX_PEER_JWKS_FILE=./forge.jwks.json \
+VOUCHRYX_PEER_AGENTS=agent://cloud.example/agents/edge \
+  ./cloud/aws/deploy-aws.sh ...
+
+# on the forge: its agents may ask for a token addressed to the cloud
+VOUCHRYX_ISSUER=https://vouchryx.forge.example \
+VOUCHRYX_PEER_AUDIENCE=https://vouchryx.cloud.example \
+  ./deploy.sh ...
+```
+
+The deploy refuses, before it installs anything, a peer setting while the issuer is still the default, a
+peer issuer or audience equal to the site's own issuer, a malformed issuer, and a peer agent outside this
+site's `agent://<trust domain>/agents/` namespace or already enrolled here. A peer agent is enrolled in unit
+`agents` and bound to the peer, `workload:<peer>#<id>`, so it must be named in this site's namespace, the
+one the gateway's identity map binds.
+
+Two things this does not do for you. The issuer is also the address every DPoP proof names, so agents must
+call vouchryx at that URL: an in-cluster agent that calls `http://vouchryx:4310` cannot exchange on a site
+whose issuer is a public URL. And the cloud's issuer must be reachable from the forge's agents over the
+network you choose; nothing here publishes vouchryx, and the forge's key set file has to follow the forge
+when it rotates its key.
+
 ## Client keys and the identity map
 
 The gateway answers no caller without a client key, and a key may speak only as

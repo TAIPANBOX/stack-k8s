@@ -1257,7 +1257,7 @@ run_case "agent-tokens-are-required: the broker's tool-call check fails open" fa
 	"$TEETH_EDIT_32" \
 	"TOKENFUSE_MCP_TAINT_FAILMODE must be exactly"
 
-TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid\" }")')"
+TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)\" }")')"
 run_case "agent-tokens-are-required: vouchryx allows an audience the doors do not check" fail \
 	"$AGT" \
 	"$TEETH_EDIT_33" \
@@ -1561,7 +1561,7 @@ run_case "wardryx-verifies-agent-tokens: the gateway's door origin is not named"
 	"$TEETH_EDIT_40" \
 	"does not name the gateway"
 
-TEETH_EDIT_41="$(py 'edit("manifests/10-planes.yaml", "{ name: WARDRYX_AGENT_TOKEN_ISSUER, value: \"http://vouchryx:4310\" }", "{ name: WARDRYX_AGENT_TOKEN_ISSUER, value: \"http://vouchryx.other:4310\" }")')"
+TEETH_EDIT_41="$(py 'edit("manifests/10-planes.yaml", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - \x7b name: WARDRYX_AGENT_TOKEN_ISSUER, value: \"http://vouchryx.other:4310\" \x7d\n")')"
 run_case "wardryx-verifies-agent-tokens: the issuer is another vouchryx" fail \
 	"$WVA" \
 	"$TEETH_EDIT_41" \
@@ -6259,6 +6259,54 @@ run_case "bus-readers: the witness is given 2Gi (must pass)" pass \
 i = s.index("- name: keyryx-witness\n", s.index("containers:"))
 k = s.index("limits: { memory: 1Gi }", i)
 open("keyryx/manifests/59-keyryx.yaml", "w").write(s[:k] + "limits: { memory: 2Gi }" + s[k + len("limits: { memory: 1Gi }"):])')"
+
+# VOUCHRYX_ISSUER is unique per site and is the doors' issuer (CLAUDE.md invariant 99). Each case takes one
+# property away; the braces in the py bodies are \x7b and \x7d.
+VXF=./scripts/vouchryx-issuer-is-the-doors.sh
+run_case "vouchryx-issuer: the gateway is given a literal issuer again" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - name: TOKENFUSE_DELEGATION_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - \x7b name: TOKENFUSE_DELEGATION_ISSUER, value: \"http://vouchryx:4310\" \x7d\n")')" \
+	"to something other than the one reference"
+run_case "vouchryx-issuer: wardryx's derived issuer is replaced by another ConfigMap's key" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: stack-wiring, key: VOUCHRYX_ISSUER \x7d \x7d\n")')" \
+	"wardryx sets WARDRYX_AGENT_TOKEN_ISSUER to something other than"
+run_case "vouchryx-issuer: the uniqueness refusal is removed" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"a peer setting (VOUCHRYX_PEER_*) needs", "    true \"a peer setting (VOUCHRYX_PEER_*) needs")')" \
+	"a peer setting with no VOUCHRYX_ISSUER: accepted"
+run_case "vouchryx-issuer: the peer line loses its peer marker" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$own|$VXF_PEER_JWKS_PATH|peer\"", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$own|$VXF_PEER_JWKS_PATH\"")')" \
+	"the peer workload line is not"
+run_case "vouchryx-issuer: the peer line's audience is not the site's own issuer" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$own|", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$VXF_DEFAULT_ISSUER|")')" \
+	"the peer workload line is not"
+run_case "vouchryx-issuer: a peer audience equal to the own issuer is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    ! vxf_same \"$VOUCHRYX_PEER_AUDIENCE\" \"$own\" \\\n      || die", "    ! vxf_same \"$VOUCHRYX_PEER_AUDIENCE\" \"$own\" \\\n      || true")')" \
+	"a peer audience equal to the own issuer: accepted"
+run_case "vouchryx-issuer: a peer agent already enrolled here is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "        die \"VOUCHRYX_PEER_AGENTS: \x27$id\x27 is already enrolled here", "        true \"VOUCHRYX_PEER_AGENTS: \x27$id\x27 is already enrolled here")')" \
+	"a peer agent already enrolled here: accepted"
+run_case "vouchryx-issuer: the door check is taken out of the startup check" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "  [ -z \"$root\" ] || vxf_doors_ok \"$root\"\n", "")')" \
+	"a door with an issuer of its own: accepted"
+run_case "vouchryx-issuer: deploy-gcp.sh stops checking the issuer before it installs" fail \
+	"$VXF" \
+	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "vouchryx_federation_check \"$ROOT\"\n", "")')" \
+	"never runs vouchryx_federation_check"
+run_case "vouchryx-issuer: the library is taken away (measured nothing)" fail \
+	"$VXF" \
+	"$(py 'import os
+os.remove("lib/vouchryx-federation.sh")')" \
+	"measured NOTHING"
+run_case "vouchryx-issuer: a comment in the library is reworded (must pass)" pass \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "# Two issuers are the same when they differ only by a trailing slash.", "# Two issuers are one issuer when only a trailing slash tells them apart.")')"
 
 # listing did not take.
 if [ "${TEETH_LIST:-}" = 1 ]; then

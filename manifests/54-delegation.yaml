@@ -109,13 +109,15 @@ spec:
             # NodePort, no hostPort, and ingress admitted from exactly the
             # gateway and the console.
             - { name: VOUCHRYX_ADDR, value: "0.0.0.0:4310" }
-            # This vouchryx instance's own address: the `iss` it puts on every
-            # token it mints, and the `aud` an upstream-issued subject/actor
-            # token must carry to be accepted here. In-cluster Service DNS,
-            # not localhost: the one substantive change from stack-up's
-            # up.sh, which wires this to 127.0.0.1 because there it genuinely
-            # is one host.
-            - { name: VOUCHRYX_ISSUER, value: "http://vouchryx:4310" }
+            # This vouchryx instance's own issuer: the `iss` it puts on every
+            # token it mints, the `aud` an upstream-issued subject/actor token
+            # must carry to be accepted here, and the base every DPoP `htu` is
+            # checked against. From ConfigMap vouchryx-federation, the one place
+            # every door reads it too (CLAUDE.md invariant 99): the in-cluster
+            # Service URL http://vouchryx:4310 by default, and the site's own
+            # unique URL, VOUCHRYX_ISSUER on the launcher, for a federation.
+            - name: VOUCHRYX_ISSUER
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }
             - name: VOUCHRYX_SIGNING_KEY
               value: "/etc/vouchryx/keys/signing.pem"
             # The operator's own upstream issuer(s): iss|aud|jwks-path, one
@@ -130,15 +132,30 @@ spec:
             # that script's own header.
             # The one audience an agent token carries (CLAUDE.md invariant 54). The doors and wardryx verify
             # against the same value; vouchryx issues nothing for any other audience.
-            - { name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid" }
+            # A federation adds the peer's issuer as a second allowed audience (VOUCHRYX_PEER_AUDIENCE, invariant
+            # 99), so an agent here can ask for a token addressed to the peer; the entry is "" or ",<audience>".
+            - name: VOUCHRYX_PEER_AUDIENCE_ENTRY
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_audience_entry } }
+            - { name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)" }
             # The agent registry: one line per enrolled agent, written by lib/vouchryx-mint.sh (the operator's
-            # agent at deploy time) and replaced by agent-tokens/up.sh. Required: see the header.
-            - name: VOUCHRYX_AGENTS
+            # agent at deploy time) and replaced by agent-tokens/up.sh. Required: see the header. A federation
+            # adds one line per peer agent, bound workload:<peer>#<id> (lib/vouchryx-federation.sh), from its own
+            # key, so agent-tokens/up.sh replacing the registry never drops them. Lines are newline-separated and
+            # blank lines are skipped.
+            - name: VOUCHRYX_ENROLLED_AGENTS
               valueFrom: { configMapKeyRef: { name: vouchryx-agents, key: agents } }
-            # The cluster's own workload issuer, for an agent pod's projected token. Optional: an install with
-            # no agent pod has none (agent-tokens/up.sh writes it when there is one).
-            - name: VOUCHRYX_WORKLOAD_ISSUERS
-              valueFrom: { configMapKeyRef: { name: vouchryx-workload, key: issuers, optional: true } }
+            - name: VOUCHRYX_PEER_AGENTS
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_agents } }
+            - { name: VOUCHRYX_AGENTS, value: "$(VOUCHRYX_ENROLLED_AGENTS)\n$(VOUCHRYX_PEER_AGENTS)" }
+            # The cluster's own workload issuer, for an agent pod's projected token, and the peer site's vouchryx
+            # marked |peer (vouchryx invariant 34). Both references are required: a $(VAR) that does not resolve
+            # stays in the value as written, so lib/vouchryx-federation.sh creates vouchryx-workload empty when
+            # absent (agent-tokens/up.sh writes the cluster's line into it when there is an agent pod).
+            - name: VOUCHRYX_LOCAL_WORKLOAD_ISSUERS
+              valueFrom: { configMapKeyRef: { name: vouchryx-workload, key: issuers } }
+            - name: VOUCHRYX_PEER_WORKLOAD_ISSUER
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_workload } }
+            - { name: VOUCHRYX_WORKLOAD_ISSUERS, value: "$(VOUCHRYX_LOCAL_WORKLOAD_ISSUERS)\n$(VOUCHRYX_PEER_WORKLOAD_ISSUER)" }
             - name: VOUCHRYX_REVOKE_KEYS
               valueFrom: { secretKeyRef: { name: vouchryx-keys, key: revoke_key } }
             # Persisted on the volume above, so a revocation survives a pod
@@ -153,6 +170,7 @@ spec:
             - { name: signing-key, mountPath: /etc/vouchryx/keys, readOnly: true }
             - { name: trusted-issuer-jwks, mountPath: /etc/vouchryx/trusted, readOnly: true }
             - { name: workload-jwks, mountPath: /etc/vouchryx/workload, readOnly: true }
+            - { name: peer-jwks, mountPath: /etc/vouchryx/peer, readOnly: true }
             - { name: delegation-state, mountPath: /var/lib/stack/delegation }
             - { name: events, mountPath: /var/lib/stack/events, subPath: streams }
           # Stop taking traffic before stopping: the endpoint leaves the
@@ -183,6 +201,10 @@ spec:
           configMap: { name: vouchryx-trusted-issuers, optional: true, items: [{ key: idp.jwks.json, path: idp.jwks.json }] }
         - name: workload-jwks
           configMap: { name: vouchryx-workload-jwks, optional: true, defaultMode: 0444, items: [{ key: jwks.json, path: jwks.json }] }
+        # The peer site's public key set (invariant 99), written by lib/vouchryx-federation.sh on every deploy:
+        # the file VOUCHRYX_PEER_JWKS_FILE names, or an empty key set when there is no peer.
+        - name: peer-jwks
+          configMap: { name: vouchryx-peer-jwks, defaultMode: 0444, items: [{ key: jwks.json, path: jwks.json }] }
         - name: delegation-state
           persistentVolumeClaim: { claimName: vouchryx-state }
         - name: events

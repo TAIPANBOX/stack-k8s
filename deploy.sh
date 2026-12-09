@@ -422,6 +422,14 @@ TYPED_EFFECTIVE="$("$ROOT/typed/mode.sh" mode ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"
 # guard below follows what the render will hold (CLAUDE.md invariant 65).
 TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"})"
 
+# ---- the site's vouchryx issuer, refused BEFORE anything is installed -------
+# VOUCHRYX_ISSUER, and a peer site's vouchryx (VOUCHRYX_PEER_ISSUER, VOUCHRYX_PEER_JWKS_FILE,
+# VOUCHRYX_PEER_AGENTS, VOUCHRYX_PEER_AUDIENCE), from the environment: lib/vouchryx-federation.sh is the
+# one copy of the rules (CLAUDE.md invariant 99). Every door reads the issuer from one ConfigMap, so a
+# federation is one setting per site, unique per site, and never a second literal in a manifest.
+. "$ROOT/lib/vouchryx-federation.sh" || die "no lib/vouchryx-federation.sh in $ROOT"
+vouchryx_federation_check "$ROOT"
+
 # ---- the run-budget ceiling, refused BEFORE anything is installed -------------
 # budget/ceiling.sh is the one copy of this check (CLAUDE.md invariant 28): a figure the
 # gateway would refuse to start on is found here, in a second, and not as a gateway in
@@ -826,6 +834,9 @@ say "client keys: the gateway answers no caller without one"
 . "$ROOT/lib/vouchryx-mint.sh" || die "no lib/vouchryx-mint.sh in $ROOT"
 . "$ROOT/lib/static-keys.sh" || die "no lib/static-keys.sh in $ROOT"
 vouchryx_mint_settle
+# The site's issuer and its peer into ConfigMap vouchryx-federation (CLAUDE.md invariant 99), after the mint,
+# whose registry the peer agents are checked against.
+vouchryx_federation_settle
 static_keys_settle
 identity_mint_settle "$ROOT/agent-key"
 # The console's approver key and wardryx's public copy (CLAUDE.md invariant 67), minted once, after the apply.

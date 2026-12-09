@@ -80,7 +80,6 @@ else:
 
 # 2. the five settings
 want = {
-    "WARDRYX_AGENT_TOKEN_ISSUER": [ISSUER],
     "WARDRYX_AGENT_TOKEN_AUDIENCES": [AUDIENCE],
     "WARDRYX_AGENT_TOKEN_JWKS_URL": [JWKS_URL],
     "WARDRYX_AGENT_TOKEN_REVOCATION_URL": [REVOCATION_URL],
@@ -89,6 +88,11 @@ for name, value in want.items():
     got = flow_values(name)
     if got != value:
         fail(f"{PLANES}: {name} must be {value[0]!r} once, found {got!r}")
+# The issuer is the site's one VOUCHRYX_ISSUER (CLAUDE.md invariant 99), the reference every door reads.
+ISSUER_REF = "valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }"
+got_iss = re.findall(r"- name: WARDRYX_AGENT_TOKEN_ISSUER\n\s*(valueFrom: [^\n]*)", planes)
+if got_iss != [ISSUER_REF] or flow_values("WARDRYX_AGENT_TOKEN_ISSUER"):
+    fail(f"{PLANES}: WARDRYX_AGENT_TOKEN_ISSUER must be the site's issuer `{ISSUER_REF}` once, found {got_iss!r}")
 origins = flow_values("WARDRYX_AGENT_TOKEN_DOOR_ORIGINS")
 if len(origins) != 1:
     fail(f"{PLANES}: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS must be set once, found {origins!r}")

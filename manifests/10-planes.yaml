@@ -299,7 +299,10 @@ spec:
             - { name: TOKENFUSE_AGENT_TOKENS_STATIC_KEYS, value: "$(STACK_STATIC_KEY_IDS)$(OPERATOR_STATIC_KEY_IDS)" }
             # The delegation verifier (invariant 54): the issuer, the one audience, vouchryx's revocation list (fails closed,
             # at most 60 s old), and the key set the init container above fetched from vouchryx.
-            - { name: TOKENFUSE_DELEGATION_ISSUER, value: "http://vouchryx:4310" }
+            # The site's one issuer (CLAUDE.md invariant 99): VOUCHRYX_ISSUER in ConfigMap vouchryx-federation, which
+            # lib/vouchryx-federation.sh writes on every deploy. Never a literal here, so no door can name another.
+            - name: TOKENFUSE_DELEGATION_ISSUER
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }
             - { name: TOKENFUSE_DELEGATION_JWKS, value: "/etc/tokenfuse/delegation/jwks.json" }
             - { name: TOKENFUSE_DELEGATION_AUDIENCE, value: "https://vouchryx.agent-stack.invalid" }
             # The gateway's own two origins (CLAUDE.md invariant 74): its Service name and its cluster-internal name. A proof
@@ -728,7 +731,10 @@ spec:
             # wardryx verifies the agent's own token and its DPoP proof itself (CLAUDE.md invariant 63, decision D3(b)),
             # instead of taking the enforcement point's word for which agent is calling. The five settings are read
             # together and checked by scripts/wardryx-verifies-agent-tokens.sh. The proof stays required (the default).
-            - { name: WARDRYX_AGENT_TOKEN_ISSUER, value: "http://vouchryx:4310" }
+            # The site's one issuer (CLAUDE.md invariant 99): VOUCHRYX_ISSUER in ConfigMap vouchryx-federation, which
+            # lib/vouchryx-federation.sh writes on every deploy. Never a literal here, so no door can name another.
+            - name: WARDRYX_AGENT_TOKEN_ISSUER
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }
             - { name: WARDRYX_AGENT_TOKEN_AUDIENCES, value: "https://vouchryx.agent-stack.invalid" }
             - { name: WARDRYX_AGENT_TOKEN_JWKS_URL, value: "http://vouchryx:4310/.well-known/jwks.json" }
             - { name: WARDRYX_AGENT_TOKEN_REVOCATION_URL, value: "http://vouchryx:4310/v1/revocations" }
