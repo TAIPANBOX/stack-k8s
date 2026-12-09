@@ -57,14 +57,15 @@ fi
 cp "$M52" "$scratch/r-52.yaml"
 n=0
 for v in "--with-typed" "--typed-mode jev --typed-jev-key-file $scratch/jev" "--typed-mode own-model --typed-model-url http://ollama.invalid:11434/v1 --typed-model-name m"; do
-  for r in "" "--typed-risk-signal"; do
+  # Off is said out loud: under jev the signal is on unless the run turns it off (invariant 65).
+  for r in "--no-typed-risk-signal" "--typed-risk-signal"; do
     n=$((n + 1))
     printf 'gate-not-a-key\n' >"$scratch/jev"
     # shellcheck disable=SC2086  # each variant is a list of flags on purpose
     if ! ./typed/mode.sh render $v $r >"$scratch/r-$n.yaml" 2>"$scratch/r-$n.err"; then
       fail "typed/mode.sh render $v $r failed: $(head -1 "$scratch/r-$n.err")"
     fi
-    printf '%s\n' "$r" >"$scratch/r-$n.risk"
+    if [ "$r" = --typed-risk-signal ]; then printf '%s\n' "$r" >"$scratch/r-$n.risk"; fi
   done
 done
 

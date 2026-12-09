@@ -13,7 +13,7 @@ Feature: a typed risk signal reaches a policy hold only through the MCP broker
   hold_if_signal rule the operator writes. The model path never waits on it.
 
   Scenario: the flag is not given
-    Given a typed mode is chosen
+    Given a typed mode other than jev is chosen, or jev with --no-typed-risk-signal
     When --typed-risk-signal is not passed
     Then no render carries the proxy, a wardryx setting on the broker, or a widened egress policy
     # -> gates-have-teeth.sh "typed-mode-is-honest: the risk signal is on without the flag"

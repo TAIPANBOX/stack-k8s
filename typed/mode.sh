@@ -43,10 +43,13 @@
 #            --typed-training             opt in to typryx's local training log
 #                                         (TYPRYX_TRAINING_DIR); off by default;
 #                                         needs typryx deployed (any mode but off)
-#            --typed-risk-signal          opt in to the typed risk signal: typryx's
+#            --typed-risk-signal          turn the typed risk signal on: typryx's
 #                                         `wardryx-proxy` between the MCP broker and
-#                                         wardryx; off by default; needs typryx
-#                                         deployed (any mode but off)
+#                                         wardryx; on by default under --typed-mode
+#                                         jev, off otherwise; needs typryx deployed
+#                                         (any mode but off)
+#            --no-typed-risk-signal       turn it off, the one way off under jev;
+#                                         refused beside --typed-risk-signal
 #            --have "NAMES"               door-secrets only: which of the two door
 #                                         Secrets exist, as `kubectl get secret
 #                                         typryx-keys tokenfuse-mcp-broker-keys
@@ -161,6 +164,11 @@
 #   3. `typryx-egress-model`, when the mode has one, widened to select the proxy
 #      pod as well, so the proxy reaches exactly what typryx reaches.
 #
+# Under --typed-mode jev the signal is ON unless --no-typed-risk-signal is given in the same run
+# (`@decided 2026-12-09`, the agent runs through AWS and Jev: Jev is the backend that answers a risk
+# class well enough to hold on, so a Jev box gets the hold with `when_absent: hold` by default). The
+# `risk` verb prints the effective 1 or 0, which the launchers take back before their hold guard.
+#
 # It also seeds one policy rule, through the `hold` verb (CLAUDE.md invariant 65): wardryx holds a
 # brokered tool call that arrives with no risk signal, and a signal can hold only, never deny. Without
 # the flag, `hold` prints nothing. It is refused when typryx is not deployed:
@@ -195,7 +203,7 @@ MODEL_KEY_FILE=""
 MODEL_CIDR=""
 TRAINING=0
 TRAINING_DIR="/var/lib/typryx/training"
-RISK=0
+RISK=""
 HAVE=""
 HAVE_GIVEN=0
 DOOR_DOMAIN=""
@@ -210,7 +218,12 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] && [ -n "$2" ] || refuse "$1 needs a value"
       DOOR_DOMAIN="$2"; shift 2 ;;
     --typed-training) TRAINING=1; shift ;;
-    --typed-risk-signal) RISK=1; shift ;;
+    --typed-risk-signal)
+      [ "$RISK" != 0 ] || refuse "--typed-risk-signal and --no-typed-risk-signal contradict each other: drop one of them"
+      RISK=1; shift ;;
+    --no-typed-risk-signal)
+      [ "$RISK" != 1 ] || refuse "--typed-risk-signal and --no-typed-risk-signal contradict each other: drop one of them"
+      RISK=0; shift ;;
     --typed-mode|--typed-jev-key-file|--typed-model-url|--typed-model-name|--typed-model-key-file|--typed-model-cidr)
       [ $# -ge 2 ] && [ -n "$2" ] || refuse "$1 needs a value"
       case "$1" in
@@ -227,8 +240,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$verb" in
-  check|render|hold|secrets|has-secrets|mode|door-secrets|door-callers) ;;
-  *) refuse "usage: typed/mode.sh check|render|hold|secrets|has-secrets|mode|door-secrets|door-callers [flags]" ;;
+  check|render|hold|secrets|has-secrets|mode|risk|door-secrets|door-callers) ;;
+  *) refuse "usage: typed/mode.sh check|render|hold|secrets|has-secrets|mode|risk|door-secrets|door-callers [flags]" ;;
 esac
 if [ "$verb" != door-secrets ] && { [ "$HAVE_GIVEN" = 1 ] || [ -n "$DOOR_DOMAIN" ]; }; then
   refuse "--have and --trust-domain only go with door-secrets"
@@ -252,6 +265,10 @@ if [ "$TRAINING" = 1 ] && [ "$EFFECTIVE" = off ]; then
   refuse "--typed-training needs typryx deployed to write a log: add --with-typed, or choose --typed-mode jev or own-model"
 fi
 
+# Unset, the risk signal follows the mode: on for jev, off for every other mode.
+if [ -z "$RISK" ]; then
+  if [ "$EFFECTIVE" = jev ]; then RISK=1; else RISK=0; fi
+fi
 if [ "$RISK" = 1 ] && [ "$EFFECTIVE" = off ]; then
   refuse "--typed-risk-signal needs typryx deployed to produce a signal: add --with-typed, or choose --typed-mode jev or own-model"
 fi
@@ -693,7 +710,7 @@ notice() {
     printf 'typed: training log ON (--typed-training). typryx appends the egressed state of each answered question to training.ndjson in %s, on the typryx-state claim it already has: no new disk, and the log lives as long as that claim.\n       It never holds the backend'"'"'s answer. Read how to export it, and why it adds no disk, in README "Typed answers: choose where your data goes".\n' "$TRAINING_DIR" >&2
   fi
   if [ "$RISK" = 1 ]; then
-    printf 'typed: risk signal ON (--typed-risk-signal). typryx'"'"'s wardryx-proxy now sits between tokenfuse'"'"'s MCP broker and wardryx (manifests/56), answering from the same backend as typryx. The LLM gateway keeps asking wardryx directly.\n' >&2
+    printf 'typed: risk signal ON (--typed-risk-signal, or --typed-mode jev without --no-typed-risk-signal). typryx'"'"'s wardryx-proxy now sits between tokenfuse'"'"'s MCP broker and wardryx (manifests/56), answering from the same backend as typryx. The LLM gateway keeps asking wardryx directly.\n' >&2
     printf '       The broker asks wardryx about EVERY tool call on every cluster (invariant 51), now through the proxy, and fails closed: while wardryx or the proxy is down, tool calls through the broker are refused.\n' >&2
     printf '       wardryx holds a brokered tool call that arrives with no risk signal, for a person to approve (the hold rule, CLAUDE.md invariant 65). A signal that answers holds only destructive, external_send and financial at 0.8 or more, and never denies.\n' >&2
     case "$EFFECTIVE" in
@@ -721,6 +738,7 @@ case "$verb" in
     secrets ;;
   has-secrets) has_secrets ;;
   mode)        echo "$EFFECTIVE" ;;
+  risk)        echo "$RISK" ;;
   door-secrets)
     [ ! -t 1 ] || refuse "refusing to print a Secret to a terminal: pipe it into 'kubectl create -f -' and nowhere else"
     door_secrets ;;

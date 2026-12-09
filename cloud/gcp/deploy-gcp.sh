@@ -91,7 +91,8 @@
 # data. It adds one environment variable and NO disk: the log is a directory on
 # the typryx-state claim typryx already has, and lives as long as that claim. A
 # claim of its own would be a billed disk, which is your decision, not a flag's.
-# `--typed-risk-signal` (off by default; any mode but off, refused otherwise) puts typryx's
+# `--typed-risk-signal` (on by default under --typed-mode jev, off otherwise; `--no-typed-risk-signal`
+# turns it off; any mode but off, refused otherwise) puts typryx's
 # `wardryx-proxy` between tokenfuse's MCP broker and wardryx, so the risk class of a pending
 # tool call can reach a wardryx `hold_if_signal` policy (wardryx v1.2.0, typryx v0.4.0). Only
 # the broker's wardryx URL moves to the proxy; the LLM gateway keeps asking wardryx directly.
@@ -153,7 +154,7 @@ TYPED_TRAINING="${TYPED_TRAINING:-0}"
 # The typed risk signal: typryx's `wardryx-proxy` between the MCP broker and wardryx, so a
 # tool call's risk class can reach a `hold_if_signal` policy (wardryx v1.2.0). Off unless
 # asked, and refused when the typed mode is off (typed/mode.sh holds the one copy).
-TYPED_RISK_SIGNAL="${TYPED_RISK_SIGNAL:-0}"
+TYPED_RISK_SIGNAL="${TYPED_RISK_SIGNAL:-}"
 # The record plane's trust domain. Empty leaves 00-base.yaml's `set-me.invalid`
 # in place, the right default and, measured 2026-09-13, NOT loud by itself:
 # verify.sh is what makes the placeholder red (GOTCHAS 90); see where it is used.
@@ -213,6 +214,7 @@ while [ $# -gt 0 ]; do
     --typed-model-cidr)     TYPED_MODEL_CIDR="$2"; shift 2 ;;
     --typed-training)       TYPED_TRAINING=1; shift ;;
     --typed-risk-signal)    TYPED_RISK_SIGNAL=1; shift ;;
+    --no-typed-risk-signal) TYPED_RISK_SIGNAL=0; shift ;;
     --trust-domain)  TRUST_DOMAIN="$2"; shift 2 ;;
     --run-budget-ceiling) RUN_BUDGET_CEILING="$2"; shift 2 ;;
     --costcrew-ceiling)   COSTCREW_CEILING_ARG="$2"; shift 2 ;;
@@ -405,9 +407,13 @@ TYPED_ARGS=()
 [ -n "$TYPED_MODEL_CIDR" ] && TYPED_ARGS+=(--typed-model-cidr "$TYPED_MODEL_CIDR")
 [ "$TYPED_TRAINING" = 1 ] && TYPED_ARGS+=(--typed-training)
 [ "$TYPED_RISK_SIGNAL" = 1 ] && TYPED_ARGS+=(--typed-risk-signal)
+[ "$TYPED_RISK_SIGNAL" = 0 ] && TYPED_ARGS+=(--no-typed-risk-signal)
 "$ROOT/typed/mode.sh" check ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"} \
   || die "the typed-answer flags were refused, so nothing has been installed yet."
 TYPED_EFFECTIVE="$("$ROOT/typed/mode.sh" mode ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"})"
+# The risk signal as the mode resolves it (on under jev unless --no-typed-risk-signal), so the hold
+# guard below follows what the render will hold (CLAUDE.md invariant 65).
+TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"})"
 
 # ---- the run-budget ceiling, refused BEFORE anything is installed -------------
 # budget/ceiling.sh is the one copy of this check (CLAUDE.md invariant 28): a figure the

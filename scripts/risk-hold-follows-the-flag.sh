@@ -31,6 +31,13 @@
 #      README) does not say the flag seeds no policy. It did until 2026-11-23, after the hold existed,
 #      and a reader who believed it would think a missing signal goes through.
 #
+#   6. Jev turns the signal on by itself (`@decided 2026-12-09`, the agent runs through AWS and Jev):
+#      `--typed-mode jev` with no risk flag renders the hold, `--no-typed-risk-signal` beside it renders
+#      none, the stub and own-model stay off unless asked, both flags together are refused, and
+#      `typed/mode.sh risk` prints the effective 1 or 0. Each launcher parses `--no-typed-risk-signal`,
+#      hands it on, and takes TYPED_RISK_SIGNAL back from `typed/mode.sh risk` before its hold guard,
+#      so a Jev run applies the hold its render needs and a run that turned it off clears it.
+#
 # A subject that is absent is "measured NOTHING", never a pass.
 set -uo pipefail
 
@@ -169,6 +176,48 @@ for path in LAUNCHERS:
         span = live[clear.end(): clear.end() + (end_of_block.start() if end_of_block else 0)]
         if not re.search(restart, span):
             bad.append(f"{path}: clears {CM} without restarting wardryx, so the running pod keeps the removed rule")
+
+# ---- 6. jev turns the signal on unless the same run turns it off ----
+import tempfile
+jdir = tempfile.mkdtemp()
+jkey = os.path.join(jdir, "jev.key")
+with open(jkey, "w") as f:
+    f.write("fake-test-key-not-a-real-key-0000\n")
+JEV = ["--typed-mode", "jev", "--typed-jev-key-file", jkey]
+if read(TYPED) is not None:
+    out, err, rc = run_typed(["hold"] + JEV)
+    if rc != 0 or f"name: {CM}" not in out or not re.search(r"when_absent:\s*hold\s*$", out, re.M):
+        bad.append(f"{TYPED} hold --typed-mode jev (no risk flag) does not render {CM} with when_absent: hold "
+                   f"(exit {rc}): jev must turn the risk signal on by itself")
+    out, err, rc = run_typed(["hold"] + JEV + ["--no-typed-risk-signal"])
+    if rc != 0 or out.strip():
+        bad.append(f"{TYPED} hold --typed-mode jev --no-typed-risk-signal still renders a hold (exit {rc}), "
+                   "so the explicit way off does not turn it off")
+    for label, args, want in (("jev", JEV, "1"), ("jev --no-typed-risk-signal", JEV + ["--no-typed-risk-signal"], "0"),
+                              ("stub", ["--with-typed"], "0"), ("stub --typed-risk-signal", ["--with-typed", "--typed-risk-signal"], "1"),
+                              ("off", [], "0")):
+        out, err, rc = run_typed(["risk"] + args)
+        if rc != 0 or out.strip() != want:
+            bad.append(f"{TYPED} risk {label} printed {out.strip()!r} (exit {rc}), not {want}")
+    out, err, rc = run_typed(["check", "--with-typed", "--typed-risk-signal", "--no-typed-risk-signal"])
+    if rc == 0:
+        bad.append(f"{TYPED} accepts --typed-risk-signal and --no-typed-risk-signal together")
+for path in LAUNCHERS:
+    text = read(path)
+    if text is None:
+        continue
+    live = "\n".join(l for l in text.split("\n") if not l.lstrip().startswith("#"))
+    if not re.search(r"^\s*--no-typed-risk-signal\)\s*TYPED_RISK_SIGNAL=0;", live, re.M):
+        bad.append(f"{path}: does not parse --no-typed-risk-signal as TYPED_RISK_SIGNAL=0")
+    if not re.search(r"TYPED_ARGS\+=\(--no-typed-risk-signal\)", live):
+        bad.append(f"{path}: does not hand --no-typed-risk-signal to typed/mode.sh")
+    back = re.search(r'TYPED_RISK_SIGNAL="\$\("\$ROOT/typed/mode\.sh" risk ', live)
+    guard = re.search(r'if \[ "\$TYPED_RISK_SIGNAL" = 1 \]', live)
+    if back is None:
+        bad.append(f"{path}: does not take TYPED_RISK_SIGNAL back from `typed/mode.sh risk`, so a jev run "
+                   "renders the proxy and never applies its hold")
+    elif guard is None or back.start() > guard.start():
+        bad.append(f"{path}: takes TYPED_RISK_SIGNAL back from `typed/mode.sh risk` after its hold guard")
 
 # ---- 5. no prose beside the flag says it seeds nothing ----
 STALE = re.compile(r"seeds\s+no\s+policy|nothing\s+is\s+held\s+until\s+an?\s+operator|"

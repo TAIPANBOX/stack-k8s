@@ -6150,6 +6150,24 @@ run_case "risk-hold: a launcher header says again that the flag seeds no policy"
 	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "# It seeds one hold rule, \x60typed-risk-hold\x60", "# It seeds NO policy, not \x60typed-risk-hold\x60")')" \
 	"says the risk flag seeds no hold"
 
+# Jev turns the risk signal on unless the same run turns it off (CLAUDE.md invariant 65, amended 2026-12-09).
+run_case "risk-hold: jev no longer turns the risk signal on by itself" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("typed/mode.sh", "if [ \"$EFFECTIVE\" = jev ]; then RISK=1; else RISK=0; fi", "RISK=0")')" \
+	"jev must turn the risk signal on by itself"
+run_case "risk-hold: --no-typed-risk-signal is parsed and ignored" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("typed/mode.sh", "      RISK=0; shift ;;", "      shift ;;")')" \
+	"the explicit way off does not turn it off"
+run_case "risk-hold: deploy-aws.sh stops taking the risk signal back from the mode" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "TYPED_RISK_SIGNAL=\"$(\"$ROOT/typed/mode.sh\" risk ", "TYPED_RISK_SIGNAL_SEEN=\"$(\"$ROOT/typed/mode.sh\" risk ")')" \
+	"does not take TYPED_RISK_SIGNAL back"
+run_case "risk-hold: deploy.sh stops forwarding --no-typed-risk-signal" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("deploy.sh", "[ \"$TYPED_RISK_SIGNAL\" = 0 ] && TYPED_ARGS+=(--no-typed-risk-signal)\n", "")')" \
+	"does not hand --no-typed-risk-signal"
+
 # A piped deploy runs only a release tree cosign verified (CLAUDE.md invariant 94). Each case takes one
 # property away; the braces in the py bodies are \x7b and \x7d.
 run_case "piped-tree: the tree is extracted before cosign verifies it" fail \

@@ -856,12 +856,14 @@ Use this when you want a person to approve a tool call because a classifier says
 it is probably destructive, an external send, or a money movement. It needs
 typryx deployed (`--with-typed`, or a `--typed-mode`), a wardryx of v1.4.0 or
 later (v1.2.0 for the rule alone; `when_absent` needs v1.4.0). The flag seeds the hold
-rule itself (below); any other class or threshold is a rule you write. All of it is off
-by default.
+rule itself (below); any other class or threshold is a rule you write. It is off by
+default, except under `--typed-mode jev`: Jev turns the signal and its hold on by itself,
+and `--no-typed-risk-signal` in the same run is the one way to keep it off there.
 
 ```bash
 ./deploy.sh ... --with-typed --typed-risk-signal           # the free stub backend
-./deploy.sh ... --typed-mode jev --typed-jev-key-file ~/jev.key --typed-risk-signal
+./deploy.sh ... --typed-mode jev --typed-jev-key-file ~/jev.key            # on by itself
+./deploy.sh ... --typed-mode jev --typed-jev-key-file ~/jev.key --no-typed-risk-signal
 ```
 
 - **What it adds.** `56-typryx-wardryx-proxy.yaml`, typryx's `wardryx-proxy`, as

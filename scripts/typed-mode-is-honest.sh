@@ -51,8 +51,9 @@
 #      v0.4.0 or later: v0.3.0 first read TYPRYX_TRAINING_DIR, and v0.4.0 is the
 #      first release that has the `wardryx-proxy` subcommand;
 #  13. the typed risk signal (--typed-risk-signal, CLAUDE.md invariant 29) is off
-#      unless asked: without the flag no mode renders the proxy, a wardryx setting
-#      on the broker, or a widened egress policy;
+#      unless asked: without the flag no mode but jev renders the proxy, a wardryx
+#      setting on the broker, or a widened egress policy; under jev it is on with no
+#      flag (invariant 65, amended 2026-12-09) and off with --no-typed-risk-signal;
 #  14. with it on, in every mode: one proxy Deployment on the same typryx tag, the
 #      SAME backend as typryx (the same environment and the same key mount), no
 #      state of its own (no claim, no journal, no ledger, no training log, not
@@ -497,8 +498,14 @@ RISK = ["--typed-risk-signal"]
 # typryx v0.4.0 refuses TYPRYX_PROXY_ASK_TIMEOUT_MS above this (cmd/typryx/wardryxproxy.go).
 PROXY_MAX_ASK_MS = 5000
 
-# 13. off unless asked
+# 13. off unless asked, and under jev on unless turned off (CLAUDE.md invariant 65, amended 2026-12-09):
+# a jev render with no risk flag is the render with it, and --no-typed-risk-signal is the way off.
 for label, args in variants.items():
+    if label.startswith("jev"):
+        check("13 jev turns the risk signal on", run("render", *args).stdout == run("render", *args, *RISK).stdout
+              and run("risk", *args).stdout.strip() == "1",
+              f"{label}: a jev render without a risk flag differs from the render with --typed-risk-signal")
+        args = args + ["--no-typed-risk-signal"]
     off = run("render", *args).stdout
     code = code_of(off)
     check("13 risk signal is off unless asked", "typryx-wardryx-proxy" not in code,
@@ -690,7 +697,8 @@ for label, args in (("stub", ["--with-typed"]), ("jev", JEV), ("own-model", OWN)
           and "holds a brokered tool call that arrives with no risk signal" in err,
           f"{label}: `check --typed-risk-signal` exited {r.returncode} and did not say that the broker now asks about "
           "every tool call, fails closed, and that wardryx holds a call with no risk signal")
-    check("15 risk signal says what it does", "risk signal" not in run("check", *args).stderr.lower(),
+    quiet = args + (["--no-typed-risk-signal"] if label == "jev" else [])
+    check("15 risk signal says what it does", "risk signal" not in run("check", *quiet).stderr.lower(),
           f"{label}: the notice talks about a risk signal nobody asked for")
     check("15 risk signal leaves the mode alone",
           run("mode", *args, *RISK).stdout == run("mode", *args).stdout
@@ -733,6 +741,8 @@ for t in tags:
           "`wardryx-proxy` subcommand starts to exist (and v0.3.0 is where TYPRYX_TRAINING_DIR does); "
           "an older image refuses the subcommand, or ignores the variable and writes nothing")
 for label, args in every.items():
+    # Off said out loud for jev, whose risk signal (a second typryx image, the proxy) is on by default.
+    args = args + (["--no-typed-risk-signal"] if label.startswith("jev") else [])
     img = [x.split("@", 1)[0] for x in re.findall(r"image: (ghcr\.io/taipanbox/typryx:\S+)", run("render", *args).stdout)]
     check("12 one typryx tag", len(img) == 1 and (not tags or img[0].endswith(":" + tags[0])),
           f"{label}: the render's typryx image is {img}")
@@ -751,7 +761,7 @@ if errors:
 print(f"OK: typed/mode.sh renders nothing by default, the stub for --with-typed alone, refuses a jev "
       f"key file that is missing or empty, never renders a key as a literal, and {rendered} modes "
       f"(each with and without the training log) validate strictly; the training log adds one variable "
-      f"and no disk; the risk signal is off unless asked and, on, adds one stateless proxy with typryx's own "
+      f"and no disk; the risk signal is off unless asked (on under jev unless turned off) and, on, adds one stateless proxy with typryx's own "
       f"backend ({rendered_risk} render(s) validate); {len(launchers)} launcher(s) parse every flag and refuse before installing; "
       f"{len(refs)} typryx image reference(s) agree on {tags[0]}.")
 PY
