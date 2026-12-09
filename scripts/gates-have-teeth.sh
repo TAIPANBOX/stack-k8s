@@ -4617,7 +4617,7 @@ run_case "base-images: a COPY reaches for an image no stage names" fail \
 	"has no digest"
 run_case "base-images: one tag carries two digests" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/tokenfuse.Dockerfile", "debian:12-slim@sha256:734a", "debian:12-slim@sha256:734b")')" \
+	"$(py 'import re; p = "images/tokenfuse.Dockerfile"; s = open(p).read(); m = re.search(r"debian:12-slim@sha256:([0-9a-f]{64})", s); assert m, "no debian:12-slim digest in " + p; d = m.group(1); bad = d[:-1] + ("1" if d[-1] != "1" else "2"); open(p, "w").write(s.replace(m.group(0), "debian:12-slim@sha256:" + bad, 1))')" \
 	"carries 2 digests"
 run_case "base-images: one image moves to another Go alone" fail \
 	'./scripts/base-images-are-pinned.sh' \
