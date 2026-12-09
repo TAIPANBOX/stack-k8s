@@ -26,12 +26,42 @@ Feature: one vouchryx issuer per site, read by every door
     # -> gates-have-teeth.sh "vouchryx-issuer: the peer line loses its peer marker"
     # -> gates-have-teeth.sh "vouchryx-issuer: the peer line's audience is not the site's own issuer"
 
-  Scenario: a peer audience or agent that would collide is refused
-    Given a peer audience equal to the site's own issuer, or a peer agent already enrolled here
+  Scenario: a peer or a peer agent that would collide is refused
+    Given a peer issuer equal to the site's own issuer, or a peer agent already enrolled here
     When the launcher checks the peer settings
     Then it refuses, names the variable, and writes nothing
-    # -> gates-have-teeth.sh "vouchryx-issuer: a peer audience equal to the own issuer is accepted"
+    # -> gates-have-teeth.sh "vouchryx-issuer: a peer issuer equal to the own issuer is accepted"
     # -> gates-have-teeth.sh "vouchryx-issuer: a peer agent already enrolled here is accepted"
+
+  Scenario: a peer agent is the peer's own agent, in a unit of its own
+    Given a peer site of another trust domain and one of its agents named here
+    When the launcher enrols it
+    Then the registry binds it to the sub of the peer's token, in unit peer, apart from this site's agents
+    # -> gates-have-teeth.sh "vouchryx-issuer: a peer agent is bound to its local id, not the peer token's sub"
+    # -> gates-have-teeth.sh "vouchryx-issuer: peer agents share the local agents' unit"
+    # -> gates-have-teeth.sh "bedrock-door: the door's map admits a peer site's agents"
+
+  Scenario: an agent builds its proof from the site's issuer
+    Given a site whose issuer is not the address agents call inside the cluster
+    When an agent from a template asks vouchryx for a token
+    Then it is given the issuer from vouchryx-federation beside the address
+    # -> gates-have-teeth.sh "vouchryx-issuer: the agent Job builds its proof from the address, not the issuer"
+    # -> gates-have-teeth.sh "vouchryx-issuer: the Bedrock door's issuer is no longer required"
+
+  Scenario: a peer key set that trusts nothing or leaks a private key is refused
+    Given a peer key set with no key, or with a private member
+    When the launcher checks it
+    Then it refuses before anything is written, and does not echo the key
+    # -> gates-have-teeth.sh "vouchryx-issuer: an empty peer key set is accepted"
+    # -> gates-have-teeth.sh "vouchryx-issuer: a peer key set with a private key is accepted"
+
+  Scenario: the settings stay until they are changed, and every door ends up on them
+    Given a site with a peer
+    When a later deploy names nothing, or a deploy is cut short in its restarts
+    Then the issuer and the peer are kept, and the next deploy restarts every door until the change is applied
+    # -> gates-have-teeth.sh "vouchryx-issuer: a deploy that names nothing puts the issuer back to the default"
+    # -> gates-have-teeth.sh "vouchryx-issuer: the settings are recorded as applied before the restarts"
+    # -> gates-have-teeth.sh "vouchryx-issuer: a new peer key set does not restart vouchryx"
 
   Scenario: the check measures something
     Given the library that holds the rules is gone

@@ -427,8 +427,8 @@ TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]
 
 # ---- the site's vouchryx issuer, refused BEFORE anything is installed -------
 # VOUCHRYX_ISSUER, and a peer site's vouchryx (VOUCHRYX_PEER_ISSUER, VOUCHRYX_PEER_JWKS_FILE,
-# VOUCHRYX_PEER_AGENTS, VOUCHRYX_PEER_AUDIENCE), from the environment: lib/vouchryx-federation.sh is the
-# one copy of the rules (CLAUDE.md invariant 99). Every door reads the issuer from one ConfigMap, so a
+# VOUCHRYX_PEER_AGENTS), from the environment, each kept in ConfigMap vouchryx-federation for the next
+# deploy: lib/vouchryx-federation.sh is the one copy of the rules (CLAUDE.md invariant 99). Every door reads the issuer from one ConfigMap, so a
 # federation is one setting per site, unique per site, and never a second literal in a manifest.
 . "$ROOT/lib/vouchryx-federation.sh" || die "no lib/vouchryx-federation.sh in $ROOT"
 vouchryx_federation_check "$ROOT"

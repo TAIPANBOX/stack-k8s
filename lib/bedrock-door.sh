@@ -7,12 +7,13 @@
 #                         (its Deployment, Service and NetworkPolicies; its Secrets and its map are kept).
 #   BEDROCK_KEY_FILE      (--bedrock-key-file) the file holding the Bedrock API key. Read once, on a cluster with no
 #                         Secret gateway-bedrock-upstream-key, into that Secret on stdin; a re-run keeps the Secret.
+#                         A key replaced in the Secret restarts the door (annotation taipanbox.dev/bedrock-key-sha256).
 #                         Never printed, never an argument, never in a manifest.
 #
 # The door's client keys and identity map are its own (a unit's month counter lives in one gateway process,
 # tokenfuse docs/20): this settle mints one key, `agents`, in Secret gateway-bedrock-client-keys, and a map
 # that binds agent://<trust domain>/agents/* in unit `agents`, the unit vouchryx enrols the operator's agent
-# in. Under agent tokens required and no static-key list, the key only anchors the map: the door admits an
+# in, and names a peer site's namespace there too, so a peer agent's token (unit peer) is refused. Under agent tokens required and no static-key list, the key only anchors the map: the door admits an
 # agent's token alone. A kept key is never rewritten; the map is rebuilt from the trust domain on every run.
 #
 # The callers define die, say and k_ (kubectl, local or on the node, reading stdin). note is defined here
@@ -49,8 +50,12 @@ bedrock_door_check() {
 }
 
 # DOMAIN: the door's map, one line, on stdout. No secret in it.
+# A peer site's agents (agent://peer.<domain>/<name>, unit peer, invariant 99) are kept out: the prefix names
+# their namespace in unit agents, and tokenfuse refuses an agent token whose unit is not one the map names for
+# its subject (403 unit_contradicts_map). The prefix gives no unkeyed caller anything: the door requires a
+# credential on every call. Letting peer agents onto the door is a decision of its own.
 bedrock_door_map() {
-  printf '{"units":[{"id":"agents","name":"The operator agents on the Bedrock door"}],"keys":[{"key_id":"agents","unit":"agents","agents":["agent://%s/agents/*"]}]}' "$1"
+  printf '{"units":[{"id":"agents","name":"The operator agents on the Bedrock door"}],"keys":[{"key_id":"agents","unit":"agents","agents":["agent://%s/agents/*"]}],"prefixes":[{"match":"agent://peer.%s/*","unit":"agents"}]}' "$1" "$1"
 }
 
 bedrock_door_sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
@@ -114,7 +119,7 @@ bedrock_door_identity_settle() {
     "$BRD_MAP_CM" "$BRD_NS" "$(printf '%s' "$map" | bedrock_door_sha)" "$esc" "$BRD_MAP_DIR" \
     | k_ "-n $BRD_NS apply -f -" >/dev/null \
     || die "could not write ConfigMap $BRD_MAP_CM"
-  note "Bedrock door: map binds agent://$domain/agents/* in unit agents"
+  note "Bedrock door: map binds agent://$domain/agents/* in unit agents; a peer site's agents are refused"
 }
 
 # ROOT: after the kustomization. On: the key, the identity, the manifest, then the run's own ceiling,
@@ -134,8 +139,21 @@ bedrock_door_settle() {
   bedrock_door_key_settle
   bedrock_door_identity_settle
   k_ "apply -f -" < "$root/$BRD_MANIFEST" >/dev/null || die "could not apply $BRD_MANIFEST"
-  # The door reads its map once, at start.
-  if [ "$BRD_MAP_CHANGED" = 1 ]; then
+  # The door reads its key file and its map once, at start. The key's sha256 (of the Secret's data, never the
+  # key in the clear, never an argument) is an annotation on the pod template: a replaced key moves it, which
+  # rolls the door; `apply` leaves an annotation the manifest does not name alone.
+  local data key_sha old_sha
+  data="$(k_ "-n $BRD_NS get secret $BRD_KEY_SECRET -o jsonpath='{.data.bedrock_key}'")" \
+    || die "could not read Secret $BRD_KEY_SECRET to see whether the key changed"
+  [ -n "$data" ] || die "Secret $BRD_KEY_SECRET holds no bedrock_key"
+  key_sha="$(printf '%s' "$data" | bedrock_door_sha)"
+  data=""
+  old_sha="$(k_ "-n $BRD_NS get deployment $BRD_DEPLOY -o jsonpath='{.spec.template.metadata.annotations.taipanbox\.dev/bedrock-key-sha256}'")" || old_sha=""
+  if [ "$old_sha" != "$key_sha" ]; then
+    k_ "-n $BRD_NS patch deployment $BRD_DEPLOY -p '{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"taipanbox.dev/bedrock-key-sha256\":\"$key_sha\"}}}}}'" >/dev/null \
+      || die "could not roll the Bedrock door onto its key"
+    [ -z "$old_sha" ] || note "Bedrock key: the Secret holds a new key, the door restarted onto it"
+  elif [ "$BRD_MAP_CHANGED" = 1 ]; then
     k_ "-n $BRD_NS rollout restart deployment/$BRD_DEPLOY" >/dev/null || die "could not restart the Bedrock door onto its new map"
   fi
   if [ -n "${RUN_BUDGET_CEILING:-}" ]; then

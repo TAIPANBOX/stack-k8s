@@ -132,14 +132,15 @@ spec:
             # that script's own header.
             # The one audience an agent token carries (CLAUDE.md invariant 54). The doors and wardryx verify
             # against the same value; vouchryx issues nothing for any other audience.
-            # A federation adds the peer's issuer as a second allowed audience (VOUCHRYX_PEER_AUDIENCE, invariant
-            # 99), so an agent here can ask for a token addressed to the peer; the entry is "" or ",<audience>".
+            # A federation adds the peer's issuer as a second allowed audience (invariant 99), so an agent here can
+            # ask for a token addressed to the peer; the entry is "" or ",<peer issuer>".
             - name: VOUCHRYX_PEER_AUDIENCE_ENTRY
               valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_audience_entry } }
             - { name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)" }
             # The agent registry: one line per enrolled agent, written by lib/vouchryx-mint.sh (the operator's
             # agent at deploy time) and replaced by agent-tokens/up.sh. Required: see the header. A federation
-            # adds one line per peer agent, bound workload:<peer>#<id> (lib/vouchryx-federation.sh), from its own
+            # adds one line per peer agent, in unit peer and bound workload:<peer>#<the peer token's sub>
+            # (lib/vouchryx-federation.sh), from its own
             # key, so agent-tokens/up.sh replacing the registry never drops them. Lines are newline-separated and
             # blank lines are skipped.
             - name: VOUCHRYX_ENROLLED_AGENTS

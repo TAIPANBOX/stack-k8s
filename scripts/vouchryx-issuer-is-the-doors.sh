@@ -13,23 +13,29 @@
 #
 # WHAT THIS CHECKS
 #
-#   A. In manifests/*.yaml every VOUCHRYX_ISSUER, TOKENFUSE_DELEGATION_ISSUER and
+#   A. In manifests/*.yaml and the agent templates every VOUCHRYX_ISSUER, TOKENFUSE_DELEGATION_ISSUER and
 #      WARDRYX_AGENT_TOKEN_ISSUER is the one reference `configMapKeyRef: { name: vouchryx-federation,
-#      key: issuer }`, not optional, never a literal; vouchryx, the gateway, the broker and wardryx are
-#      each found, or this measured NOTHING.
+#      key: issuer }`, once per workload, never a literal; vouchryx, the gateway, the broker, the Bedrock
+#      door, wardryx and the three agent templates (which build their DPoP htu from the issuer, not from
+#      the address they call) are each found, or this measured NOTHING.
 #   B. vouchryx takes the peer half from that ConfigMap: VOUCHRYX_WORKLOAD_ISSUERS is the cluster's own
 #      line and the peer line, VOUCHRYX_AGENTS the enrolled agents and the peer's, the allowed audiences
 #      the agent audience and the peer audience entry, and the peer key set is mounted read only at
 #      /etc/vouchryx/peer from ConfigMap vouchryx-peer-jwks. The cluster's own workload ConfigMap is not
 #      optional, because an unresolved $(VAR) stays in the value as written.
 #   C. lib/vouchryx-federation.sh, run against a stand-in kubectl: nothing set writes the default
-#      issuer and no peer; a peer site writes `<peer>|<own>|/etc/vouchryx/peer/jwks.json|peer`, one
-#      registry line `<id>|agents|stack|workload:<peer>#<id>` per agent and `,<audience>`; a changed
-#      issuer restarts every consumer; and it refuses, before anything is written, a peer setting while
-#      the issuer is still the default, a peer issuer or audience equal to the own issuer, a malformed
-#      issuer (no scheme, no host, userinfo, a query, a fragment, a `|`), a peer agent outside this
-#      site's agents namespace or already enrolled, and a manifest whose door names an issuer of its
-#      own. A refusal never echoes the userinfo it refused.
+#      issuer and no peer; a peer site of another trust domain writes `<peer>|<own>|/etc/vouchryx/peer/jwks.json|peer`,
+#      one registry line `<local id>|peer|stack|workload:<peer>#<peer subject>` per pair and `,<peer>`;
+#      a later deploy that names nothing keeps the issuer and the peer and restarts nothing; a new key set
+#      or a changed issuer restarts every consumer, a run cut short in its restarts is restarted by the
+#      next one (applied_sha256 moves only after them), and `VOUCHRYX_PEER_ISSUER=none` takes the peer
+#      away; and it refuses, before anything is written, a peer without the site's own issuer, a peer
+#      equal to the own issuer or to the shared default, a malformed issuer (no scheme, userinfo, a
+#      query, a fragment, a `|`, an upper-case host, a trailing dot or slash, a port with a leading zero
+#      or above 65535), VOUCHRYX_PEER_AUDIENCE, a peer key set with no key or with a private member, a
+#      pair that is not one, a local id outside agent://peer.<trust domain>/, a peer subject that is not
+#      an agent id or is bound twice, a local id already enrolled, and a door that names an issuer of
+#      its own or names it twice. A refusal never echoes the userinfo or the private key it refused.
 #   D. Each launcher runs the check before it installs anything and the settle after vouchryx's mint.
 #
 # A subject that is absent is "measured NOTHING", never a pass.
@@ -67,6 +73,13 @@ def docs(text):
     return re.split(r"(?m)^---\s*$", text)
 
 
+def job_name(doc):
+    if not re.search(r"(?m)^kind:\s*Job\s*$", doc):
+        return None
+    m = re.search(r"(?m)^  (?:generateName|name):\s*([\w.-]+)", doc)
+    return m.group(1) if m else None
+
+
 def deployment_name(doc):
     if not re.search(r"(?m)^kind:\s*Deployment\s*$", doc):
         return None
@@ -74,31 +87,43 @@ def deployment_name(doc):
     return m.group(1) if m else None
 
 
-# ---- A. every door's issuer is the one reference ----
+# ---- A. every door's and every agent template's issuer is the one reference, once ----
 mans = sorted(pathlib.Path("manifests").glob("*.yaml"))
 if not mans:
     print("FAIL: no manifests/*.yaml: the doors' issuer is measured NOTHING")
     sys.exit(1)
+TEMPLATES = sorted(pathlib.Path("agent-tokens").glob("*.yaml")) + sorted(pathlib.Path("agent-tokens").glob("*/*.yaml"))
 seen = {}
-for p in mans:
+for p in mans + TEMPLATES:
     for d in docs(p.read_text()):
-        name = deployment_name(d)
+        name = deployment_name(d) or job_name(d)
         lines = live_lines(d)
+        counts = {}
         for i, l in enumerate(lines):
             for door in DOORS:
                 if re.search(r"\bname:\s*" + door + r"\b", l):
+                    counts[door] = counts.get(door, 0) + 1
                     nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
                     if "value:" in l or nxt != REF:
                         fail(f"{p}: {name or '?'} sets {door} to something other than the one reference "
                              f"`{REF}`: a door with an issuer of its own refuses every token the site's vouchryx mints")
                     seen.setdefault(door, set()).add(name)
-need = {"VOUCHRYX_ISSUER": {"vouchryx"},
-        "TOKENFUSE_DELEGATION_ISSUER": {"tokenfuse-gateway", "tokenfuse-mcp-broker"},
+        for door, n in counts.items():
+            if n > 1:
+                fail(f"{p}: {name or '?'} sets {door} {n} times; the later entry wins without a word")
+need = {"VOUCHRYX_ISSUER": {"vouchryx", "agent-example", "agent-run-", "agent-confined"},
+        "TOKENFUSE_DELEGATION_ISSUER": {"tokenfuse-gateway", "tokenfuse-mcp-broker", "tokenfuse-gateway-bedrock"},
         "WARDRYX_AGENT_TOKEN_ISSUER": {"wardryx"}}
 for door, names in need.items():
     missing = names - seen.get(door, set())
     if missing:
-        fail(f"{door} is not set on {sorted(missing)}: that door's issuer is measured NOTHING")
+        fail(f"{door} is not set on {sorted(missing)}: that door's or agent's issuer is measured NOTHING "
+             "(an agent builds its DPoP htu from the issuer, not from the address it calls)")
+for p in TEMPLATES:
+    t = "\n".join(live_lines(p.read_text()))
+    if re.search(r"(?m)^kind:\s*(Deployment|Job)\s*$", t) and "VOUCHRYX_ISSUER" not in t:
+        fail(f"{p}: an agent template that does not read VOUCHRYX_ISSUER from vouchryx-federation, so on a site "
+             "whose issuer is not the in-cluster address its every DPoP proof is refused")
 
 # ---- B. vouchryx composes the peer half ----
 vx_doc = None
@@ -142,13 +167,20 @@ if not LIB.exists():
     fail("lib/vouchryx-federation.sh is absent: the issuer's checks are measured NOTHING")
 else:
     tmp = pathlib.Path(tempfile.mkdtemp())
+    GOOD_JWKS = '{"keys":[{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB","kid":"k1"}]}'
+    NEW_JWKS = '{"keys":[{"kty":"EC","crv":"P-256","x":"CCCC","y":"DDDD","kid":"k2"}]}'
     good_jwks = tmp / "peer.jwks.json"
-    good_jwks.write_text('{"keys":[{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB","kid":"k1"}]}\n')
+    good_jwks.write_text(GOOD_JWKS + "\n")
+    new_jwks = tmp / "peer2.jwks.json"
+    new_jwks.write_text(NEW_JWKS + "\n")
     (tmp / "notjwks.json").write_text("hello\n")
+    (tmp / "empty.jwks.json").write_text('{"keys": [ ]}\n')
+    (tmp / "private.jwks.json").write_text('{"keys":[{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB","d":"SECRET"}]}\n')
     mroot = tmp / "root"
     shutil.copytree("manifests", mroot / "manifests")
+    shutil.copytree("agent-tokens", mroot / "agent-tokens")
 
-    def run(env, verb, root=None, state=None):
+    def run(env, verb, state=None, fail_restart=None):
         """Source the lib with a stand-in k_ and run one function; returns (rc, out, err, calls, created)."""
         st = tmp / "state"
         if st.exists():
@@ -156,49 +188,75 @@ else:
         st.mkdir()
         for k, v in (state or {}).items():
             (st / k).write_text(v)
-        script = r'''
+        script = r"""
 set -euo pipefail
 ST="$1"; shift
 k_() {
   printf '%s\n' "$1" >> "$ST/calls"
   case "$1" in
+    *"get configmap vouchryx-peer-jwks -o jsonpath="*) [ -f "$ST/peerjwks" ] || return 1; cat "$ST/peerjwks" ;;
     *"get configmap vouchryx-federation -o jsonpath="*)
-      [ -f "$ST/fed-$(printf '%s' "$1" | sed -E 's/.*data\.([a-z_]+).*/\1/')" ] || return 1
-      cat "$ST/fed-$(printf '%s' "$1" | sed -E 's/.*data\.([a-z_]+).*/\1/')" ;;
+      f="$ST/fed-$(printf '%s' "$1" | sed -E 's/.*data\.([a-z_0-9]+).*/\1/')"
+      [ -f "$ST/fed-issuer" ] || return 1
+      [ -f "$f" ] && cat "$f"; return 0 ;;
     *"get configmap vouchryx-federation -o name"*) [ -f "$ST/fed-issuer" ] || return 1; echo configmap/vouchryx-federation ;;
     *"get configmap vouchryx-workload -o name"*) [ -f "$ST/workload" ] || return 1; echo configmap/vouchryx-workload ;;
     *"get configmap vouchryx-agents -o jsonpath="*) cat "$ST/agents" ;;
     *"get configmap stack-wiring -o jsonpath="*) printf 'acme.example' ;;
     *"get deployment "*) case "$1" in *bedrock*) return 1 ;; esac; echo deployment ;;
     *" apply -f -"*|*" create -f -"*) cat >> "$ST/created" ;;
-    *"rollout restart"*) : ;;
+    *"rollout restart deployment/"*) [ -n "${FAIL_RESTART:-}" ] && case "$1" in *"$FAIL_RESTART"*) return 1 ;; esac; : ;;
     *) : ;;
   esac
 }
 . "$LIB"
 "$@"
-'''
+"""
         e = {k: v for k, v in os.environ.items() if not k.startswith("VOUCHRYX_")}
         e.update(env)
         e["LIB"] = str(LIB.resolve())
-        args = ["bash", "-c", script, "x", str(st)] + verb.split()
-        if root is not None:
-            args = args[:-len(verb.split())] + verb.replace("ROOT", str(root)).split()
-        p = subprocess.run(args, capture_output=True, text=True, env=e, stdin=subprocess.DEVNULL)
+        if fail_restart:
+            e["FAIL_RESTART"] = fail_restart
+        p = subprocess.run(["bash", "-c", script, "x", str(st)] + verb.split(), capture_output=True, text=True,
+                           env=e, stdin=subprocess.DEVNULL)
         calls = (st / "calls").read_text() if (st / "calls").exists() else ""
         created = (st / "created").read_text() if (st / "created").exists() else ""
         return p.returncode, p.stdout, p.stderr, calls, created
 
+    def refused(label, env, needle, verb=None, state=None):
+        rc, out, err, calls, created = run(env, verb or f"vouchryx_federation_check {mroot}", state=state)
+        if rc == 0:
+            fail(f"{label}: accepted")
+        elif needle not in err:
+            fail(f"{label}: refused, but without naming {needle!r}: {err.strip()[:200]}")
+        if created:
+            fail(f"{label}: wrote to the cluster before refusing")
+        return err
+
     ENROLLED = {"agents": "agent://acme.example/agents/operator|agents|stack|sha256:" + "a" * 64 + "\n"
-                          "agent://acme.example/agents/edge9|agents|stack|sha256:" + "b" * 64 + "\n",
+                          "agent://peer.acme.example/edge9|peer|stack|sha256:" + "b" * 64 + "\n",
                 "workload": "x"}
     PEER = {"VOUCHRYX_ISSUER": "https://cloud.acme.example",
-            "VOUCHRYX_PEER_ISSUER": "https://forge.acme.example",
+            "VOUCHRYX_PEER_ISSUER": "https://forge.home.example",
             "VOUCHRYX_PEER_JWKS_FILE": str(good_jwks),
-            "VOUCHRYX_PEER_AGENTS": "agent://acme.example/agents/edge, agent://acme.example/agents/edge2",
-            "VOUCHRYX_PEER_AUDIENCE": "https://forge.acme.example"}
+            "VOUCHRYX_PEER_AGENTS": "agent://peer.acme.example/edge=agent://forge.home.example/agents/operator, "
+                                    "agent://peer.acme.example/edge2=agent://forge.home.example/agents/scout"}
 
-    # nothing set: check passes, settle writes the default and no peer
+    def kept_from(created):
+        """The vouchryx-federation data the lib last wrote, as stand-in state for a later run."""
+        st = dict(ENROLLED)
+        doc = created.split("name: vouchryx-federation")[-1]
+        for k in ("issuer", "peer_issuer", "peer_agents_spec", "peer_workload", "peer_audience_entry",
+                  "peer_jwks_sha256", "applied_sha256"):
+            m = re.search(r"(?m)^  " + k + r': "([^"]*)"', doc)
+            st["fed-" + k] = m.group(1) if m else ""
+        m = re.search(r"(?ms)^  peer_agents: \|-\n((?:    .*\n?)+)", doc)
+        st["fed-peer_agents"] = "\n".join(l[4:] for l in m.group(1).splitlines()) if m else ""
+        jw = created.split("name: vouchryx-peer-jwks")[-1].split("jwks.json: |\n", 1)[-1].split("\n")[0].strip()
+        st["peerjwks"] = jw
+        return st
+
+    # nothing set: check passes, settle writes the default and no peer, a fresh cluster restarts nothing
     rc, out, err, calls, created = run({}, f"vouchryx_federation_check {mroot}")
     if rc != 0:
         fail(f"vouchryx_federation_check with nothing set refused (exit {rc}): {err.strip()[:200]}")
@@ -213,96 +271,118 @@ k_() {
         if "rollout restart" in calls:
             fail("settle with nothing set on a fresh cluster restarts a consumer it has no reason to")
 
-    # a peer site
+    # a peer site whose agents carry another trust domain's subject
     rc, out, err, calls, created = run(PEER, f"vouchryx_federation_check {mroot}")
     if rc != 0:
         fail(f"vouchryx_federation_check refused a well-formed peer site (exit {rc}): {err.strip()[:200]}")
-    rc, out, err, calls, created = run(PEER, "vouchryx_federation_settle", state=ENROLLED)
+    rc, out, err, calls, peer_created = run(PEER, "vouchryx_federation_settle", state=ENROLLED)
     if rc != 0:
         fail(f"vouchryx_federation_settle failed on a well-formed peer site (exit {rc}): {err.strip()[:200]}")
     else:
-        want_line = f"https://forge.acme.example|https://cloud.acme.example|{PEER_PATH}|peer"
-        if f'peer_workload: "{want_line}"' not in created:
+        want_line = f"https://forge.home.example|https://cloud.acme.example|{PEER_PATH}|peer"
+        if f'peer_workload: "{want_line}"' not in peer_created:
             fail(f"the peer workload line is not {want_line!r} (the peer's aud must be this site's own issuer, and it is marked |peer)")
-        for aid in ("agent://acme.example/agents/edge", "agent://acme.example/agents/edge2"):
-            if f"{aid}|agents|stack|workload:https://forge.acme.example#{aid}" not in created:
-                fail(f"the peer agent {aid} is not a registry line bound workload:<peer>#<id> in unit agents")
-        if 'peer_audience_entry: ",https://forge.acme.example"' not in created:
-            fail("the peer audience is not added to the allowed audiences as ',<audience>'")
-        if 'issuer: "https://cloud.acme.example"' not in created:
+        for loc, sub in (("agent://peer.acme.example/edge", "agent://forge.home.example/agents/operator"),
+                         ("agent://peer.acme.example/edge2", "agent://forge.home.example/agents/scout")):
+            if f"{loc}|peer|stack|workload:https://forge.home.example#{sub}" not in peer_created:
+                fail(f"the peer agent {loc} is not a registry line in unit peer bound workload:<peer>#<the peer token's sub> {sub}")
+        if 'peer_audience_entry: ",https://forge.home.example"' not in peer_created:
+            fail("the peer's issuer is not added to the allowed audiences as ',<peer issuer>'")
+        if 'issuer: "https://cloud.acme.example"' not in peer_created:
             fail("settle does not write the site's own VOUCHRYX_ISSUER")
-        if "vouchryx-peer-jwks" not in created or '"keys"' not in created:
+        if "vouchryx-peer-jwks" not in peer_created or '"keys"' not in peer_created:
             fail("settle does not write the peer key set into ConfigMap vouchryx-peer-jwks")
-    # the same site with an existing default issuer: a change restarts every consumer
+
+    if rc == 0:
+        kept = kept_from(peer_created)
+        # a later deploy that names nothing keeps the issuer and the peer, and restarts nothing
+        rc, out, err, calls, created = run({}, "vouchryx_federation_settle", state=kept)
+        if rc != 0:
+            fail(f"a deploy that names nothing, on a cluster with a peer, failed (exit {rc}): {err.strip()[:200]}")
+        elif 'issuer: "https://cloud.acme.example"' not in created or f'peer_workload: "{want_line}"' not in created \
+                or "workload:https://forge.home.example#agent://forge.home.example/agents/operator" not in created:
+            fail("a deploy that names nothing put the issuer back to the default or dropped the peer it had kept")
+        elif "rollout restart" in calls:
+            fail("a deploy that names nothing, with every setting kept, restarts a consumer")
+        # the same peer with a new key set restarts vouchryx onto the new trust anchor
+        rc, out, err, calls, created = run(dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(new_jwks)), "vouchryx_federation_settle", state=kept)
+        if "peer_jwks_sha256:" not in created:
+            fail("settle does not record the peer key set's sha256 in vouchryx-federation, so a new key set cannot be told from the old")
+        if not re.search(r"rollout restart deployment/vouchryx\b", calls):
+            fail("a new peer key set with every other setting unchanged does not restart vouchryx, which keeps the old trust anchor")
+        # a run cut short in its restarts is restarted again by the next run
+        rc, out, err, calls, cut = run(dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(new_jwks)), "vouchryx_federation_settle",
+                                       state=kept, fail_restart="wardryx")
+        if rc == 0:
+            fail("a restart that failed did not stop the settle")
+        if re.search(r"patch configmap vouchryx-federation .*applied_sha256", calls):
+            fail("settle records the settings as applied though a restart failed, so the next deploy leaves a door on the old trust anchor")
+        st2 = kept_from(cut)
+        rc, out, err, calls, created = run(dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(new_jwks)), "vouchryx_federation_settle", state=st2)
+        if not re.search(r"rollout restart deployment/wardryx\b", calls):
+            fail("after a run whose restarts were cut short, the next deploy with the same settings does not restart the consumers again")
+        if not re.search(r"patch configmap vouchryx-federation .*applied_sha256", calls):
+            fail("after its restarts went through, settle does not record the settings as applied")
+        # VOUCHRYX_PEER_ISSUER=none takes the kept peer away
+        rc, out, err, calls, created = run({"VOUCHRYX_PEER_ISSUER": "none"}, "vouchryx_federation_settle", state=kept)
+        if rc != 0 or 'peer_workload: ""' not in created or 'issuer: "https://cloud.acme.example"' not in created:
+            fail("VOUCHRYX_PEER_ISSUER=none does not take the kept peer away while keeping the issuer")
+        refused("the issuer put back to the default while a peer is kept", {"VOUCHRYX_ISSUER": DEFAULT},
+                "Take the peer away first", verb="vouchryx_federation_settle", state=kept)
+    # a changed issuer restarts every consumer
     rc, out, err, calls, created = run(PEER, "vouchryx_federation_settle",
-                                       state=dict(ENROLLED, **{"fed-issuer": DEFAULT, "fed-peer_workload": "",
-                                                               "fed-peer_agents": "", "fed-peer_audience_entry": ""}))
+                                       state=dict(ENROLLED, **{"fed-issuer": DEFAULT, "fed-applied_sha256": "0" * 64}))
     for dep in ("vouchryx", "tokenfuse-gateway", "wardryx"):
         if not re.search(r"rollout restart deployment/" + dep + r"\b", calls):
             fail(f"a changed issuer does not restart {dep}, which reads the issuer at start")
-    # the same peer with a new key set: the trust anchor changed, so vouchryx restarts onto it
-    same_peer = {"fed-issuer": "https://cloud.acme.example",
-                 "fed-peer_workload": f"https://forge.acme.example|https://cloud.acme.example|{PEER_PATH}|peer",
-                 "fed-peer_agents": "agent://acme.example/agents/edge|agents|stack|workload:https://forge.acme.example#agent://acme.example/agents/edge\n"
-                                    "agent://acme.example/agents/edge2|agents|stack|workload:https://forge.acme.example#agent://acme.example/agents/edge2",
-                 "fed-peer_audience_entry": ",https://forge.acme.example",
-                 "fed-peer_jwks_sha256": "0" * 64}
-    rc, out, err, calls, created = run(PEER, "vouchryx_federation_settle", state=dict(ENROLLED, **same_peer))
-    if "peer_jwks_sha256:" not in created:
-        fail("settle does not record the peer key set's sha256 in vouchryx-federation, so a new key set cannot be told from the old")
-    if not re.search(r"rollout restart deployment/vouchryx\b", calls):
-        fail("a new peer key set with every other setting unchanged does not restart vouchryx, which keeps the old trust anchor")
-    # nothing changed: nothing restarts
-    rc, out, err, calls, created = run({}, "vouchryx_federation_settle",
-                                       state=dict(ENROLLED, **{"fed-issuer": DEFAULT, "fed-peer_workload": "",
-                                                               "fed-peer_agents": "", "fed-peer_audience_entry": ""}))
-    if "rollout restart" in calls:
-        fail("settle restarts a consumer when nothing about the issuer changed")
 
-    # refusals, each before anything is written
-    def refused(label, env, needle, verb=None, state=None, root=None):
-        rc, out, err, calls, created = run(env, verb or f"vouchryx_federation_check {mroot}", state=state)
-        if rc == 0:
-            fail(f"{label}: accepted")
-        elif needle not in err:
-            fail(f"{label}: refused, but without naming {needle!r}: {err.strip()[:200]}")
-        if created:
-            fail(f"{label}: wrote to the cluster before refusing")
-        return err
-
-    peer_only = {k: v for k, v in PEER.items() if k != "VOUCHRYX_ISSUER"}
-    refused("a peer setting with no VOUCHRYX_ISSUER", peer_only, "still the default")
-    refused("a peer setting with VOUCHRYX_ISSUER the default", dict(peer_only, VOUCHRYX_ISSUER=DEFAULT), "still the default")
-    refused("a peer issuer equal to the own issuer", dict(PEER, VOUCHRYX_PEER_ISSUER=PEER["VOUCHRYX_ISSUER"]), "VOUCHRYX_PEER_ISSUER")
-    refused("a peer audience equal to the own issuer", dict(PEER, VOUCHRYX_PEER_AUDIENCE=PEER["VOUCHRYX_ISSUER"]), "VOUCHRYX_PEER_AUDIENCE")
     for bad in ("cloud.acme.example", "ftp://cloud.acme.example", "https://", "https://cloud.acme.example/?x=1",
-                "https://cloud.acme.example/#f", "https://cloud.acme.example|x"):
+                "https://cloud.acme.example/#f", "https://cloud.acme.example|x", "https://Cloud.acme.example",
+                "https://cloud.acme.example.", "https://cloud.acme.example/", "https://cloud.acme.example:0443",
+                "https://cloud.acme.example:70000"):
         refused(f"a malformed issuer {bad!r}", {"VOUCHRYX_ISSUER": bad}, "VOUCHRYX_ISSUER")
     err = refused("an issuer with userinfo", {"VOUCHRYX_ISSUER": "https://op:s3cr3tpw@cloud.acme.example"}, "VOUCHRYX_ISSUER")
     if "s3cr3tpw" in err:
         fail("the refusal of an issuer with userinfo echoes the password it refused")
-    refused("a peer agent outside the agents namespace", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://acme.example/other/edge"),
-            "agents namespace")
-    refused("a peer agent of another trust domain", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://forge.example/agents/edge"),
-            "agents namespace", verb="vouchryx_federation_settle", state=ENROLLED)
-    refused("a peer agent already enrolled here", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://acme.example/agents/edge9"),
+    peer_only = {k: v for k, v in PEER.items() if k != "VOUCHRYX_ISSUER"}
+    refused("a peer with no VOUCHRYX_ISSUER", peer_only, "VOUCHRYX_ISSUER given with it")
+    refused("a peer with VOUCHRYX_ISSUER the default", dict(peer_only, VOUCHRYX_ISSUER=DEFAULT), "VOUCHRYX_ISSUER given with it")
+    refused("a peer issuer equal to the own issuer", dict(PEER, VOUCHRYX_PEER_ISSUER=PEER["VOUCHRYX_ISSUER"]), "VOUCHRYX_PEER_ISSUER")
+    refused("a peer issuer that is the shared default", dict(PEER, VOUCHRYX_PEER_ISSUER=DEFAULT), "VOUCHRYX_PEER_ISSUER")
+    refused("VOUCHRYX_PEER_AUDIENCE, merged into the peer issuer", dict(PEER, VOUCHRYX_PEER_AUDIENCE="https://forge.home.example"),
+            "VOUCHRYX_PEER_AUDIENCE is gone")
+    refused("a peer agent with no peer subject", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://peer.acme.example/edge"), "pair")
+    refused("a peer agent outside the peer namespace", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://acme.example/agents/edge=agent://forge.home.example/agents/operator"),
+            "peer namespace")
+    refused("a peer agent of another trust domain here", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://peer.forge.example/edge=agent://forge.home.example/agents/operator"),
+            "peer namespace", verb="vouchryx_federation_settle", state=ENROLLED)
+    refused("a peer subject that is not an agent id", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://peer.acme.example/edge=operator"),
+            "peer subject")
+    refused("one peer subject bound twice", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://peer.acme.example/a=agent://forge.home.example/agents/x,agent://peer.acme.example/b=agent://forge.home.example/agents/x"),
+            "twice")
+    refused("a peer agent already enrolled here", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://peer.acme.example/edge9=agent://forge.home.example/agents/edge9"),
             "already enrolled", verb="vouchryx_federation_settle", state=ENROLLED)
-    refused("the operator's own agent named as a peer's", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://acme.example/agents/operator"),
-            "operator's own agent")
-    refused("a peer key set that is not a key set", dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(tmp / "notjwks.json")),
-            "VOUCHRYX_PEER_JWKS_FILE")
-    refused("a peer issuer with no key set", {k: v for k, v in PEER.items() if k != "VOUCHRYX_PEER_JWKS_FILE"},
-            "VOUCHRYX_PEER_JWKS_FILE")
-    # a door that names an issuer of its own
+    refused("a peer key set that is not a key set", dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(tmp / "notjwks.json")), "VOUCHRYX_PEER_JWKS_FILE")
+    refused("a peer key set with no key", dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(tmp / "empty.jwks.json")), "holds no key")
+    err = refused("a peer key set carrying a private key", dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(tmp / "private.jwks.json")), "private")
+    if "SECRET" in err:
+        fail("the refusal of a key set with a private member echoes it")
+    refused("a peer issuer with no key set", {k: v for k, v in PEER.items() if k != "VOUCHRYX_PEER_JWKS_FILE"}, "VOUCHRYX_PEER_JWKS_FILE")
+    # a door that names an issuer of its own, or names it twice
     gw = mroot / "manifests" / "10-planes.yaml"
     t = gw.read_text()
     lit = t.replace("            - name: TOKENFUSE_DELEGATION_ISSUER\n              " + REF,
                     '            - { name: TOKENFUSE_DELEGATION_ISSUER, value: "http://vouchryx:4310" }', 1)
-    if lit == t:
-        fail("could not plant a literal door issuer in a copy of manifests/10-planes.yaml: the door check is measured NOTHING")
+    dup = t.replace("            - name: TOKENFUSE_DELEGATION_ISSUER\n              " + REF,
+                    "            - name: TOKENFUSE_DELEGATION_ISSUER\n              " + REF + "\n"
+                    "            - name: TOKENFUSE_DELEGATION_ISSUER\n              " + REF, 1)
+    if lit == t or dup == t:
+        fail("could not plant a literal or a doubled door issuer in a copy of manifests/10-planes.yaml: the door check is measured NOTHING")
     else:
         gw.write_text(lit)
         refused("a door with an issuer of its own", {}, "issuer of its own")
+        gw.write_text(dup)
+        refused("a door that names the issuer twice", {}, "names it twice")
         gw.write_text(t)
 
 # ---- D. each launcher checks before it installs and settles after the mint ----
@@ -330,8 +410,9 @@ if fails:
         print("FAIL " + f)
     print(f"{len(fails)} problem(s). See CLAUDE.md invariant 99.")
     sys.exit(1)
-print("OK: every door's issuer is the one VOUCHRYX_ISSUER in ConfigMap vouchryx-federation; vouchryx composes the peer "
-      "line, the peer's agents and audience from it; the lib writes them and refuses, before anything is written, a peer "
-      "on the default issuer, a peer issuer or audience equal to its own, a malformed issuer, a peer agent outside this "
-      "site's namespace or already enrolled, and a door with an issuer of its own; each launcher checks before it installs.")
+print("OK: every door's and agent template's issuer is the one VOUCHRYX_ISSUER in ConfigMap vouchryx-federation; "
+      "vouchryx composes the peer line, the peer's agents (unit peer, bound to the peer token's sub) and audience from it; "
+      "the lib keeps every setting across deploys, restarts every consumer until a change is applied, and refuses, before "
+      "anything is written, a peer on the default issuer, a malformed issuer, a key set with no key or a private one, and "
+      "a peer agent outside agent://peer.<trust domain>/ or already enrolled; each launcher checks before it installs.")
 PY

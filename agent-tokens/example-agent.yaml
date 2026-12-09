@@ -39,6 +39,12 @@ spec:
             # A request that names no resource is refused `audience_not_allowed`: vouchryx does not fall back
             # to its own issuer. The projected token below is the workload credential, not this audience.
             - { name: VOUCHRYX_AGENT_RESOURCE, value: "https://vouchryx.agent-stack.invalid" }
+            # Where the agent reaches vouchryx, and the issuer it builds every DPoP `htu` from: two values, because
+            # a site with its own VOUCHRYX_ISSUER is not reached at that name inside the cluster, and vouchryx refuses
+            # a proof whose htu is not under its issuer (CLAUDE.md invariant 99).
+            - { name: VOUCHRYX_URL, value: "http://vouchryx:4310" }
+            - name: VOUCHRYX_ISSUER
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
           volumeMounts:
             - { name: vouchryx-token, mountPath: /var/run/agent, readOnly: true }

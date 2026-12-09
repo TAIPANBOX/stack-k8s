@@ -194,6 +194,11 @@ else:
 
 # --- D ---------------------------------------------------------------------------------------------
 KEY = "BedrockKeyFixture0123456789abcdefZZ"
+import base64, hashlib, json
+KEYDATA = base64.b64encode(KEY.encode()).decode()
+KEYSHA = hashlib.sha256(KEYDATA.encode()).hexdigest()
+NEWDATA = base64.b64encode(b"BedrockKeyFixtureReplaced0123456789ZZ").decode()
+NEWSHA = hashlib.sha256(NEWDATA.encode()).hexdigest()
 def run(verb, envs, state):
     with tempfile.TemporaryDirectory() as t:
         keyf = os.path.join(t, "bedrock.key")
@@ -210,6 +215,8 @@ k_() {{
     *" create -f -"*|*" apply -f -"*|"apply -f -"|*"delete --ignore-not-found -f -"*) {{ echo "--- $*"; cat; }} >> {stdin_log!r} ;;
   esac
   case "$*" in
+    *"get secret gateway-bedrock-upstream-key -o jsonpath="*) printf '%s' "${{KEYDATA:-{KEYDATA}}}" ;;
+    *"get deployment tokenfuse-gateway-bedrock -o jsonpath="*) printf '%s' "${{OLD_KEY_SHA:-}}" ;;
     *"get secret gateway-bedrock-upstream-key"*) [ "${{HAVE_KEY:-0}}" = 1 ] && echo secret/gateway-bedrock-upstream-key ;;
     *"get secret/gateway-bedrock-client-keys"*)
       [ "${{HAVE_CLIENT:-0}}" = 1 ] && echo secret/gateway-bedrock-client-keys
@@ -234,7 +241,7 @@ k_() {{
         return p.returncode, p.stdout + p.stderr, calls, stdin
 
 def leaked(out, calls, label):
-    if KEY in out or KEY in calls:
+    if KEY in out or KEY in calls or KEYDATA in out or KEYDATA in calls or NEWDATA in calls:
         fail(f"{label}: the Bedrock key was printed or passed as an argument")
 
 rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {}, {})
@@ -262,19 +269,58 @@ if '\\"agents\\":[\\"agent://acme.example/agents/*\\"]' not in stdin or '\\"unit
     fail("the door's map does not bind agent://<trust domain>/agents/* in unit agents")
 if "name: tokenfuse-gateway-bedrock" not in stdin:
     fail("on, the settle does not apply the door's manifest")
+# peer agents (unit peer, agent://peer.<td>/..., invariant 99) are kept out of the door: tokenfuse refuses an
+# agent token whose unit is not one the map names for its subject (agenttoken.rs, contradiction)
+m = subprocess.run(["bash", "-c", f". ./{LIB}; bedrock_door_map acme.example"], capture_output=True, text=True).stdout
+try:
+    mp = json.loads(m)
+except Exception:
+    mp = {}
+    fail("the door's map is not JSON")
+def matches(pat, aid):
+    return aid.startswith(pat[:-1]) if pat.endswith("*") else aid == pat
+def units_naming(aid):
+    u = [k.get("unit") for k in mp.get("keys", []) if any(matches(p, aid) for p in k.get("agents", []))]
+    u += [p.get("unit") for p in mp.get("prefixes", []) if matches(p.get("match", ""), aid)]
+    return u
+declared = {u.get("id") for u in mp.get("units", [])}
+peer_units = units_naming("agent://peer.acme.example/edge")
+if not peer_units or "peer" in peer_units:
+    fail("the door's map does not name the peer namespace agent://peer.<trust domain>/* in a unit other than peer, "
+         "so a peer site's agent token is admitted to the Bedrock door")
+if any(matches(p, "agent://peer.acme.example/edge") for k in mp.get("keys", []) for p in k.get("agents", [])):
+    fail("a key of the door's map may speak as a peer agent")
+if "agents" not in units_naming("agent://acme.example/agents/operator"):
+    fail("the door's map no longer names the operator's agent in unit agents")
+for u in [k.get("unit") for k in mp.get("keys", [])] + [p.get("unit") for p in mp.get("prefixes", [])]:
+    if u not in declared:
+        fail(f"the door's map names unit {u!r}, which it does not declare")
 for want in ("TOKENFUSE_MAX_RUN_BUDGET_USD=2.50", "TOKENFUSE_FIREWALL=shadow", "TOKENFUSE_DLP_PII=mask"):
     if not re.search(r"set env deploy/tokenfuse-gateway-bedrock -c gateway " + re.escape(want), calls):
         fail(f"the run's {want.split('=')[0]} is not moved onto the door, so `apply` leaves it at the manifest's value")
 rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1", "BEDROCK_KEY_FILE": "@KEYFILE"},
-                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1",
-                             "OLD_MAP": '{"units":[{"id":"agents","name":"The operator agents on the Bedrock door"}],"keys":[{"key_id":"agents","unit":"agents","agents":["agent://acme.example/agents/*"]}]}'})
+                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": KEYSHA,
+                             "OLD_MAP": m})
 leaked(out, calls, "a re-run")
 if rc != 0 or " create -f -" in calls:
     fail("a re-run with both Secrets does not keep them")
-if "rollout restart" in calls:
-    fail("a re-run with the same map restarts the door")
+if "rollout restart" in calls or "patch deployment" in calls:
+    fail("a re-run with the same map and the same key restarts the door")
+# a replaced key: the door reads its key file once, at start, so a new key restarts it, by an annotation
 rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1"},
-                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_MAP": "{}", "TD": "other.example"})
+                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": KEYSHA, "KEYDATA": NEWDATA, "OLD_MAP": m})
+leaked(out, calls, "a replaced key")
+if not re.search(r"patch deployment tokenfuse-gateway-bedrock .*taipanbox\.dev/bedrock-key-sha256.*" + NEWSHA, calls):
+    fail("a replaced Bedrock key does not move the door's taipanbox.dev/bedrock-key-sha256 annotation, so the door keeps the old key")
+rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1"},
+                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": "", "OLD_MAP": "{}"})
+if not re.search(r"patch deployment tokenfuse-gateway-bedrock .*" + KEYSHA, calls):
+    fail("a door with no key annotation yet is not given one")
+if calls.count("rollout restart deployment/tokenfuse-gateway-bedrock") + calls.count("patch deployment tokenfuse-gateway-bedrock") != 1:
+    fail("a new map and a new key annotation in one run restart the door more than once")
+rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1"},
+                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_MAP": "{}", "TD": "other.example",
+                             "OLD_KEY_SHA": KEYSHA})
 if "rollout restart deployment/tokenfuse-gateway-bedrock" not in calls:
     fail("a new map (the trust domain moved) does not restart the door, which reads its map once")
 rc, out, calls, stdin = run("bedrock_door_check", {"BEDROCK_KEY_FILE": "@KEYFILE"}, {})

@@ -1189,11 +1189,14 @@ What it shares with the first gateway, and what it keeps for itself:
   limit. `--run-budget-ceiling`, `--firewall` and `--pii-mode` move the door with the first gateway.
 - The Bedrock API key is read from your file once, sent on stdin and made into the Secret
   `gateway-bedrock-upstream-key`, which only the door mounts, as a file. It is never printed and never a
-  value in a manifest. A re-run keeps the Secret; to replace the key, delete it and deploy again.
+  value in a manifest. A re-run keeps the Secret; to replace the key, delete it and deploy again. The door
+  carries the sha256 of the Secret's data as an annotation, so a replaced key restarts it on that deploy.
 - Client keys and an identity map of its own (`gateway-bedrock-client-keys`,
   `gateway-bedrock-identity-map`), minted on the first run: a unit's monthly counter lives in one gateway
   process, so a unit shared with the first door would get its cap twice. The door admits no static key,
-  so an agent calls it with its own agent token, as it calls the first gateway.
+  so an agent calls it with its own agent token, as it calls the first gateway. Its map names a peer
+  site's agents (`agent://peer.<trust domain>/*`) in unit `agents`, so a peer agent's token, which carries
+  unit `peer`, is refused there.
 - Its own traces (`traces/gateway-bedrock`), its own stream on the bus (`tokenfuse-openai.ndjson`, which
   heraldyx and idryx read as source `tokenfuse`) and its own FOCUS export, `focus/gateway-bedrock`, which
   the CostCrew console reads beside the first gateway's folder. The bus owner makes that folder on every
@@ -1248,36 +1251,46 @@ kubectl -n agent-stack rollout restart deployment/tokenfuse-gateway
 
 ### One issuer per site, and a peer site
 
-Every door that takes an agent token (the gateway, the MCP broker, the Bedrock door and wardryx) reads
-the issuer from one place, ConfigMap `vouchryx-federation`, which the deploy writes from `VOUCHRYX_ISSUER`
-(CLAUDE.md invariant 99). Unset, it is `http://vouchryx:4310`, the in-cluster Service, which every default
-site shares. Two sites that trust each other each need an issuer of their own:
+Every door that takes an agent token (the gateway, the MCP broker, the Bedrock door and wardryx) and every
+agent template reads the issuer from one place, ConfigMap `vouchryx-federation`, which the deploy writes from
+`VOUCHRYX_ISSUER` (CLAUDE.md invariant 99). Unset, it is the issuer the last deploy wrote, else
+`http://vouchryx:4310`, the in-cluster Service, which every default site shares. Two sites that trust each
+other each need an issuer of their own, and each names the other as its peer, with the other's public key set:
 
 ```sh
-# on the cloud: the forge's vouchryx is a peer, and one of its agents is enrolled here
+# on the cloud (trust domain cloud.example): the forge's vouchryx is a peer, and its operator agent is
+# enrolled here as agent://peer.cloud.example/edge
 VOUCHRYX_ISSUER=https://vouchryx.cloud.example \
 VOUCHRYX_PEER_ISSUER=https://vouchryx.forge.example \
 VOUCHRYX_PEER_JWKS_FILE=./forge.jwks.json \
-VOUCHRYX_PEER_AGENTS=agent://cloud.example/agents/edge \
+VOUCHRYX_PEER_AGENTS=agent://peer.cloud.example/edge=agent://forge.example/agents/operator \
   ./cloud/aws/deploy-aws.sh ...
 
-# on the forge: its agents may ask for a token addressed to the cloud
+# on the forge: the cloud is its peer, so its agents may ask for a token addressed to the cloud
 VOUCHRYX_ISSUER=https://vouchryx.forge.example \
-VOUCHRYX_PEER_AUDIENCE=https://vouchryx.cloud.example \
+VOUCHRYX_PEER_ISSUER=https://vouchryx.cloud.example \
+VOUCHRYX_PEER_JWKS_FILE=./cloud.jwks.json \
   ./deploy.sh ...
 ```
 
-The deploy refuses, before it installs anything, a peer setting while the issuer is still the default, a
-peer issuer or audience equal to the site's own issuer, a malformed issuer, and a peer agent outside this
-site's `agent://<trust domain>/agents/` namespace or already enrolled here. A peer agent is enrolled in unit
-`agents` and bound to the peer, `workload:<peer>#<id>`, so it must be named in this site's namespace, the
-one the gateway's identity map binds.
+Each setting is kept in `vouchryx-federation`, so a later deploy that names none keeps the issuer, the peer,
+its key set and its agents; `VOUCHRYX_PEER_ISSUER=none` takes the peer away. A change restarts vouchryx and
+every door, and a deploy cut short before the restarts finished restarts them again the next time.
 
-Two things this does not do for you. The issuer is also the address every DPoP proof names, so agents must
-call vouchryx at that URL: an in-cluster agent that calls `http://vouchryx:4310` cannot exchange on a site
-whose issuer is a public URL. And the cloud's issuer must be reachable from the forge's agents over the
-network you choose; nothing here publishes vouchryx, and the forge's key set file has to follow the forge
-when it rotates its key.
+The deploy refuses, before it installs anything: a peer without the site's own issuer given with it; a peer
+equal to the site's issuer or to the shared default; an issuer that is not http or https with a host of
+lower-case labels, with a trailing dot or slash, with a port that starts with 0, or with userinfo, a query or
+a fragment; a peer key set with no key or with a private member; and a peer agent that is not one
+`<local id>=<peer subject>` pair. The peer subject is the `sub` of the peer's agent token, the forge agent's
+own id. The local id is `agent://peer.<trust domain>/<name>`: peer agents are enrolled in unit `peer`, apart
+from this site's agents and their budget, no gateway map names that namespace, and the Bedrock door refuses
+them.
+
+Agents reach vouchryx at `VOUCHRYX_URL` (`http://vouchryx:4310` in the cluster) and build every DPoP proof
+from `VOUCHRYX_ISSUER`, both set in the agent templates, because vouchryx checks a proof's `htu` against its
+issuer and not against the address it was called at. The cloud's issuer must be reachable from the forge's
+agents over the network you choose: nothing here publishes vouchryx, and the forge's key set file has to
+follow the forge when it rotates its key.
 
 ### An agent run as a Job
 

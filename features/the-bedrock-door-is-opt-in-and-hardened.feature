@@ -23,8 +23,10 @@ Feature: an opt-in Bedrock door, hardened like the first gateway
     Given --bedrock-key-file names the Bedrock API key
     When the deploy settles the door
     Then the key reaches the door as a file from its own Secret, made on stdin, and is never printed
+    And a key replaced in the Secret restarts the door, which reads it once
     # -> gates-have-teeth.sh "bedrock-door: the key is printed by the settle"
     # -> gates-have-teeth.sh "bedrock-door: the door reads the first gateway's provider Secret"
+    # -> gates-have-teeth.sh "bedrock-door: a replaced key does not restart the door"
 
   Scenario: the door's spend reaches the FinOps console
     Given the door writes its FOCUS export into its own folder

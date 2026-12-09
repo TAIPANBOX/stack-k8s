@@ -6271,26 +6271,58 @@ run_case "vouchryx-issuer: wardryx's derived issuer is replaced by another Confi
 	"$VXF" \
 	"$(py 'edit("manifests/10-planes.yaml", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: stack-wiring, key: VOUCHRYX_ISSUER \x7d \x7d\n")')" \
 	"wardryx sets WARDRYX_AGENT_TOKEN_ISSUER to something other than"
+run_case "vouchryx-issuer: the Bedrock door's issuer is no longer required" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "            - name: TOKENFUSE_DELEGATION_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "")')" \
+	"TOKENFUSE_DELEGATION_ISSUER is not set on ['tokenfuse-gateway-bedrock']"
+run_case "vouchryx-issuer: the agent Job builds its proof from the address, not the issuer" fail \
+	"$VXF" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "            - name: VOUCHRYX_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "")')" \
+	"VOUCHRYX_ISSUER is not set on ['agent-run-']"
 run_case "vouchryx-issuer: the uniqueness refusal is removed" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"a peer setting (VOUCHRYX_PEER_*) needs", "    true \"a peer setting (VOUCHRYX_PEER_*) needs")')" \
-	"a peer setting with no VOUCHRYX_ISSUER: accepted"
+	"$(py 'edit("lib/vouchryx-federation.sh", "      || die \"a peer (VOUCHRYX_PEER_ISSUER) needs", "      || true \"a peer (VOUCHRYX_PEER_ISSUER) needs")')" \
+	"a peer with no VOUCHRYX_ISSUER: accepted"
 run_case "vouchryx-issuer: the peer line loses its peer marker" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$own|$VXF_PEER_JWKS_PATH|peer\"", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$own|$VXF_PEER_JWKS_PATH\"")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$peer|$own|$VXF_PEER_JWKS_PATH|peer\"", "peer_line=\"$peer|$own|$VXF_PEER_JWKS_PATH\"")')" \
 	"the peer workload line is not"
 run_case "vouchryx-issuer: the peer line's audience is not the site's own issuer" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$own|", "peer_line=\"$VOUCHRYX_PEER_ISSUER|$VXF_DEFAULT_ISSUER|")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$peer|$own|", "peer_line=\"$peer|$VXF_DEFAULT_ISSUER|")')" \
 	"the peer workload line is not"
-run_case "vouchryx-issuer: a peer audience equal to the own issuer is accepted" fail \
+run_case "vouchryx-issuer: a peer issuer equal to the own issuer is accepted" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "    ! vxf_same \"$VOUCHRYX_PEER_AUDIENCE\" \"$own\" \\\n      || die", "    ! vxf_same \"$VOUCHRYX_PEER_AUDIENCE\" \"$own\" \\\n      || true")')" \
-	"a peer audience equal to the own issuer: accepted"
+	"$(py 'edit("lib/vouchryx-federation.sh", "      || die \"VOUCHRYX_PEER_ISSUER is this site\x27s own VOUCHRYX_ISSUER", "      || true \"VOUCHRYX_PEER_ISSUER is this site\x27s own VOUCHRYX_ISSUER")')" \
+	"a peer issuer equal to the own issuer: accepted"
 run_case "vouchryx-issuer: a peer agent already enrolled here is accepted" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "        die \"VOUCHRYX_PEER_AGENTS: \x27$id\x27 is already enrolled here", "        true \"VOUCHRYX_PEER_AGENTS: \x27$id\x27 is already enrolled here")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "        die \"VOUCHRYX_PEER_AGENTS: \x27$loc\x27 is already enrolled here", "        true \"VOUCHRYX_PEER_AGENTS: \x27$loc\x27 is already enrolled here")')" \
 	"a peer agent already enrolled here: accepted"
+run_case "vouchryx-issuer: a peer agent is bound to its local id, not the peer token's sub" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "|workload:$peer#$sub\"", "|workload:$peer#$loc\"")')" \
+	"bound workload:<peer>#<the peer token's sub>"
+run_case "vouchryx-issuer: peer agents share the local agents' unit" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "VXF_UNIT=peer\n", "VXF_UNIT=agents\n")')" \
+	"is not a registry line in unit peer"
+run_case "vouchryx-issuer: the settings are recorded as applied before the restarts" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "else applied=\"$old_applied\"; fi\n", "else applied=\"$old_applied\"; fi\n  k_ \"-n $VXF_NS patch configmap vouchryx-federation --type merge -p applied_sha256\" >/dev/null\n")')" \
+	"records the settings as applied though a restart failed"
+run_case "vouchryx-issuer: an empty peer key set is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"$name holds no key:", "    true \"$name holds no key:")')" \
+	"a peer key set with no key: accepted"
+run_case "vouchryx-issuer: a peer key set with a private key is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"$name carries a private", "    true \"$name carries a private")')" \
+	"a peer key set carrying a private key: accepted"
+run_case "vouchryx-issuer: a deploy that names nothing puts the issuer back to the default" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "  [ -n \"$own\" ] || [ -n \"$fresh\" ] || own=\"$(vxf_kept issuer)\"\n", "")')" \
+	"put the issuer back to the default or dropped the peer"
 run_case "vouchryx-issuer: the door check is taken out of the startup check" fail \
 	"$VXF" \
 	"$(py 'edit("lib/vouchryx-federation.sh", "  [ -z \"$root\" ] || vxf_doors_ok \"$root\"\n", "")')" \
@@ -6306,11 +6338,11 @@ os.remove("lib/vouchryx-federation.sh")')" \
 	"measured NOTHING"
 run_case "vouchryx-issuer: a new peer key set does not restart vouchryx" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", " \\\n       || [ \"$old_aud\" != \"$aud_entry\" ] || [ \"$old_sha\" != \"$jwks_sha\" ]; then", " \\\n       || [ \"$old_aud\" != \"$aud_entry\" ]; then")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "\"$aud_entry\" \"$jwks_sha\" | vxf_sha)\"", "\"$aud_entry\" \"\" | vxf_sha)\"")')" \
 	"does not restart vouchryx, which keeps the old trust anchor"
 run_case "vouchryx-issuer: a comment in the library is reworded (must pass)" pass \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "# Two issuers are the same when they differ only by a trailing slash.", "# Two issuers are one issuer when only a trailing slash tells them apart.")')"
+	"$(py 'edit("lib/vouchryx-federation.sh", "# The sha256 of stdin, hex.", "# The hex sha256 of what stdin holds.")')"
 
 BRD=./scripts/bedrock-door-is-hardened.sh
 run_case "bedrock-door: the kustomization lists the door" fail \
@@ -6349,6 +6381,14 @@ run_case "bedrock-door: the bus owner stops making the door's folder" fail \
 	"$BRD" \
 	"$(py 'edit("manifests/11-bus.yaml", "    own_dir \"$B/focus/gateway-bedrock\" 20011 2775\n", "")')" \
 	"does not make focus/gateway-bedrock"
+run_case "bedrock-door: the door's map admits a peer site's agents" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", ",\"prefixes\":[\x7b\"match\":\"agent://peer.%s/*\",\"unit\":\"agents\"\x7d]\x7d\x27 \"$1\" \"$1\"", "\x7d\x27 \"$1\"")')" \
+	"a peer site's agent token is admitted to the Bedrock door"
+run_case "bedrock-door: a replaced key does not restart the door" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "  if [ \"$old_sha\" != \"$key_sha\" ]; then\n", "  if false; then\n")')" \
+	"a replaced Bedrock key does not move"
 run_case "bedrock-door: the door's manifest is taken away (measured nothing)" fail \
 	"$BRD" \
 	"$(py 'import os
