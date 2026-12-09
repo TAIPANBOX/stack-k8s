@@ -50,6 +50,7 @@
           "scopyx",
           "tokenfuse-cloud",
           "tokenfuse-gateway",
+          "tokenfuse-gateway-bedrock",
           "tokenfuse-mcp-broker",
           "typryx",
           "typryx-wardryx-proxy",
@@ -157,7 +158,8 @@
         "typed_risk_signal_is_opt_in_and_stateless": {
           "value": "typryx-wardryx-proxy (manifests/56-typryx-wardryx-proxy.yaml), rendered only by typed/mode.sh --typed-risk-signal, off by default and refused when the typed mode is off",
           "why": "@decided 2026-10-04 (estate audit, wave 1, J2): a typed risk signal may turn a call into a hold for a person and never into a deny; its first consumer is wardryx (v1.2.0 hold_if_signal). The proxy is typryx v0.4.0's wardryx-proxy subcommand in the same image, answering from the backend the typed mode chose, with no claim, journal, ledger or training log of its own, so installs_services gains one workload and persistent_claims does not change. Only the MCP broker's TOKENFUSE_WARDRYX_URL points at it; the LLM gateway keeps asking wardryx directly. No hold_if_signal policy is seeded. Held by scripts/typed-mode-is-honest.sh (CLAUDE.md invariant 29).",
-          "note": "@claude 2026-10-04: the proxy binds the pod address with TYPRYX_ALLOW_OPEN_BIND=1 because the broker can send no X-Typryx-Key, so its door is the one NetworkPolicy that admits the broker alone. estate-gates C5 will report typryx-wardryx-proxy as an unmapped service until SERVICE_KIND in that repository learns the name; this repository does not edit it. No cluster was used: the render is schema-valid (kubeconform --strict) and the proxy was run as a container against a stand-in wardryx, not in a pod behind these policies."
+          "note": "@claude 2026-10-04: the proxy binds the pod address with TYPRYX_ALLOW_OPEN_BIND=1 because the broker can send no X-Typryx-Key, so its door is the one NetworkPolicy that admits the broker alone. estate-gates C5 will report typryx-wardryx-proxy as an unmapped service until SERVICE_KIND in that repository learns the name; this repository does not edit it. No cluster was used: the render is schema-valid (kubeconform --strict) and the proxy was run as a container against a stand-in wardryx, not in a pod behind these policies.",
+          "amended": "@decided 2026-12-09: with the typed mode jev the risk signal is on unless the run passes --no-typed-risk-signal, and the seeded when_absent: hold rule comes with it (CLAUDE.md invariant 65); in every other mode it stays opt-in."
         },
         "tool_call_nothing_grants_waits_for_a_person": {
           "value": "ConfigMap wardryx-tool-hold, projected optional into wardryx's policy directory, written by lib/tool-hold.sh in the three launchers after a replay of the cluster's own history; TOOL_HOLD=0 or --tool-hold 0 leaves it empty; tool-hold/agents.sh agent-allow, agent-deny and agent-list write grants through PUT /v1/policies",
@@ -167,6 +169,14 @@
           "value": "agent-conform, a CronJob every 15 minutes (40-routines-and-secrets.yaml), mapped to the routine agent-conform; its state in conform/ beside the bus on stack-events",
           "why": "@decided 2026-10-04 (estate audit, wave 1, bus layer 3): every stream on the shared bus is a hash chain and nothing on a box checked one until agent-stack-go v1.1.0's `agent-conform watch-dir`; a break becomes a chain_broken event in agent-conform.ndjson on the bus, where heraldyx and the console already read. @claude 2026-10-04: a CronJob is a new pod per run, so its state (which findings it has already announced) cannot live in an emptyDir without a persistent break being announced every run, and a claim of its own would be a billed disk, so the state file sits beside the output on stack-events, which already exists: no new claim. A new break fails the Job on purpose. The verifier holds the bus read-write, so writing only its own files is the tool's own guarantee, not the mount's. Held by scripts/chain-verifier-watches-the-bus.sh (CLAUDE.md invariant 31).",
           "note": "@claude 2026-10-04: `agent-conform` is not one of the estate's routines yet. estate-gates C5 will report c5.routine-unmapped for this CronJob until ROUTINE_KIND in that repository maps it, in a change to that repository, which this repository's CLAUDE.md forbids making from here (the same shape as costcrew-crew, GOTCHAS 93 and 96); manifest-is-true.sh knows the name so the map here is checked."
+        },
+        "vouchryx_issuer_is_one_per_site": {
+          "value": "ConfigMap vouchryx-federation, key issuer, written by lib/vouchryx-federation.sh from VOUCHRYX_ISSUER (default http://vouchryx:4310) and read by vouchryx, tokenfuse-gateway, tokenfuse-mcp-broker, wardryx, tokenfuse-gateway-bedrock and the agent templates; a peer site from VOUCHRYX_PEER_ISSUER, VOUCHRYX_PEER_JWKS_FILE (ConfigMap vouchryx-peer-jwks) and VOUCHRYX_PEER_AGENTS (local=peer subject pairs, unit peer), every setting kept in the ConfigMap for the next deploy",
+          "why": "@decided 2026-12-09 (paraphrased): each site runs its own vouchryx with an issuer of its own, and a site that trusts another lists that issuer as a peer, so a token minted at one site is never mistaken for one minted at the other. The issuer is one value every door reads, never a copy per manifest. Held by scripts/vouchryx-issuer-is-the-doors.sh (CLAUDE.md invariant 99)."
+        },
+        "bedrock_door_is_opt_in_and_hardened": {
+          "value": "tokenfuse-gateway-bedrock (manifests/61-tokenfuse-gateway-bedrock.yaml, not in the kustomization), applied by lib/bedrock-door.sh with --with-bedrock and --bedrock-key-file; TOKENFUSE_WIRE=openai to https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/chat/completions; key file from Secret gateway-bedrock-upstream-key; client keys and map of its own; traces/gateway-bedrock, tokenfuse-openai.ndjson, focus/gateway-bedrock read by costcrew through COSTCREW_FOCUS_DIR_BEDROCK",
+          "why": "@decided 2026-12-09 (paraphrased): an opt-in Bedrock door, a gateway like the first in every hardened setting, with client keys, traces and a FOCUS folder of its own that the FinOps console reads. No price is written: the price book has no row for the Bedrock models yet, so a call is charged at its fallback, which overstates. Held by scripts/bedrock-door-is-hardened.sh (CLAUDE.md invariant 100)."
         }
       }
     }

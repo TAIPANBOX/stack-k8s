@@ -293,6 +293,9 @@ ALLOW_UNPINNED = {
     # placeholder pod template for the agent-token example; the operator replaces it before apply
     ("agent-tokens/example-agent.yaml", "ghcr.io/taipanbox/agent-example:replace-with-a-pinned-tag"):
         "placeholder in an example pod template, replaced by the operator before apply",
+    # the same placeholder in the agent Job template (CLAUDE.md invariant 101), applied by nothing
+    ("agent-tokens/agent-job.yaml", "ghcr.io/taipanbox/agent-example:replace-with-a-pinned-tag"):
+        "placeholder in the agent Job template, replaced by the operator before a Job is created",
     # built on the host by the tunnel's own script, running in agent-tunnel, which is not opted in
     ("tunnel/tunnel-pod.yaml", "stack/wg:dev"): "built on the host, in agent-tunnel, not opted in",
     ("tunnel/tunnel-pod.yaml", "stack/caddy:dev"): "built on the host, in agent-tunnel, not opted in",

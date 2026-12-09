@@ -237,6 +237,10 @@ problems = []
 subjects = 0
 image = None
 docs_seen = 0
+# The Bedrock door (CLAUDE.md invariant 100) is a gateway with client keys and a map of its own, minted by
+# lib/bedrock-door.sh, never the files identity/up.sh writes; scripts/bedrock-door-is-hardened.sh judges them.
+OWN_IDENTITY = {"tokenfuse-gateway-bedrock"}
+own_identity_seen = set()
 for path in sorted(pathlib.Path("manifests").glob("*.yaml")):
     raw = path.read_text().split("\n")
     docs, cur = [], []
@@ -278,6 +282,9 @@ for path in sorted(pathlib.Path("manifests").glob("*.yaml")):
             if m:
                 vol_text[m.group(1)] = t
         sec = live("\n".join(lines[pod_idx:pod_end]))
+        if wname in OWN_IDENTITY:
+            own_identity_seen.add(wname)
+            continue
         for s, e in conts:
             ctext = "\n".join(lines[s:e])
             clive = live(ctext)
@@ -377,6 +384,8 @@ for path in sorted(pathlib.Path("manifests").glob("*.yaml")):
                 problems.append(f"{where} runs as {ru.group(1) if ru else '?'}:{rg.group(1) if rg else '?'}, not "
                                 f"{USER}, the user identity/up.sh checks the files as.")
 
+if pathlib.Path("manifests/61-tokenfuse-gateway-bedrock.yaml").exists() and OWN_IDENTITY - own_identity_seen:
+    problems.append(f"OWN_IDENTITY names {sorted(OWN_IDENTITY - own_identity_seen)}, which no manifest runs, so the exception matches nothing.")
 if docs_seen == 0 or subjects == 0:
     print("FAIL: no container under manifests/ runs the tokenfuse gateway with no subcommand, so this gate")
     print("      measured NOTHING about client keys or the identity map. Silence here is not health.")

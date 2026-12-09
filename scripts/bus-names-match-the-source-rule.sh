@@ -67,6 +67,8 @@ KNOWN = ["agent-conform", "console", "costcrew", "engram", "heraldyx", "idryx",
 ALLOWED = {s: {s} for s in KNOWN}
 ALLOWED["tokenfuse-cloud"] = {"tokenfuse"}
 ALLOWED["tokenfuse-mcp"] = {"tokenfuse"}
+# A second gateway on the OpenAI wire: the Bedrock door (CLAUDE.md invariant 100), heraldyx's exception row.
+ALLOWED["tokenfuse-openai"] = {"tokenfuse"}
 # The witness's findings, off the bus (invariant 75). heraldyx v0.8.0 is the first
 # whose knownSources carries keyryx, and v0.8.1 the first that reads a named stream
 # file only while it is a regular file (heraldyx invariant 33), never a link or a

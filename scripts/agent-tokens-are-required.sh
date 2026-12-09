@@ -77,6 +77,17 @@ def flow_values(text, name):
     return re.findall(r'\{\s*name:\s*' + re.escape(name) + r'\s*,\s*value:\s*"([^"]*)"\s*\}', live(text))
 
 
+# The issuer is the site's one VOUCHRYX_ISSUER, read from ConfigMap vouchryx-federation (CLAUDE.md invariant 99,
+# held whole by scripts/vouchryx-issuer-is-the-doors.sh): this gate requires the reference, once, on each door.
+ISSUER_REF = "valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }"
+
+
+def expect_issuer(path, text, name):
+    got = re.findall(r"- name: " + re.escape(name) + r"\n\s*(valueFrom: [^\n]*)", live(text))
+    if got != [ISSUER_REF]:
+        fail(f"{path}: {name} must be the site's issuer, `{ISSUER_REF}`, once, found {got!r}")
+
+
 def expect_one(path, text, name, want):
     got = flow_values(text, name)
     if got != [want]:
@@ -109,7 +120,7 @@ for path, text in ((GW, gw), (BR, br)):
 expect_one(GW, gw, "TOKENFUSE_PROFILE", "governed")
 expect_one(GW, gw, "TOKENFUSE_AGENT_TOKENS", "require")
 expect_one(GW, gw, "TOKENFUSE_DELEGATION_AUDIENCE", AUDIENCE)
-expect_one(GW, gw, "TOKENFUSE_DELEGATION_ISSUER", ISSUER)
+expect_issuer(GW, gw, "TOKENFUSE_DELEGATION_ISSUER")
 expect_one(GW, gw, "TOKENFUSE_DELEGATION_REVOCATIONS", REVOCATIONS)
 expect_one(GW, gw, "TOKENFUSE_DELEGATION_REVOCATIONS_FAILMODE", "closed")
 expect_one(GW, gw, "TOKENFUSE_DELEGATION_REVOCATIONS_MAX_AGE_SECS", "60")
@@ -125,7 +136,7 @@ if JWKS not in init_block(gw, "fetch-vouchryx-jwks"):
 expect_one(BR, br, "TOKENFUSE_PROFILE", "governed")
 expect_one(BR, br, "TOKENFUSE_AGENT_TOKENS", "require")
 expect_one(BR, br, "TOKENFUSE_DELEGATION_AUDIENCE", AUDIENCE)
-expect_one(BR, br, "TOKENFUSE_DELEGATION_ISSUER", ISSUER)
+expect_issuer(BR, br, "TOKENFUSE_DELEGATION_ISSUER")
 expect_one(BR, br, "TOKENFUSE_DELEGATION_REVOCATIONS", REVOCATIONS)
 expect_one(BR, br, "TOKENFUSE_DELEGATION_REVOCATIONS_FAILMODE", "closed")
 expect_one(BR, br, "TOKENFUSE_DELEGATION_REVOCATIONS_MAX_AGE_SECS", "60")
@@ -135,8 +146,8 @@ if JWKS not in init_block(br, "fetch-vouchryx-jwks"):
     fail(f"{BR}: the broker's init container fetch-vouchryx-jwks does not fetch vouchryx's JWKS from {JWKS}")
 
 # 3. vouchryx
-expect_one(VX, vx, "VOUCHRYX_ALLOWED_AUDIENCES", AUDIENCE)
-expect_one(VX, vx, "VOUCHRYX_ISSUER", ISSUER)
+expect_one(VX, vx, "VOUCHRYX_ALLOWED_AUDIENCES", AUDIENCE + "$(VOUCHRYX_PEER_AUDIENCE_ENTRY)")
+expect_issuer(VX, vx, "VOUCHRYX_ISSUER")
 
 # 4. the agent-pod network: in the default set, two egress targets, no open internet
 def kust_resources(text):

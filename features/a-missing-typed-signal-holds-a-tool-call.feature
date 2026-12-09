@@ -48,3 +48,19 @@ Feature: a brokered tool call with no risk signal waits for a person, only when 
     When a launcher header, manifests/56 or the README says the flag seeds no policy
     Then risk-hold-follows-the-flag.sh fails and names the file and the line
     # -> gates-have-teeth.sh "risk-hold: a launcher header says again that the flag seeds no policy"
+
+  # @decided 2026-12-09 (paraphrased, the plan for agent runs through AWS and Jev): choosing Jev turns the
+  # risk signal and its hold on, unless the same run turns it off.
+  Scenario: Jev turns the hold on by itself
+    Given --typed-mode jev is chosen with a key file and no risk flag
+    When the launchers render the typed plane
+    Then the risk signal is on and the hold with when_absent hold is applied
+    # -> gates-have-teeth.sh "risk-hold: jev no longer turns the risk signal on by itself"
+    # -> gates-have-teeth.sh "risk-hold: deploy-aws.sh stops taking the risk signal back from the mode"
+
+  Scenario: an operator keeps the hold off under Jev
+    Given --typed-mode jev is chosen with --no-typed-risk-signal
+    When the launchers render the typed plane
+    Then no hold rule exists, and an earlier hold is cleared
+    # -> gates-have-teeth.sh "risk-hold: --no-typed-risk-signal is parsed and ignored"
+    # -> gates-have-teeth.sh "risk-hold: deploy.sh stops forwarding --no-typed-risk-signal"

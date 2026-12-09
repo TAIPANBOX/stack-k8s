@@ -23,6 +23,11 @@
 # (ghcr.io/taipanbox/genaryx since stack-k8s 1.19.0, built and signed by genaryx's own
 # release workflow). Nothing builds the console here any more.
 #
+# `--with-bedrock` with `--bedrock-key-file <path>` runs the Bedrock door, off by default: a second tokenfuse
+# gateway on the OpenAI wire in front of Amazon Bedrock (eu-central-1), every hardened setting of the first,
+# client keys and a FOCUS folder of its own. The key file becomes the Secret gateway-bedrock-upstream-key once,
+# on stdin; a re-run keeps it. A run without the flag removes a door an earlier run left. lib/bedrock-door.sh,
+# CLAUDE.md invariant 100.
 # `--anthropic-key-file <path>` gives the gateway its provider key: the one file the
 # gateway reads, made into the Secret gateway-upstream-key on the node, on stdin, once. The
 # console and the agents never hold a provider key (CLAUDE.md invariant 53). Given with it,
@@ -91,7 +96,8 @@
 # data. It adds one environment variable and NO disk: the log is a directory on
 # the typryx-state claim typryx already has, and lives as long as that claim. A
 # claim of its own would be a billed disk, which is your decision, not a flag's.
-# `--typed-risk-signal` (off by default; any mode but off, refused otherwise) puts typryx's
+# `--typed-risk-signal` (on by default under --typed-mode jev, off otherwise; `--no-typed-risk-signal`
+# turns it off; any mode but off, refused otherwise) puts typryx's
 # `wardryx-proxy` between tokenfuse's MCP broker and wardryx, so the risk class of a pending
 # tool call can reach a wardryx `hold_if_signal` policy (wardryx v1.2.0, typryx v0.4.0). Only
 # the broker's wardryx URL moves to the proxy; the LLM gateway keeps asking wardryx directly.
@@ -110,6 +116,9 @@ SSH_KEY="${SSH_KEY:-$HOME/.ssh/stack-k8s-gcp}"
 SSH_USER="${SSH_USER:-ubuntu}"
 # The provider key the gateway holds (CLAUDE.md invariant 53); a file, never a value.
 ANTHROPIC_KEY_FILE="${ANTHROPIC_KEY_FILE:-}"
+# The Bedrock door (CLAUDE.md invariant 100, lib/bedrock-door.sh), off unless 1. The key is a file, never a value.
+WITH_BEDROCK="${WITH_BEDROCK:-}"
+BEDROCK_KEY_FILE="${BEDROCK_KEY_FILE:-}"
 # Notifications, the same three questions the other two deploy scripts ask.
 ALERT_TO="${ALERT_TO:-}"
 ALERT_ASKED=0
@@ -153,7 +162,7 @@ TYPED_TRAINING="${TYPED_TRAINING:-0}"
 # The typed risk signal: typryx's `wardryx-proxy` between the MCP broker and wardryx, so a
 # tool call's risk class can reach a `hold_if_signal` policy (wardryx v1.2.0). Off unless
 # asked, and refused when the typed mode is off (typed/mode.sh holds the one copy).
-TYPED_RISK_SIGNAL="${TYPED_RISK_SIGNAL:-0}"
+TYPED_RISK_SIGNAL="${TYPED_RISK_SIGNAL:-}"
 # The record plane's trust domain. Empty leaves 00-base.yaml's `set-me.invalid`
 # in place, the right default and, measured 2026-09-13, NOT loud by itself:
 # verify.sh is what makes the placeholder red (GOTCHAS 90); see where it is used.
@@ -196,6 +205,8 @@ while [ $# -gt 0 ]; do
     --agents)        AGENTS="$2"; shift 2 ;;
     --ssh-key)       SSH_KEY="$2"; shift 2 ;;
     --anthropic-key-file) ANTHROPIC_KEY_FILE="$2"; shift 2 ;;
+    --with-bedrock) WITH_BEDROCK=1; shift ;;
+    --bedrock-key-file) BEDROCK_KEY_FILE="$2"; shift 2 ;;
     --copilot-key-file) ANTHROPIC_KEY_FILE="$2"; shift 2 ;;
     --alert-to)      ALERT_TO="$2"; ALERT_ASKED=1; shift 2 ;;
     --no-alerts)     ALERT_TO=""; ALERT_ASKED=1; shift ;;
@@ -213,6 +224,7 @@ while [ $# -gt 0 ]; do
     --typed-model-cidr)     TYPED_MODEL_CIDR="$2"; shift 2 ;;
     --typed-training)       TYPED_TRAINING=1; shift ;;
     --typed-risk-signal)    TYPED_RISK_SIGNAL=1; shift ;;
+    --no-typed-risk-signal) TYPED_RISK_SIGNAL=0; shift ;;
     --trust-domain)  TRUST_DOMAIN="$2"; shift 2 ;;
     --run-budget-ceiling) RUN_BUDGET_CEILING="$2"; shift 2 ;;
     --costcrew-ceiling)   COSTCREW_CEILING_ARG="$2"; shift 2 ;;
@@ -405,9 +417,23 @@ TYPED_ARGS=()
 [ -n "$TYPED_MODEL_CIDR" ] && TYPED_ARGS+=(--typed-model-cidr "$TYPED_MODEL_CIDR")
 [ "$TYPED_TRAINING" = 1 ] && TYPED_ARGS+=(--typed-training)
 [ "$TYPED_RISK_SIGNAL" = 1 ] && TYPED_ARGS+=(--typed-risk-signal)
+[ "$TYPED_RISK_SIGNAL" = 0 ] && TYPED_ARGS+=(--no-typed-risk-signal)
 "$ROOT/typed/mode.sh" check ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"} \
   || die "the typed-answer flags were refused, so nothing has been installed yet."
 TYPED_EFFECTIVE="$("$ROOT/typed/mode.sh" mode ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"})"
+# The risk signal as the mode resolves it (on under jev unless --no-typed-risk-signal), so the hold
+# guard below follows what the render will hold (CLAUDE.md invariant 65).
+TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"})"
+
+# ---- the site's vouchryx issuer, refused BEFORE anything is installed -------
+# VOUCHRYX_ISSUER, and a peer site's vouchryx (VOUCHRYX_PEER_ISSUER, VOUCHRYX_PEER_JWKS_FILE,
+# VOUCHRYX_PEER_AGENTS), from the environment, each kept in ConfigMap vouchryx-federation for the next
+# deploy: lib/vouchryx-federation.sh is the one copy of the rules (CLAUDE.md invariant 99). Every door reads the issuer from one ConfigMap, so a
+# federation is one setting per site, unique per site, and never a second literal in a manifest.
+. "$ROOT/lib/vouchryx-federation.sh" || die "no lib/vouchryx-federation.sh in $ROOT"
+vouchryx_federation_check "$ROOT"
+. "$ROOT/lib/bedrock-door.sh" || die "no lib/bedrock-door.sh in $ROOT"
+bedrock_door_check
 
 # ---- the run-budget ceiling, refused BEFORE anything is installed -------------
 # budget/ceiling.sh is the one copy of this check (CLAUDE.md invariant 28): a figure the
@@ -751,6 +777,9 @@ say "client keys: the gateway answers no caller without one"
 . "$ROOT/lib/vouchryx-mint.sh" || die "no lib/vouchryx-mint.sh in $ROOT"
 . "$ROOT/lib/static-keys.sh" || die "no lib/static-keys.sh in $ROOT"
 vouchryx_mint_settle
+# The site's issuer and its peer into ConfigMap vouchryx-federation (CLAUDE.md invariant 99), after the mint,
+# whose registry the peer agents are checked against.
+vouchryx_federation_settle
 static_keys_settle
 identity_mint_settle "$ROOT/agent-key"
 # The console's approver key and wardryx's public copy (CLAUDE.md invariant 67), minted once, after the apply.
@@ -890,6 +919,10 @@ if [ -n "$PII_MODE" ]; then
       || die "could not set the PII scanners' mode on the MCP broker"
   fi
 fi
+
+# The Bedrock door (CLAUDE.md invariant 100), after the kustomization and after the run's own ceiling,
+# firewall and PII mode, which it sets on the door too; a run without the flag removes a door left behind.
+bedrock_door_settle "$ROOT"
 
 say "waiting for rollouts"
 for d in $(k_ "-n agent-stack get deploy -o name"); do

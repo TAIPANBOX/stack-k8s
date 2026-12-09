@@ -1257,7 +1257,7 @@ run_case "agent-tokens-are-required: the broker's tool-call check fails open" fa
 	"$TEETH_EDIT_32" \
 	"TOKENFUSE_MCP_TAINT_FAILMODE must be exactly"
 
-TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid\" }")')"
+TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)\" }")')"
 run_case "agent-tokens-are-required: vouchryx allows an audience the doors do not check" fail \
 	"$AGT" \
 	"$TEETH_EDIT_33" \
@@ -1555,13 +1555,13 @@ run_case "wardryx-verifies-agent-tokens: the proof is switched off" fail \
 	"$TEETH_EDIT_39" \
 	"proof is required by default and must not be switched off"
 
-TEETH_EDIT_40="$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" }", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" }")')"
+TEETH_EDIT_40="$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" }", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" }")')"
 run_case "wardryx-verifies-agent-tokens: the gateway's door origin is not named" fail \
 	"$WVA" \
 	"$TEETH_EDIT_40" \
 	"does not name the gateway"
 
-TEETH_EDIT_41="$(py 'edit("manifests/10-planes.yaml", "{ name: WARDRYX_AGENT_TOKEN_ISSUER, value: \"http://vouchryx:4310\" }", "{ name: WARDRYX_AGENT_TOKEN_ISSUER, value: \"http://vouchryx.other:4310\" }")')"
+TEETH_EDIT_41="$(py 'edit("manifests/10-planes.yaml", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - \x7b name: WARDRYX_AGENT_TOKEN_ISSUER, value: \"http://vouchryx.other:4310\" \x7d\n")')"
 run_case "wardryx-verifies-agent-tokens: the issuer is another vouchryx" fail \
 	"$WVA" \
 	"$TEETH_EDIT_41" \
@@ -1888,7 +1888,8 @@ run_case "run-budget-ceiling-is-set: a comment next to the ceiling changes" pass
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "# The operator\x27s ceiling on a run\x27s budget (tokenfuse v1.5.0,", "# The operator\x27s ceiling on the budget of a run (tokenfuse v1.5.0,")')"
 
-TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.28.0@sha256:86a5c06f949cddeb764e5d556c7584fafcdb13ee33efecd95911132553c5e526\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
+TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.28.0@sha256:86a5c06f949cddeb764e5d556c7584fafcdb13ee33efecd95911132553c5e526\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.28.0@sha256:86a5c06f949cddeb764e5d556c7584fafcdb13ee33efecd95911132553c5e526\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
 run_case "run-budget-ceiling-is-set: no gateway container left to judge" fail \
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$TEETH_EDIT_68" \
@@ -1931,7 +1932,7 @@ open(p, "w").write(s)')" \
 # The risk signal (invariant 29, wardryx v1.2.0 hold_if_signal, typryx v0.4.0
 # wardryx-proxy). Off unless asked; on, one stateless proxy with typryx's own
 # backend, only the broker asking through it, one door, nothing seeded.
-TEETH_EDIT_70="$(py 'edit("typed/mode.sh", "TRAINING_DIR=\"/var/lib/typryx/training\"\nRISK=0\n", "TRAINING_DIR=\"/var/lib/typryx/training\"\nRISK=1\n")')"
+TEETH_EDIT_70="$(py 'edit("typed/mode.sh", "then RISK=1; else RISK=0; fi", "then RISK=1; elif [ \"$EFFECTIVE\" = off ]; then RISK=0; else RISK=1; fi")')"
 run_case "typed-mode-is-honest: the risk signal is on without the flag" fail \
 	'./scripts/typed-mode-is-honest.sh' \
 	"$TEETH_EDIT_70" \
@@ -2403,7 +2404,8 @@ run_case "firewall-is-enforce-by-default: a comment naming shadow beside the swi
 	'./scripts/firewall-is-enforce-by-default.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_FIREWALL, value: \"enforce\" \x7d\n", "            # shadow is the gateway default only when the variable is unset.\n            - \x7b name: TOKENFUSE_FIREWALL, value: \"enforce\" \x7d\n")')"
 
-TEETH_EDIT_100="$(py 'edit("manifests/10-planes.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")')"
+TEETH_EDIT_100="$(py 'edit("manifests/10-planes.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")')"
 run_case "firewall-is-enforce-by-default: every gateway start taken away" fail \
 	'./scripts/firewall-is-enforce-by-default.sh' \
 	"$TEETH_EDIT_100" \
@@ -2476,7 +2478,8 @@ run_case "pii-is-shadow-by-default: a comment naming block beside the switch" pa
 	'./scripts/pii-is-shadow-by-default.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n", "            # block refuses a call that carries a finding; the literal below is shadow.\n            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n")')"
 
-TEETH_EDIT_107="$(py 'edit("manifests/10-planes.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")')"
+TEETH_EDIT_107="$(py 'edit("manifests/10-planes.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")')"
 run_case "pii-is-shadow-by-default: every gateway start taken away" fail \
 	'./scripts/pii-is-shadow-by-default.sh' \
 	"$TEETH_EDIT_107" \
@@ -3424,7 +3427,8 @@ run_case "metered-doors-require-keys: the minted map binds a key id nobody minte
 	"$TEETH_EDIT_173" \
 	"the pinned gateway image refused the pair the mint made"
 
-TEETH_EDIT_174="$(py 'edit("manifests/10-planes.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")')"
+TEETH_EDIT_174="$(py 'edit("manifests/10-planes.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          command: [\"/usr/local/bin/tokenfuse\"]\n", "          command: [\"/bin/true\"]\n")')"
 run_case "metered-doors-require-keys: no gateway container left to judge" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_174" \
@@ -3572,7 +3576,7 @@ run_case "no-provider-key: a comment naming the provider variable is not a fault
 
 run_case "no-provider-key: no gateway left to judge" fail \
 	"$GATE53" \
-	"$(py 'import os; os.remove("manifests/10-planes.yaml")')" \
+	"$(py 'import os; os.remove("manifests/10-planes.yaml"); os.remove("manifests/61-tokenfuse-gateway-bedrock.yaml")')" \
 	"measured nothing"
 
 # Keyryx on the cluster (wave 2, L2; CLAUDE.md invariants 55 to 57). Every case
@@ -4357,7 +4361,7 @@ run_case "approver: a cloud launcher never mints the approver key" fail \
 	"never calls approver_mint_settle"
 run_case "approver: WARDRYX_ALLOW_KEY_APPROVALS is set on wardryx" fail \
 	'./scripts/approver-key-is-minted.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" \x7d\n", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" \x7d\n            - \x7b name: WARDRYX_ALLOW_KEY_APPROVALS, value: \"1\" \x7d\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" \x7d\n", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" \x7d\n            - \x7b name: WARDRYX_ALLOW_KEY_APPROVALS, value: \"1\" \x7d\n")')" \
 	"sets WARDRYX_ALLOW_KEY_APPROVALS"
 run_case "approver: wardryx is pinned before the approver statements" fail \
 	'./scripts/approver-key-is-minted.sh' \
@@ -4411,7 +4415,7 @@ run_case "tokenfuse-door-origins: the broker's MCP proof list names the gateway'
 	"must name exactly"
 run_case "tokenfuse-door-origins: wardryx's door list is missing the broker's cluster-internal name" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\"", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200\"")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\"", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\"")')" \
 	"must name exactly"
 run_case "tokenfuse-door-origins: the gateway's list carries an entry that is not an origin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
@@ -6150,6 +6154,24 @@ run_case "risk-hold: a launcher header says again that the flag seeds no policy"
 	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "# It seeds one hold rule, \x60typed-risk-hold\x60", "# It seeds NO policy, not \x60typed-risk-hold\x60")')" \
 	"says the risk flag seeds no hold"
 
+# Jev turns the risk signal on unless the same run turns it off (CLAUDE.md invariant 65, amended 2026-12-09).
+run_case "risk-hold: jev no longer turns the risk signal on by itself" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("typed/mode.sh", "if [ \"$EFFECTIVE\" = jev ]; then RISK=1; else RISK=0; fi", "RISK=0")')" \
+	"jev must turn the risk signal on by itself"
+run_case "risk-hold: --no-typed-risk-signal is parsed and ignored" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("typed/mode.sh", "      RISK=0; shift ;;", "      shift ;;")')" \
+	"the explicit way off does not turn it off"
+run_case "risk-hold: deploy-aws.sh stops taking the risk signal back from the mode" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "TYPED_RISK_SIGNAL=\"$(\"$ROOT/typed/mode.sh\" risk ", "TYPED_RISK_SIGNAL_SEEN=\"$(\"$ROOT/typed/mode.sh\" risk ")')" \
+	"does not take TYPED_RISK_SIGNAL back"
+run_case "risk-hold: deploy.sh stops forwarding --no-typed-risk-signal" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("deploy.sh", "[ \"$TYPED_RISK_SIGNAL\" = 0 ] && TYPED_ARGS+=(--no-typed-risk-signal)\n", "")')" \
+	"does not hand --no-typed-risk-signal"
+
 # A piped deploy runs only a release tree cosign verified (CLAUDE.md invariant 94). Each case takes one
 # property away; the braces in the py bodies are \x7b and \x7d.
 run_case "piped-tree: the tree is extracted before cosign verifies it" fail \
@@ -6241,6 +6263,186 @@ run_case "bus-readers: the witness is given 2Gi (must pass)" pass \
 i = s.index("- name: keyryx-witness\n", s.index("containers:"))
 k = s.index("limits: { memory: 1Gi }", i)
 open("keyryx/manifests/59-keyryx.yaml", "w").write(s[:k] + "limits: { memory: 2Gi }" + s[k + len("limits: { memory: 1Gi }"):])')"
+
+# VOUCHRYX_ISSUER is unique per site and is the doors' issuer (CLAUDE.md invariant 99). Each case takes one
+# property away; the braces in the py bodies are \x7b and \x7d.
+VXF=./scripts/vouchryx-issuer-is-the-doors.sh
+run_case "vouchryx-issuer: the gateway is given a literal issuer again" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - name: TOKENFUSE_DELEGATION_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - \x7b name: TOKENFUSE_DELEGATION_ISSUER, value: \"http://vouchryx:4310\" \x7d\n")')" \
+	"to something other than the one reference"
+run_case "vouchryx-issuer: wardryx's derived issuer is replaced by another ConfigMap's key" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: stack-wiring, key: VOUCHRYX_ISSUER \x7d \x7d\n")')" \
+	"wardryx sets WARDRYX_AGENT_TOKEN_ISSUER to something other than"
+run_case "vouchryx-issuer: the Bedrock door's issuer is no longer required" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "            - name: TOKENFUSE_DELEGATION_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "")')" \
+	"TOKENFUSE_DELEGATION_ISSUER is not set on ['tokenfuse-gateway-bedrock']"
+run_case "vouchryx-issuer: the agent Job builds its proof from the address, not the issuer" fail \
+	"$VXF" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "            - name: VOUCHRYX_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "")')" \
+	"VOUCHRYX_ISSUER is not set on ['agent-run-']"
+run_case "vouchryx-issuer: the uniqueness refusal is removed" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "      || die \"a peer (VOUCHRYX_PEER_ISSUER) needs", "      || true \"a peer (VOUCHRYX_PEER_ISSUER) needs")')" \
+	"a peer with no VOUCHRYX_ISSUER: accepted"
+run_case "vouchryx-issuer: the peer line loses its peer marker" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$peer|$own|$VXF_PEER_JWKS_PATH|peer\"", "peer_line=\"$peer|$own|$VXF_PEER_JWKS_PATH\"")')" \
+	"the peer workload line is not"
+run_case "vouchryx-issuer: the peer line's audience is not the site's own issuer" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "peer_line=\"$peer|$own|", "peer_line=\"$peer|$VXF_DEFAULT_ISSUER|")')" \
+	"the peer workload line is not"
+run_case "vouchryx-issuer: a peer issuer equal to the own issuer is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "      || die \"VOUCHRYX_PEER_ISSUER is this site\x27s own VOUCHRYX_ISSUER", "      || true \"VOUCHRYX_PEER_ISSUER is this site\x27s own VOUCHRYX_ISSUER")')" \
+	"a peer issuer equal to the own issuer: accepted"
+run_case "vouchryx-issuer: a peer agent already enrolled here is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "        die \"VOUCHRYX_PEER_AGENTS: \x27$loc\x27 is already enrolled here", "        true \"VOUCHRYX_PEER_AGENTS: \x27$loc\x27 is already enrolled here")')" \
+	"a peer agent already enrolled here: accepted"
+run_case "vouchryx-issuer: a peer agent is bound to its local id, not the peer token's sub" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "|workload:$peer#$sub\"", "|workload:$peer#$loc\"")')" \
+	"bound workload:<peer>#<the peer token's sub>"
+run_case "vouchryx-issuer: peer agents share the local agents' unit" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "VXF_UNIT=peer\n", "VXF_UNIT=agents\n")')" \
+	"is not a registry line in unit peer"
+run_case "vouchryx-issuer: the settings are recorded as applied before the restarts" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "else applied=\"$old_applied\"; fi\n", "else applied=\"$old_applied\"; fi\n  k_ \"-n $VXF_NS patch configmap vouchryx-federation --type merge -p applied_sha256\" >/dev/null\n")')" \
+	"records the settings as applied though a restart failed"
+run_case "vouchryx-issuer: an empty peer key set is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"$name holds no key:", "    true \"$name holds no key:")')" \
+	"a peer key set with no key: accepted"
+run_case "vouchryx-issuer: a peer key set with a private key is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"$name carries a private", "    true \"$name carries a private")')" \
+	"a peer key set carrying a private key: accepted"
+run_case "vouchryx-issuer: a deploy that names nothing puts the issuer back to the default" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "  [ -n \"$own\" ] || [ -n \"$fresh\" ] || own=\"$(vxf_kept issuer)\"\n", "")')" \
+	"a deploy that names nothing, on a cluster with a peer, failed"
+run_case "vouchryx-issuer: a deploy that names nothing drops the kept peer" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "        peer=\"$(vxf_kept peer_issuer)\"\n", "        peer=\"\"\n")')" \
+	"put the issuer back to the default or dropped the peer"
+run_case "vouchryx-issuer: the door check is taken out of the startup check" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "  [ -z \"$root\" ] || vxf_doors_ok \"$root\"\n", "")')" \
+	"a door with an issuer of its own: accepted"
+run_case "vouchryx-issuer: deploy-gcp.sh stops checking the issuer before it installs" fail \
+	"$VXF" \
+	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "vouchryx_federation_check \"$ROOT\"\n", "")')" \
+	"never runs vouchryx_federation_check"
+run_case "vouchryx-issuer: the library is taken away (measured nothing)" fail \
+	"$VXF" \
+	"$(py 'import os
+os.remove("lib/vouchryx-federation.sh")')" \
+	"measured NOTHING"
+run_case "vouchryx-issuer: a new peer key set does not restart vouchryx" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "\"$aud_entry\" \"$jwks_sha\" | vxf_sha)\"", "\"$aud_entry\" \"\" | vxf_sha)\"")')" \
+	"does not restart vouchryx, which keeps the old trust anchor"
+run_case "vouchryx-issuer: a comment in the library is reworded (must pass)" pass \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "# The sha256 of stdin, hex.", "# The hex sha256 of what stdin holds.")')"
+
+BRD=./scripts/bedrock-door-is-hardened.sh
+run_case "bedrock-door: the kustomization lists the door" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/kustomization.yaml", "  - 58-agent-tokens-network.yaml\n", "  - 58-agent-tokens-network.yaml\n  - 61-tokenfuse-gateway-bedrock.yaml\n")')" \
+	"lists the Bedrock door, so every default deploy runs it"
+run_case "bedrock-door: a run without the flag leaves the door behind" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "      k_ \"delete --ignore-not-found -f -\" < \"$root/$BRD_MANIFEST\" >/dev/null \\\n", "      true \\\n")')" \
+	"does not remove it"
+run_case "bedrock-door: the door's firewall drops to shadow" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "            - \x7b name: TOKENFUSE_FIREWALL, value: \"enforce\" \x7d\n", "            - \x7b name: TOKENFUSE_FIREWALL, value: \"shadow\" \x7d\n")')" \
+	"the door's TOKENFUSE_FIREWALL is"
+run_case "bedrock-door: the door's wardryx fails open" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "TOKENFUSE_WARDRYX_FAILMODE, value: \"closed\"", "TOKENFUSE_WARDRYX_FAILMODE, value: \"open\"")')" \
+	"the door's TOKENFUSE_WARDRYX_FAILMODE is"
+run_case "bedrock-door: the door loses its memory limit" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "            requests: \x7b cpu: 50m, memory: 96Mi \x7d\n            limits: \x7b memory: 512Mi \x7d\n", "            requests: \x7b cpu: 50m, memory: 96Mi \x7d\n")')" \
+	"container has no memory limit"
+run_case "bedrock-door: the key is printed by the settle" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "  value=\"\"\n  note \"Bedrock key: Secret", "  note \"key $value\"\n  value=\"\"\n  note \"Bedrock key: Secret")')" \
+	"the Bedrock key was printed or passed as an argument"
+run_case "bedrock-door: the door reads the first gateway's provider Secret" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "secret: \x7b secretName: gateway-bedrock-upstream-key,", "secret: \x7b secretName: gateway-upstream-key,")')" \
+	"not read only under a required mount of Secret gateway-bedrock-upstream-key"
+run_case "bedrock-door: costcrew is given the -focus-dir-bedrock flag" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/49-costcrew.yaml", "            - \"-focus-replace-generated\"\n", "            - \"-focus-replace-generated\"\n            - \"-focus-dir-bedrock\"\n            - \"/var/lib/stack/focus/gateway-bedrock\"\n")')" \
+	"a flag the pinned v0.11.0 does not know"
+run_case "bedrock-door: the bus owner stops making the door's folder" fail \
+	"$BRD" \
+	"$(py 'edit("manifests/11-bus.yaml", "    own_dir \"$B/focus/gateway-bedrock\" 20011 2775\n", "")')" \
+	"does not make focus/gateway-bedrock"
+run_case "bedrock-door: the door's map admits a peer site's agents" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", ",\"prefixes\":[\x7b\"match\":\"agent://peer.%s/*\",\"unit\":\"agents\"\x7d]\x7d\x27 \"$1\" \"$1\"", "\x7d\x27 \"$1\"")')" \
+	"a peer site's agent token is admitted to the Bedrock door"
+run_case "bedrock-door: a replaced key does not restart the door" fail \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "  if [ \"$old_sha\" != \"$key_sha\" ]; then\n", "  if false; then\n")')" \
+	"a replaced Bedrock key does not move"
+run_case "bedrock-door: the door's manifest is taken away (measured nothing)" fail \
+	"$BRD" \
+	"$(py 'import os
+os.remove("manifests/61-tokenfuse-gateway-bedrock.yaml")')" \
+	"measured NOTHING"
+run_case "bedrock-door: a comment in the library is reworded (must pass)" pass \
+	"$BRD" \
+	"$(py 'edit("lib/bedrock-door.sh", "# The checks a launcher makes before it installs anything. Refusals name the flag, never the key.", "# What a launcher checks before it installs anything. A refusal names the flag and never the key.")')"
+
+AJB=./scripts/agent-job-is-one-run.sh
+run_case "agent-job: a retry runs a second pod under the same run id" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "  backoffLimit: 0\n", "  backoffLimit: 3\n")')" \
+	"a retry is a second pod under the same run id"
+run_case "agent-job: the run id is written into the template" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "value: \"REPLACE-WITH-A-RUN-ID\"", "value: \"run-shared-by-every-job\"")')" \
+	"every Job made from the template shares one run id"
+run_case "agent-job: the agent sends a temperature" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "            - \x7b name: FUSE_MODEL, value: \"claude-haiku-5-5\" \x7d\n", "            - \x7b name: FUSE_MODEL, value: \"claude-haiku-5-5\" \x7d\n            - \x7b name: FUSE_TEMPERATURE, value: \"0.2\" \x7d\n")')" \
+	"live text names temperature"
+run_case "agent-job: the agent calls the provider directly" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "value: \"http://tokenfuse-gateway:4100\"", "value: \"https://api.anthropic.com\"")')" \
+	"not one of the in-cluster doors"
+run_case "agent-job: the agent is given a provider key" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "          securityContext: \x7b allowPrivilegeEscalation", "            - name: ANTHROPIC_API_KEY\n              valueFrom: \x7b secretKeyRef: \x7b name: gateway-upstream-key, key: anthropic_key \x7d \x7d\n          securityContext: \x7b allowPrivilegeEscalation")')" \
+	"an agent holds no key of its own"
+run_case "agent-job: the agent loses its agent-token label" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", ", taipanbox.dev/agent-token: \"true\"", "")')" \
+	"is not labelled taipanbox.dev/agent-token=true"
+run_case "agent-job: the agent's root is writable" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "readOnlyRootFilesystem: true", "readOnlyRootFilesystem: false")')" \
+	"does not carry the baseline security context"
+run_case "agent-job: the template is taken away (measured nothing)" fail \
+	"$AJB" \
+	"$(py 'import os
+os.remove("agent-tokens/agent-job.yaml")')" \
+	"measured NOTHING"
+run_case "agent-job: the header's example run id is reworded (must pass)" pass \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "# One Job is one run:", "# A Job is exactly one run:")')"
 
 # listing did not take.
 if [ "${TEETH_LIST:-}" = 1 ]; then

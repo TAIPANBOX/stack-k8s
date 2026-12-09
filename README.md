@@ -856,12 +856,14 @@ Use this when you want a person to approve a tool call because a classifier says
 it is probably destructive, an external send, or a money movement. It needs
 typryx deployed (`--with-typed`, or a `--typed-mode`), a wardryx of v1.4.0 or
 later (v1.2.0 for the rule alone; `when_absent` needs v1.4.0). The flag seeds the hold
-rule itself (below); any other class or threshold is a rule you write. All of it is off
-by default.
+rule itself (below); any other class or threshold is a rule you write. It is off by
+default, except under `--typed-mode jev`: Jev turns the signal and its hold on by itself,
+and `--no-typed-risk-signal` in the same run is the one way to keep it off there.
 
 ```bash
 ./deploy.sh ... --with-typed --typed-risk-signal           # the free stub backend
-./deploy.sh ... --typed-mode jev --typed-jev-key-file ~/jev.key --typed-risk-signal
+./deploy.sh ... --typed-mode jev --typed-jev-key-file ~/jev.key            # on by itself
+./deploy.sh ... --typed-mode jev --typed-jev-key-file ~/jev.key --no-typed-risk-signal
 ```
 
 - **What it adds.** `56-typryx-wardryx-proxy.yaml`, typryx's `wardryx-proxy`, as
@@ -1163,6 +1165,50 @@ No named exception remains. The scheduled CostCrew run (the CronJob `costcrew-cr
 `49-costcrew.yaml`, which is opt-in) presents its own client key, `costcrew-client-key`, and holds no
 provider key. CLAUDE.md invariant 53 holds the rule and the gate that checks it.
 
+## The Bedrock door (opt-in)
+
+A second gateway can sit in front of Amazon Bedrock, on the OpenAI wire, for agents that should run on
+models AWS hosts. It is off unless you ask for it:
+
+```bash
+./deploy.sh ... --with-bedrock --bedrock-key-file /path/to/the/bedrock-api-key
+```
+
+`deploy-gcp.sh` and `deploy-aws.sh` take the same two flags. The door is
+`tokenfuse-gateway-bedrock:4100`, it forwards to
+`https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/chat/completions`, and an agent names the
+model in its request body. Three models are wired in our runs: `openai.gpt-oss-20b-1:0`,
+`openai.gpt-oss-120b-1:0` and `amazon.nova-2-lite-v1:0`. Bedrock decides which models your account may
+call in that region; the door does not.
+
+What it shares with the first gateway, and what it keeps for itself:
+
+- The same image by tag and digest, and every hardened setting at the same value: the firewall in
+  enforce, the PII scanners in shadow, the run-budget ceiling, wardryx in enforce failing closed, the
+  semantic cache off, strict identity, agent tokens required, the same security context and a memory
+  limit. `--run-budget-ceiling`, `--firewall` and `--pii-mode` move the door with the first gateway.
+- The Bedrock API key is read from your file once, sent on stdin and made into the Secret
+  `gateway-bedrock-upstream-key`, which only the door mounts, as a file. It is never printed and never a
+  value in a manifest. A re-run keeps the Secret; to replace the key, delete it and deploy again. The door
+  carries the sha256 of the Secret's data as an annotation, so a replaced key restarts it on that deploy.
+- Client keys and an identity map of its own (`gateway-bedrock-client-keys`,
+  `gateway-bedrock-identity-map`), minted on the first run: a unit's monthly counter lives in one gateway
+  process, so a unit shared with the first door would get its cap twice. The door admits no static key,
+  so an agent calls it with its own agent token, as it calls the first gateway. Its map names a peer
+  site's agents (`agent://peer.<trust domain>/*`) in unit `agents`, so a peer agent's token, which carries
+  unit `peer`, is refused there.
+- Its own traces (`traces/gateway-bedrock`), its own stream on the bus (`tokenfuse-openai.ndjson`, which
+  heraldyx and idryx read as source `tokenfuse`) and its own FOCUS export, `focus/gateway-bedrock`, which
+  the CostCrew console reads beside the first gateway's folder. The bus owner makes that folder on every
+  cluster, so the console starts the same way whether or not the door runs. The console is pointed at it
+  through `COSTCREW_FOCUS_DIR_BEDROCK`; the CostCrew release pinned here reads the folder once it carries
+  that setting, and ignores it until then.
+
+TokenFuse's price book has no Bedrock rows for these models yet, so each call is charged at the book's
+fallback price, which is higher than what AWS bills. A run without `--with-bedrock` removes a door an
+earlier run left, and keeps its Secrets and map. CLAUDE.md invariant 100 holds all of this, and
+`scripts/bedrock-door-is-hardened.sh` checks it.
+
 ## Agent tokens
 
 An agent holds its own short-lived token, bound to a proof key, and the doors check it. The gateway and
@@ -1202,6 +1248,67 @@ comma), and the gateway reads them at start:
 kubectl -n agent-stack patch configmap gateway-static-keys --type merge -p '{"data":{"operator_key_ids":",claude-code"}}'
 kubectl -n agent-stack rollout restart deployment/tokenfuse-gateway
 ```
+
+### One issuer per site, and a peer site
+
+Every door that takes an agent token (the gateway, the MCP broker, the Bedrock door and wardryx) and every
+agent template reads the issuer from one place, ConfigMap `vouchryx-federation`, which the deploy writes from
+`VOUCHRYX_ISSUER` (CLAUDE.md invariant 99). Unset, it is the issuer the last deploy wrote, else
+`http://vouchryx:4310`, the in-cluster Service, which every default site shares. Two sites that trust each
+other each need an issuer of their own, and each names the other as its peer, with the other's public key set:
+
+```sh
+# on the cloud (trust domain cloud.example): the forge's vouchryx is a peer, and its operator agent is
+# enrolled here as agent://peer.cloud.example/edge
+VOUCHRYX_ISSUER=https://vouchryx.cloud.example \
+VOUCHRYX_PEER_ISSUER=https://vouchryx.forge.example \
+VOUCHRYX_PEER_JWKS_FILE=./forge.jwks.json \
+VOUCHRYX_PEER_AGENTS=agent://peer.cloud.example/edge=agent://forge.example/agents/operator \
+  ./cloud/aws/deploy-aws.sh ...
+
+# on the forge: the cloud is its peer, so its agents may ask for a token addressed to the cloud
+VOUCHRYX_ISSUER=https://vouchryx.forge.example \
+VOUCHRYX_PEER_ISSUER=https://vouchryx.cloud.example \
+VOUCHRYX_PEER_JWKS_FILE=./cloud.jwks.json \
+  ./deploy.sh ...
+```
+
+Each setting is kept in `vouchryx-federation`, so a later deploy that names none keeps the issuer, the peer,
+its key set and its agents; `VOUCHRYX_PEER_ISSUER=none` takes the peer away. A change restarts vouchryx and
+every door, and a deploy cut short before the restarts finished restarts them again the next time.
+
+The deploy refuses, before it installs anything: a peer without the site's own issuer given with it; a peer
+equal to the site's issuer or to the shared default; an issuer that is not http or https with a host of
+lower-case labels, with a trailing dot or slash, with a port that starts with 0, or with userinfo, a query or
+a fragment; a peer key set with no key or with a private member; and a peer agent that is not one
+`<local id>=<peer subject>` pair. The peer subject is the `sub` of the peer's agent token, the forge agent's
+own id. The local id is `agent://peer.<trust domain>/<name>`: peer agents are enrolled in unit `peer`, apart
+from this site's agents and their budget, no gateway map names that namespace, and the Bedrock door refuses
+them.
+
+Agents reach vouchryx at `VOUCHRYX_URL` (`http://vouchryx:4310` in the cluster) and build every DPoP proof
+from `VOUCHRYX_ISSUER`, both set in the agent templates, because vouchryx checks a proof's `htu` against its
+issuer and not against the address it was called at. The cloud's issuer must be reachable from the forge's
+agents over the network you choose: nothing here publishes vouchryx, and the forge's key set file has to
+follow the forge when it rotates its key.
+
+### An agent run as a Job
+
+`agent-tokens/agent-job.yaml` is a template for an agent that runs once and ends: nothing applies it. Each
+Job is one run. Put a run id in when you create it, and the agent sends that id as `x-fuse-run-id` on every
+model call, so its budget, its trace and its FOCUS line count the run once:
+
+```bash
+sed "s/REPLACE-WITH-A-RUN-ID/run-$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')/" \
+  agent-tokens/agent-job.yaml | kubectl create -f -
+```
+
+The Job has one pod and no retries, so a run id is never shared by two pods; a retry is a new Job with a
+new id. The agent calls `http://tokenfuse-gateway:4100`, or the Bedrock door when it runs, with Claude
+Haiku 5.5 (`claude-haiku-5-5`) and no `temperature`. It holds no provider key: its credential is its agent
+token, exchanged at vouchryx for the projected workload token, so enrol its ServiceAccount with
+`agent-tokens/up.sh` first. Replace the placeholder image with your agent's own, pinned by digest.
+CLAUDE.md invariant 101 holds the template, and `scripts/agent-job-is-one-run.sh` checks it.
 
 ## Client keys and the identity map
 

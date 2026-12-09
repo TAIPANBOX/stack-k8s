@@ -292,7 +292,10 @@ spec:
             # And each is a gateway client key of the same id and secret, on the gateway's list too: the tool-call check below is asked with
             # the caller's own key (tokenfuse invariant 118), and a key the gateway does not hold is refused 401 there, so the call is refused closed.
             - { name: TOKENFUSE_MCP_AGENT_TOKENS_STATIC_KEYS, value: "broker-caller,drills-broker" }
-            - { name: TOKENFUSE_DELEGATION_ISSUER, value: "http://vouchryx:4310" }
+            # The site's one issuer (CLAUDE.md invariant 99): VOUCHRYX_ISSUER in ConfigMap vouchryx-federation, which
+            # lib/vouchryx-federation.sh writes on every deploy. Never a literal here, so no door can name another.
+            - name: TOKENFUSE_DELEGATION_ISSUER
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: issuer } }
             - { name: TOKENFUSE_DELEGATION_JWKS, value: "/etc/tokenfuse/delegation/jwks.json" }
             - { name: TOKENFUSE_DELEGATION_AUDIENCE, value: "https://vouchryx.agent-stack.invalid" }
             # Every address the broker is reached at in the cluster (CLAUDE.md invariant 74). This list serves this broker's
