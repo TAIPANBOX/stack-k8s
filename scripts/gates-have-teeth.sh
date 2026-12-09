@@ -1555,7 +1555,7 @@ run_case "wardryx-verifies-agent-tokens: the proof is switched off" fail \
 	"$TEETH_EDIT_39" \
 	"proof is required by default and must not be switched off"
 
-TEETH_EDIT_40="$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" }", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" }")')"
+TEETH_EDIT_40="$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" }", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" }")')"
 run_case "wardryx-verifies-agent-tokens: the gateway's door origin is not named" fail \
 	"$WVA" \
 	"$TEETH_EDIT_40" \
@@ -3572,7 +3572,7 @@ run_case "no-provider-key: a comment naming the provider variable is not a fault
 
 run_case "no-provider-key: no gateway left to judge" fail \
 	"$GATE53" \
-	"$(py 'import os; os.remove("manifests/10-planes.yaml")')" \
+	"$(py 'import os; os.remove("manifests/10-planes.yaml"); os.remove("manifests/61-tokenfuse-gateway-bedrock.yaml")')" \
 	"measured nothing"
 
 # Keyryx on the cluster (wave 2, L2; CLAUDE.md invariants 55 to 57). Every case
@@ -4357,7 +4357,7 @@ run_case "approver: a cloud launcher never mints the approver key" fail \
 	"never calls approver_mint_settle"
 run_case "approver: WARDRYX_ALLOW_KEY_APPROVALS is set on wardryx" fail \
 	'./scripts/approver-key-is-minted.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" \x7d\n", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\" \x7d\n            - \x7b name: WARDRYX_ALLOW_KEY_APPROVALS, value: \"1\" \x7d\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" \x7d\n", "            - \x7b name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\" \x7d\n            - \x7b name: WARDRYX_ALLOW_KEY_APPROVALS, value: \"1\" \x7d\n")')" \
 	"sets WARDRYX_ALLOW_KEY_APPROVALS"
 run_case "approver: wardryx is pinned before the approver statements" fail \
 	'./scripts/approver-key-is-minted.sh' \
@@ -4411,7 +4411,7 @@ run_case "tokenfuse-door-origins: the broker's MCP proof list names the gateway'
 	"must name exactly"
 run_case "tokenfuse-door-origins: wardryx's door list is missing the broker's cluster-internal name" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200\"", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200\"")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\"", "WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: \"http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100\"")')" \
 	"must name exactly"
 run_case "tokenfuse-door-origins: the gateway's list carries an entry that is not an origin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
