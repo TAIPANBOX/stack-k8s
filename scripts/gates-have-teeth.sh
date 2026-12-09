@@ -4391,7 +4391,7 @@ run_case "add-site: a comment reworded beside the reader (must pass)" pass \
 # tokenfuse v1.25.0 is pinned by digest; each tokenfuse door names only its own two origins, and wardryx's agent-token door names their union (CLAUDE.md invariant 74).
 run_case "tokenfuse-door-origins: the gateway is left on tokenfuse v1.22.0" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'p = "manifests/10-planes.yaml"; s = open(p).read(); s = s.replace("tokenfuse:v1.28.0@sha256:0186", "tokenfuse:v1.23.0@sha256:7080", 1); open(p, "w").write(s)')" \
+	"$(py 'import re; p = "manifests/10-planes.yaml"; s = open(p).read(); s, n = re.subn(r"tokenfuse:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{4}", "tokenfuse:v1.23.0@sha256:7080", s, count=1); assert n == 1, n; open(p, "w").write(s)')" \
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the control plane digest is not the release pin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
