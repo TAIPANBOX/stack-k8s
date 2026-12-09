@@ -189,7 +189,8 @@ k_() {
         created = (st / "created").read_text() if (st / "created").exists() else ""
         return p.returncode, p.stdout, p.stderr, calls, created
 
-    ENROLLED = {"agents": "agent://acme.example/agents/operator|agents|stack|sha256:" + "a" * 64 + "\n",
+    ENROLLED = {"agents": "agent://acme.example/agents/operator|agents|stack|sha256:" + "a" * 64 + "\n"
+                          "agent://acme.example/agents/edge9|agents|stack|sha256:" + "b" * 64 + "\n",
                 "workload": "x"}
     PEER = {"VOUCHRYX_ISSUER": "https://cloud.acme.example",
             "VOUCHRYX_PEER_ISSUER": "https://forge.acme.example",
@@ -272,8 +273,10 @@ k_() {
             "agents namespace")
     refused("a peer agent of another trust domain", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://forge.example/agents/edge"),
             "agents namespace", verb="vouchryx_federation_settle", state=ENROLLED)
-    refused("a peer agent already enrolled here", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://acme.example/agents/operator"),
+    refused("a peer agent already enrolled here", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://acme.example/agents/edge9"),
             "already enrolled", verb="vouchryx_federation_settle", state=ENROLLED)
+    refused("the operator's own agent named as a peer's", dict(PEER, VOUCHRYX_PEER_AGENTS="agent://acme.example/agents/operator"),
+            "operator's own agent")
     refused("a peer key set that is not a key set", dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(tmp / "notjwks.json")),
             "VOUCHRYX_PEER_JWKS_FILE")
     refused("a peer issuer with no key set", {k: v for k, v in PEER.items() if k != "VOUCHRYX_PEER_JWKS_FILE"},
