@@ -1279,6 +1279,24 @@ whose issuer is a public URL. And the cloud's issuer must be reachable from the 
 network you choose; nothing here publishes vouchryx, and the forge's key set file has to follow the forge
 when it rotates its key.
 
+### An agent run as a Job
+
+`agent-tokens/agent-job.yaml` is a template for an agent that runs once and ends: nothing applies it. Each
+Job is one run. Put a run id in when you create it, and the agent sends that id as `x-fuse-run-id` on every
+model call, so its budget, its trace and its FOCUS line count the run once:
+
+```bash
+sed "s/REPLACE-WITH-A-RUN-ID/run-$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')/" \
+  agent-tokens/agent-job.yaml | kubectl create -f -
+```
+
+The Job has one pod and no retries, so a run id is never shared by two pods; a retry is a new Job with a
+new id. The agent calls `http://tokenfuse-gateway:4100`, or the Bedrock door when it runs, with Claude
+Haiku 5.5 (`claude-haiku-5-5`) and no `temperature`. It holds no provider key: its credential is its agent
+token, exchanged at vouchryx for the projected workload token, so enrol its ServiceAccount with
+`agent-tokens/up.sh` first. Replace the placeholder image with your agent's own, pinned by digest.
+CLAUDE.md invariant 101 holds the template, and `scripts/agent-job-is-one-run.sh` checks it.
+
 ## Client keys and the identity map
 
 The gateway answers no caller without a client key, and a key may speak only as

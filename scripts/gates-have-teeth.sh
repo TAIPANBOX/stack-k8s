@@ -6358,6 +6358,44 @@ run_case "bedrock-door: a comment in the library is reworded (must pass)" pass \
 	"$BRD" \
 	"$(py 'edit("lib/bedrock-door.sh", "# The checks a launcher makes before it installs anything. Refusals name the flag, never the key.", "# What a launcher checks before it installs anything. A refusal names the flag and never the key.")')"
 
+AJB=./scripts/agent-job-is-one-run.sh
+run_case "agent-job: a retry runs a second pod under the same run id" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "  backoffLimit: 0\n", "  backoffLimit: 3\n")')" \
+	"a retry is a second pod under the same run id"
+run_case "agent-job: the run id is written into the template" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "value: \"REPLACE-WITH-A-RUN-ID\"", "value: \"run-shared-by-every-job\"")')" \
+	"every Job made from the template shares one run id"
+run_case "agent-job: the agent sends a temperature" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "            - \x7b name: FUSE_MODEL, value: \"claude-haiku-5-5\" \x7d\n", "            - \x7b name: FUSE_MODEL, value: \"claude-haiku-5-5\" \x7d\n            - \x7b name: FUSE_TEMPERATURE, value: \"0.2\" \x7d\n")')" \
+	"live text names temperature"
+run_case "agent-job: the agent calls the provider directly" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "value: \"http://tokenfuse-gateway:4100\"", "value: \"https://api.anthropic.com\"")')" \
+	"not one of the in-cluster doors"
+run_case "agent-job: the agent is given a provider key" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "          securityContext: \x7b allowPrivilegeEscalation", "            - name: ANTHROPIC_API_KEY\n              valueFrom: \x7b secretKeyRef: \x7b name: gateway-upstream-key, key: anthropic_key \x7d \x7d\n          securityContext: \x7b allowPrivilegeEscalation")')" \
+	"an agent holds no key of its own"
+run_case "agent-job: the agent loses its agent-token label" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", ", taipanbox.dev/agent-token: \"true\"", "")')" \
+	"is not labelled taipanbox.dev/agent-token=true"
+run_case "agent-job: the agent's root is writable" fail \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "readOnlyRootFilesystem: true", "readOnlyRootFilesystem: false")')" \
+	"does not carry the baseline security context"
+run_case "agent-job: the template is taken away (measured nothing)" fail \
+	"$AJB" \
+	"$(py 'import os
+os.remove("agent-tokens/agent-job.yaml")')" \
+	"measured NOTHING"
+run_case "agent-job: the header's example run id is reworded (must pass)" pass \
+	"$AJB" \
+	"$(py 'edit("agent-tokens/agent-job.yaml", "# One Job is one run:", "# A Job is exactly one run:")')"
+
 # listing did not take.
 if [ "${TEETH_LIST:-}" = 1 ]; then
 	exit 0

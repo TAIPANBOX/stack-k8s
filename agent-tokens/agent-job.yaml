@@ -1,0 +1,68 @@
+# An agent run as a Kubernetes Job (CLAUDE.md invariant 101). A template, not applied by anything: no launcher
+# and no kustomization reads this file. Copy it, give it your agent's image and ServiceAccount, and create one
+# Job per run, with the run id put in at creation:
+#
+#   sed "s/REPLACE-WITH-A-RUN-ID/run-$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')/" \
+#     agent-tokens/agent-job.yaml | kubectl create -f -
+#
+# One Job is one run: backoffLimit 0 and restartPolicy Never give it exactly one pod, so the one FUSE_RUN_ID it
+# was created with is the one `x-fuse-run-id` every model call of the run carries, and the gateway's run budget,
+# its trace and the FOCUS export count the run once. A retry is a new Job with a new run id.
+#
+# Model calls go only to a door inside the cluster: the Anthropic gateway by default, or the Bedrock door
+# (invariant 100) when it runs. The agent holds no provider key: its credential is the agent token it exchanges
+# at vouchryx for the projected workload token below, the credential the doors require (invariant 54).
+# The model is Claude Haiku 5.5, and the agent sends no `temperature`: Haiku 5.5 takes the model's own default.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-job
+  namespace: agent-stack
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: agent-run-
+  namespace: agent-stack
+  labels: { app: agent-job }
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: { app: agent-job, taipanbox.dev/agent-token: "true" }
+    spec:
+      restartPolicy: Never
+      serviceAccountName: agent-job
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: agent
+          # Replace with your agent's own image, pinned by digest; with admission on, the stack refuses it until
+          # policy/operator-image-policy.yaml lists it (policy/README.md). The line below is a placeholder.
+          image: ghcr.io/taipanbox/agent-example:replace-with-a-pinned-tag
+          env:
+            # The run id, put in when the Job is created, sent as `x-fuse-run-id` on every model call.
+            - { name: FUSE_RUN_ID, value: "REPLACE-WITH-A-RUN-ID" }
+            # The door the agent calls. For the Bedrock door: http://tokenfuse-gateway-bedrock:4100, with a Bedrock
+            # model name such as openai.gpt-oss-120b-1:0.
+            - { name: FUSE_GATEWAY_URL, value: "http://tokenfuse-gateway:4100" }
+            - { name: FUSE_MODEL, value: "claude-haiku-5-5" }
+            # The audience this agent asks vouchryx for (RFC 8707 `resource=`), the one vouchryx allows.
+            - { name: VOUCHRYX_AGENT_RESOURCE, value: "https://vouchryx.agent-stack.invalid" }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: vouchryx-token, mountPath: /var/run/agent, readOnly: true }
+      volumes:
+        - name: vouchryx-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: "http://vouchryx:4310"
+                  expirationSeconds: 600
+                  path: token
