@@ -60,6 +60,7 @@ Feature: one vouchryx issuer per site, read by every door
     When a later deploy names nothing, or a deploy is cut short in its restarts
     Then the issuer and the peer are kept, and the next deploy restarts every door until the change is applied
     # -> gates-have-teeth.sh "vouchryx-issuer: a deploy that names nothing puts the issuer back to the default"
+    # -> gates-have-teeth.sh "vouchryx-issuer: a deploy that names nothing drops the kept peer"
     # -> gates-have-teeth.sh "vouchryx-issuer: the settings are recorded as applied before the restarts"
     # -> gates-have-teeth.sh "vouchryx-issuer: a new peer key set does not restart vouchryx"
 

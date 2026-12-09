@@ -6322,6 +6322,10 @@ run_case "vouchryx-issuer: a peer key set with a private key is accepted" fail \
 run_case "vouchryx-issuer: a deploy that names nothing puts the issuer back to the default" fail \
 	"$VXF" \
 	"$(py 'edit("lib/vouchryx-federation.sh", "  [ -n \"$own\" ] || [ -n \"$fresh\" ] || own=\"$(vxf_kept issuer)\"\n", "")')" \
+	"a deploy that names nothing, on a cluster with a peer, failed"
+run_case "vouchryx-issuer: a deploy that names nothing drops the kept peer" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "        peer=\"$(vxf_kept peer_issuer)\"\n", "        peer=\"\"\n")')" \
 	"put the issuer back to the default or dropped the peer"
 run_case "vouchryx-issuer: the door check is taken out of the startup check" fail \
 	"$VXF" \
