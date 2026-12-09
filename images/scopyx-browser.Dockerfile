@@ -25,7 +25,7 @@
 # way. Where a container cannot give it the user namespaces it needs, the
 # DEPLOYMENT decides between relaxing the container's syscall filter and
 # setting SCOPYX_CHROMIUM_NO_SANDBOX=1, and scopyx's own error names both.
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS build
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 # A digest outranks the tag beside it, so a bump that moved the tag alone would
 # keep the old Go under the new name. This line stops that build (invariant 80).
 RUN test "$(go env GOVERSION)" = go1.27.4
@@ -38,7 +38,7 @@ COPY ${SRC}/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
       -o /out/service ./cmd/scopyx
 
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 LABEL org.opencontainers.image.title="scopyx (with a browser)"
 LABEL org.opencontainers.image.source="https://github.com/TAIPANBOX/scopyx"
 
