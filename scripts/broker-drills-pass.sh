@@ -120,10 +120,17 @@ def container(doc, name):
             return "\n".join(out)
     return None
 
+# The issuer every door reads from ConfigMap vouchryx-federation (CLAUDE.md invariant 99) is what
+# lib/vouchryx-federation.sh writes on a site that names none, so the run stands it in as a literal: a door
+# given the delegation key set with no issuer refuses to start.
+FEDERATION_ISSUER = "http://vouchryx:4310"
+
 def literal_env(block):
     env = {}
     for k, v in re.findall(r'(?m)^\s*- \{\s*name:\s*([A-Z_0-9]+)\s*,\s*value:\s*"([^"]*)"\s*\}', block or ""):
         env[k] = v
+    for k in re.findall(r'(?m)^\s*- name:\s*([A-Z_0-9]+)\s*\n\s*valueFrom:\s*\{\s*configMapKeyRef:\s*\{\s*name:\s*vouchryx-federation,\s*key:\s*issuer\s*\}\s*\}', block or ""):
+        env[k] = FEDERATION_ISSUER
     return env
 
 def image_of(block):
