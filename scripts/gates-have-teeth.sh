@@ -4227,7 +4227,7 @@ run_case "bus-names: heraldyx goes back before it reads custody's stream" fail \
 # The Keyryx images and the record seal's trailryx-node are the release pins, by tag and digest (CLAUDE.md invariant 72).
 run_case "keyryx-release-pins: the witness is left on keyryx v0.1.5" fail \
 	'./scripts/keyryx-release-pins.sh' \
-	"$(py 'p = "keyryx/manifests/59-keyryx.yaml"; s = open(p).read(); i = s.rindex("keyryx:v0.2.1@sha256:33c9"); open(p, "w").write(s[:i] + "keyryx:v0.1.5@sha256:33c9" + s[i + len("keyryx:v0.2.1@sha256:33c9"):])')" \
+	"$(py 'import re; p = "keyryx/manifests/59-keyryx.yaml"; s = open(p).read(); m = list(re.finditer(r"keyryx:v[0-9]+\.[0-9]+\.[0-9]+@sha256:", s)); assert m; i, j = m[-1].span(); open(p, "w").write(s[:i] + "keyryx:v0.1.5@sha256:" + s[j:])')" \
 	"is not the release pin"
 run_case "keyryx-release-pins: the record seal is left on trailryx-node v1.4.0" fail \
 	'./scripts/keyryx-release-pins.sh' \
@@ -4243,7 +4243,7 @@ run_case "keyryx-release-pins: the record seal's image is absent (measured nothi
 	"measured NOTHING"
 run_case "keyryx-release-pins: a comment reworded in the Keyryx manifest (must pass)" pass \
 	'./scripts/keyryx-release-pins.sh' \
-	"$(py 'edit("keyryx/manifests/59-keyryx.yaml", "# Images: keyryx v0.2.0, pinned by the index digest of the tag.", "# Images: keyryx, pinned by the index digest of the tag.")')"
+	"$(py 'import re; p = "keyryx/manifests/59-keyryx.yaml"; s = open(p).read(); s, n = re.subn(r"# Images: keyryx v[0-9]+\.[0-9]+\.[0-9]+, pinned by the index digest of the tag\.", "# Images: keyryx, pinned by the index digest of the tag.", s); assert n == 1, n; open(p, "w").write(s)')"
 
 # The console's preview key and wardryx's recipient (CLAUDE.md invariant 91).
 run_case "preview: the mint looks for the console under its old image name only" fail \
