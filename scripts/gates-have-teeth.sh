@@ -1931,7 +1931,7 @@ open(p, "w").write(s)')" \
 # The risk signal (invariant 29, wardryx v1.2.0 hold_if_signal, typryx v0.4.0
 # wardryx-proxy). Off unless asked; on, one stateless proxy with typryx's own
 # backend, only the broker asking through it, one door, nothing seeded.
-TEETH_EDIT_70="$(py 'edit("typed/mode.sh", "TRAINING_DIR=\"/var/lib/typryx/training\"\nRISK=0\n", "TRAINING_DIR=\"/var/lib/typryx/training\"\nRISK=1\n")')"
+TEETH_EDIT_70="$(py 'edit("typed/mode.sh", "then RISK=1; else RISK=0; fi", "then RISK=1; elif [ \"$EFFECTIVE\" = off ]; then RISK=0; else RISK=1; fi")')"
 run_case "typed-mode-is-honest: the risk signal is on without the flag" fail \
 	'./scripts/typed-mode-is-honest.sh' \
 	"$TEETH_EDIT_70" \
