@@ -147,8 +147,9 @@ spec:
             # and every 15 minutes (costcrew invariant 104). The first read that finds a real
             # call replaces the generated estate the console starts with; without the flag every
             # import is refused while that estate is there, and the AI pages keep showing it. No
-            # -focus-dir-openai: this launcher runs one gateway door. A folder with no CSV yet
-            # (no call priced) is refused per read and read again; the folder itself exists
+            # -focus-dir-openai: this launcher runs no OpenAI-wire door. A folder with no CSV yet
+            # (no call priced) reads as "no export yet", nothing to import, since costcrew v0.11.0
+            # (costcrew#183, its invariant 114), the release pinned here; the folder itself exists
             # before this container starts, because bus-ready waits for it.
             - "-focus-dir"
             - "/var/lib/stack/focus/gateway"
