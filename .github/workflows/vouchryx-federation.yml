@@ -1,0 +1,99 @@
+# The launcher's peer settings against vouchryx itself, on a real cluster (CLAUDE.md invariant 99, GOTCHAS 171).
+#
+# k3s is installed on the runner, at the version install.sh pins, from the install script checked against the hash
+# lib/verified-fetch.sh pins for it. evidence/vouchryx-federation-k3s/run.sh then applies vouchryx as manifests/54
+# ships it and drives it with the launchers' own libraries: a fresh deploy with a peer, bad key sets and a bad peer
+# agent refused before anything is written, a run cut short and a deploy back, and a key set broken by hand that
+# VOUCHRYX_PEER_ISSUER=none recovers from. Public repository, GitHub's standard runner: nothing is billed.
+#
+# Not a gate, and in neither caller: it starts a cluster and pulls images, so it runs when what it measures changes,
+# and by hand. The gates that hold the text are scripts/vouchryx-issuer-is-the-doors.sh and
+# scripts/vouchryx-reads-what-the-launcher-writes.sh.
+name: vouchryx-federation
+
+on:
+  pull_request:
+    paths:
+      - lib/vouchryx-federation.sh
+      - lib/vouchryx-mint.sh
+      - manifests/54-delegation.yaml
+      - manifests/11-bus.yaml
+      - verify.sh
+      - evidence/vouchryx-federation-k3s/**
+      - .github/workflows/vouchryx-federation.yml
+  push:
+    branches: [main]
+    paths:
+      - lib/vouchryx-federation.sh
+      - lib/vouchryx-mint.sh
+      - manifests/54-delegation.yaml
+      - manifests/11-bus.yaml
+      - verify.sh
+      - evidence/vouchryx-federation-k3s/**
+      - .github/workflows/vouchryx-federation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new commit in a pull request cancels that pull request's older run; a run on
+# main or a tag gets a group of its own and is never cancelled (estate-gates C30).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  live:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: k3s on this runner, the version install.sh pins, from the verified install script
+        run: |
+          set -euo pipefail
+          v="$(sed -n 's/^K3S_VERSION="${K3S_VERSION:-\(v[^}]*\)}".*/\1/p' install.sh)"
+          [ -n "$v" ] || { echo "install.sh pins no k3s version"; exit 1; }
+          die() { echo "!! $*" >&2; exit 1; }
+          . lib/verified-fetch.sh
+          vf_init
+          f="$(vf_file K3S_INSTALL_SHA256 "the k3s install script" "$v" "https://raw.githubusercontent.com/k3s-io/k3s/${v//+/%2B}/install.sh")"
+          cp "$f" "$RUNNER_TEMP/k3s-install.sh"
+          vf_cleanup
+          INSTALL_K3S_VERSION="$v" INSTALL_K3S_EXEC="server --disable=traefik --disable=servicelb --disable=metrics-server --write-kubeconfig-mode=0644" \
+            sh "$RUNNER_TEMP/k3s-install.sh"
+          for _ in $(seq 60); do
+            if kubectl get nodes >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          kubectl wait --for=condition=Ready node --all --timeout=180s
+          # k3s applies its add-ons after the node is Ready, so each Deployment is waited for to exist first.
+          for d in local-path-provisioner coredns; do
+            for _ in $(seq 90); do
+              if kubectl -n kube-system get deploy "$d" >/dev/null 2>&1; then break; fi
+              sleep 2
+            done
+            kubectl -n kube-system rollout status "deploy/$d" --timeout=180s
+          done
+          kubectl get nodes -o wide
+
+      - name: the peer settings, the loaded check and the recovery paths, against vouchryx
+        run: |
+          set -o pipefail
+          ./evidence/vouchryx-federation-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output.txt"
+
+      - name: what the cluster held, when the run failed
+        if: failure()
+        run: |
+          kubectl -n agent-stack get pods,configmaps -o wide || true
+          kubectl -n agent-stack describe deployment vouchryx | tail -40 || true
+          kubectl -n agent-stack logs deployment/vouchryx -c vouchryx --tail=40 || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: vouchryx-federation-k3s-output
+          path: ${{ runner.temp }}/output.txt
+          if-no-files-found: ignore
