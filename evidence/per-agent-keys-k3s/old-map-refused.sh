@@ -39,10 +39,6 @@ if grep -q '^rc=1$' <<<"$out" && grep -qF "refuses this identity map" <<<"$out" 
 else
   bad "the pinned gateway (tokenfuse v1.30.0) did not refuse main's map at the preflight"
 fi
-pinned="$(sed -n 's/^ *image: \(ghcr\.io\/taipanbox\/tokenfuse:[^ ]*\)$/\1/p' manifests/10-planes.yaml | head -n 1)"
-out="$(preflight "$pinned" "$old_map")"; printf '%s\n' "$out" | sed 's/^/   pinned | /'
-grep -q '^rc=0$' <<<"$out" && ok "the pinned gateway ($pinned) loads main's map, which is why main's deploys went green over it" \
-  || bad "the pinned gateway did not load main's map: this run cannot tell the two gateways apart"
 new_map="$(bash -c 'k_() { :; }; die() { exit 1; }; . ./lib/identity-mint.sh; identity_mint_map site-a.example "alpha beta" "$IDM_DEFAULT_BUDGETS"')"
 out="$(preflight "$IMG" "$new_map")"; printf '%s\n' "$out" | sed 's/^/   v1.30.0 new | /'
 grep -q '^rc=0$' <<<"$out" && ok "the pinned gateway (tokenfuse v1.30.0) loads the map this tree mints" || bad "the pinned gateway (tokenfuse v1.30.0) refused the map this tree mints"

@@ -451,7 +451,7 @@ sed 's/"budget_usd_month": 5}/"budget_usd_month": 7}/' "$op/map.json" >"$op/map2
 printf '{}\n' >"$op/map-empty-object.json"
 printf '{"units":[{"id":"a"}],"keys":[{"key_id":"treasury-bots","unit":"nope"}]}\n' >"$op/map-unknown-unit.json"
 printf '{"units":[{"id":"fleet"}],"prefixes":[{"match":"agent://bank.example/*","unit":"fleet"}]}\n' >"$op/map-prefixes.json"
-printf '{"units":[{"id":"tilde"}],"keys":[{"key_id":"tilde-bot","unit":"tilde"}]}\n' >"$op/map-tilde.json"
+printf '{"units":[{"id":"tilde"}],"keys":[{"key_id":"tilde-bot","unit":"tilde","agents":["agent://bank.example/tilde/bot"]}]}\n' >"$op/map-tilde.json"
 sha_of() { python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
 rc_of() { printf '%s' "$1" | sed -n 's/^rc=//p' | tail -n 1; }
 has_secret() { grep -qF -e "$K1" -e "$K2" -e "$K3" -e "$KT" -e 'gate-secret-' <<<"$1"; }
