@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CLAUDE.md invariant 74. The stack runs tokenfuse v1.28.0, pinned by tag and digest, and each tokenfuse door accepts
+# CLAUDE.md invariant 74. The stack runs tokenfuse v1.29.0, pinned by tag and digest, and each tokenfuse door accepts
 # a proof only for the addresses that door is reached at (tokenfuse invariant 141). So each door names only its own
 # service's two origins, the Service name and the cluster-internal name. wardryx's agent-token door names all four,
 # because it verifies the proof of an agent calling either service. A proof minted for one door is therefore refused
@@ -27,8 +27,8 @@ import re
 import sys
 
 PINS = {
-    "tokenfuse": ("v1.28.0", "sha256:86a5c06f949cddeb764e5d556c7584fafcdb13ee33efecd95911132553c5e526"),
-    "tokenfuse-control-plane": ("v1.28.0", "sha256:83e1ac6db6912560f0bbef5f2a56ba1b089d9a7eabf103243c79fbbc194df03c"),
+    "tokenfuse": ("v1.29.0", "sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71"),
+    "tokenfuse-control-plane": ("v1.29.0", "sha256:61d95eeb6c82eaf7e3585e769f15c803f9ed1ae729fe4478d1229db37f81f773"),
 }
 GATEWAY = ["http://tokenfuse-gateway:4100", "http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100"]
 BROKER = ["http://tokenfuse-mcp-broker:4200", "http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200"]
@@ -124,5 +124,5 @@ if bad:
         print("FAIL " + b)
     print(f"{len(bad)} problem(s). See CLAUDE.md invariant 74.")
     sys.exit(1)
-print("OK: the stack runs tokenfuse v1.28.0 by tag and digest; each tokenfuse door (the Bedrock door too) names only its own two origins, wardryx's agent-token door names their union, and every entry is an origin.")
+print("OK: the stack runs tokenfuse v1.29.0 by tag and digest; each tokenfuse door (the Bedrock door too) names only its own two origins, wardryx's agent-token door names their union, and every entry is an origin.")
 PY
