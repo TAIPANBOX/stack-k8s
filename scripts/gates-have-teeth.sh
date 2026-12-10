@@ -5675,11 +5675,11 @@ run_case "browser-keeps-its-sandbox: a comment naming the switch" pass \
 BDP=./scripts/broker-drills-pass.sh
 run_case "broker-drills-pass: drills-broker leaves the gateway's list" fail \
 	"$BDP" \
-	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,agents,drills,costcrew,broker,broker-caller\" }")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,drills,costcrew,broker,broker-caller\" }")')" \
 	"does not name drills-broker: the broker asks the gateway"
 run_case "broker-drills-pass: broker-caller leaves the gateway's list (the typed door refused at the tool-call check)" fail \
 	"$BDP" \
-	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,agents,drills,costcrew,broker,drills-broker\" }")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,drills,costcrew,broker,drills-broker\" }")')" \
 	"does not name broker-caller: the broker asks the gateway"
 run_case "broker-drills-pass: the broker stops admitting drills-broker" fail \
 	"$BDP" \
