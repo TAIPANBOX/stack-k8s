@@ -6376,7 +6376,7 @@ run_case "vouchryx-issuer: a vouchryx on the old registry passes for the new one
 	"counts the old registry (2 agents, no peer) and the settle reported success"
 run_case "vouchryx-issuer: a vouchryx that is down is waved through when nothing changed" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "      *) die \"$said. Nothing in the issuer settings changed on this run.\" ;;\n", "      *) note \"$said\" ;;\n")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "          || die \"$said. vouchryx does not run on the issuer settings already in place", "          || true \"$said. vouchryx does not run on the issuer settings already in place")')" \
 	"a vouchryx that is not up did not stop the deploy"
 run_case "vouchryx-issuer: verify.sh reports a refusing vouchryx as up" fail \
 	"$VXF" \
