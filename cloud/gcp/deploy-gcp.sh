@@ -942,7 +942,7 @@ if [ -n "$ANTHROPIC_KEY_FILE" ]; then
 fi
 
 # ---- 4 and 5. proof, not vibes ---------------------------------------------
-tar -cz -C "$ROOT" verify.sh security-tests.sh | su_ "$FIRST" 'tar -xz -C /root/stack-k8s'
+tar -cz -C "$ROOT" verify.sh security-tests.sh lib/vouchryx-federation.sh lib/browser-seccomp.sh | su_ "$FIRST" 'tar -xz -C /root/stack-k8s'
 VERIFY_RC=0
 SECTEST_RC=0
 say "step 4/5: is it running"

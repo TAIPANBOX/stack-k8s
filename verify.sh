@@ -138,6 +138,29 @@ if [ -n "$shutdown_pods" ]; then
 fi
 # pods: end
 
+# vouchryx refuses its WHOLE registry, or a peer key set, on one entry it cannot read: it exits 2 with
+# `vouchryx: refusing to start: ...` and the site's own agents lose their tokens with the peer's. And a pod not
+# restarted after a ConfigMap change keeps the registry it started on. So: up, and on the registry written,
+# counted from its own start line (CLAUDE.md invariant 99; the same question the deploy asks after it settles).
+# vouchryx-loaded: begin
+# The launchers copy lib/ beside verify.sh onto the first node; a copy without it says so instead of passing quietly.
+if [ -z "$(kc get deploy vouchryx -o name 2>/dev/null)" ]; then
+  :
+elif vxf_lib="$(dirname "${BASH_SOURCE[0]:-$0}")/lib/vouchryx-federation.sh"; [ ! -r "$vxf_lib" ] || ! . "$vxf_lib" 2>/dev/null; then
+  bad "whether vouchryx runs on the registry written is measured NOTHING: lib/vouchryx-federation.sh is not beside verify.sh"
+else
+  VXF_NS="$NS"
+  declare -F k_ >/dev/null || k_() { eval "$KUBECTL $1"; }
+  vx_rc=0
+  vx_said="$(VXF_ROLLOUT_TIMEOUT="${VXF_ROLLOUT_TIMEOUT:-60}" vouchryx_federation_loaded)" || vx_rc=$?
+  case "$vx_rc" in
+    0) ok "$vx_said" ;;
+    2) note "$vx_said; restart vouchryx to compare it with what was written" ;;
+    *) bad "$vx_said" ;;
+  esac
+fi
+# vouchryx-loaded: end
+
 # The browser, where 48 is applied, keeps Chromium's own sandbox under a Localhost seccomp profile
 # that every installer writes to every node (CLAUDE.md invariant 84). A node without that file never
 # runs the browser without it: the container waits in CreateContainerError, which the count above

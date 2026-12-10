@@ -1,0 +1,30 @@
+FAIL an upper-case local id 'agent://peer.acme.example/Forge-Bot': accepted
+FAIL an upper-case local id 'agent://peer.acme.example/Forge-Bot' at settle: accepted
+FAIL an upper-case local id 'agent://peer.acme.example/Forge-Bot' at settle: wrote to the cluster before refusing
+FAIL an upper-case local id 'agent://peer.acme.example/EDGE': accepted
+FAIL an upper-case local id 'agent://peer.acme.example/EDGE' at settle: accepted
+FAIL an upper-case local id 'agent://peer.acme.example/EDGE' at settle: wrote to the cluster before refusing
+FAIL an upper-case local id 'agent://peer.acme.example/edgE': accepted
+FAIL an upper-case local id 'agent://peer.acme.example/edgE' at settle: accepted
+FAIL an upper-case local id 'agent://peer.acme.example/edgE' at settle: wrote to the cluster before refusing
+FAIL an upper-case peer subject 'agent://forge.home.example/agents/Operator': accepted
+FAIL an upper-case peer subject 'agent://Forge.home.example/agents/operator': refused, but without naming 'lower-case': !! VOUCHRYX_PEER_AGENTS: the peer subject 'agent://Forge.home.example/agents/operator' is not an agent id, agent://<peer trust domain>/<path>, the sub of the peer's token. Nothing was applied.
+FAIL a peer key set with a key with no kid: accepted
+FAIL a peer key set with a key with an empty kid: accepted
+FAIL a peer key set with a key whose kid is not a string: accepted
+FAIL a peer key set with a second key with no kty: accepted
+FAIL a peer key set with text that is not JSON: accepted
+FAIL a peer key set with a key that is not an object: accepted
+FAIL a peer key set with a kid that a case-folded KID member empties: accepted
+FAIL a peer key set with a member named twice: accepted
+FAIL a peer key set with a private member spelled in upper case: accepted
+FAIL a kept peer key set with a key with no kid: accepted
+FAIL a kept peer key set with a key with no kid: wrote to the cluster before refusing
+FAIL settle restarts vouchryx and never waits for it to come up on the new settings
+FAIL settle never reads vouchryx's start line, so it cannot tell the registry was loaded
+FAIL vouchryx refused to start on the new settings and the settle reported success
+FAIL settle records the settings as applied though vouchryx did not come up on them
+FAIL vouchryx's start line counts the old registry (2 agents, no peer) and the settle reported success
+FAIL after a restart vouchryx logged no registry at all and the settle reported success
+FAIL with nothing changed, a vouchryx that is not up did not stop the deploy
+29 problem(s). See CLAUDE.md invariant 99.

@@ -553,6 +553,10 @@ jobs:
       # Added 2026-12-10 with invariants 99, 100 and 101 (the Bedrock door and agent Jobs).
       - name: VOUCHRYX_ISSUER is unique per site and is the doors' issuer (invariant 99)
         run: ./scripts/vouchryx-issuer-is-the-doors.sh
+      # Added 2026-12-10 with invariant 99's widened half (GOTCHAS 171): the pinned vouchryx image is started on
+      # what the launcher writes, so the launcher never accepts a peer setting vouchryx refuses.
+      - name: the launcher never accepts a peer setting the pinned vouchryx refuses (invariant 99)
+        run: ./scripts/vouchryx-reads-what-the-launcher-writes.sh
       - name: the Bedrock door is opt-in and hardened like the first gateway (invariant 100)
         run: ./scripts/bedrock-door-is-hardened.sh
       - name: an agent run as a Job is one run and calls a model only through a door in the cluster (invariant 101)
