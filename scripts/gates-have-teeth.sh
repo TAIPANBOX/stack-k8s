@@ -6317,11 +6317,11 @@ run_case "vouchryx-issuer: the settings are recorded as applied before the resta
 	"records the settings as applied though a restart failed"
 run_case "vouchryx-issuer: an empty peer key set is accepted" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"$name holds no key:", "    true \"$name holds no key:")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    empty) die \"$name holds no key:", "    empty) return 0; die \"$name holds no key:")')" \
 	"a peer key set with no key: accepted"
 run_case "vouchryx-issuer: a peer key set with a private key is accepted" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "    die \"$name carries a private", "    true \"$name carries a private")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    private) die \"$name carries a private", "    private) return 0; die \"$name carries a private")')" \
 	"a peer key set carrying a private key: accepted"
 run_case "vouchryx-issuer: a deploy that names nothing puts the issuer back to the default" fail \
 	"$VXF" \
@@ -6350,6 +6350,61 @@ run_case "vouchryx-issuer: a new peer key set does not restart vouchryx" fail \
 	"does not restart vouchryx, which keeps the old trust anchor"
 run_case "vouchryx-issuer: a comment in the library is reworded (must pass)" pass \
 	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "# The sha256 of stdin, hex.", "# The hex sha256 of what stdin holds.")')"
+# vouchryx's own grammar, mirrored (invariant 99, @decided 2026-12-10): each case takes one rule back out.
+run_case "vouchryx-issuer: an upper-case local id is accepted again" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    [[ ! \"$loc$sub\" =~ [A-Z] ]] \\\n", "    true \\\n")
+edit("lib/vouchryx-federation.sh", "/[a-z0-9._-]+$ ]] && [ \"${BASH_REMATCH[1]}\"", "/[A-Za-z0-9._-]+$ ]] && [ \"${BASH_REMATCH[1]}\"")
+edit("lib/vouchryx-federation.sh", "^agent://peer\\.[a-z0-9.-]+/[a-z0-9._-]+$ ]]", "^agent://peer\\.[a-z0-9.-]+/[A-Za-z0-9._-]+$ ]]")')" \
+	"an upper-case local id 'agent://peer.acme.example/Forge-Bot': accepted"
+run_case "vouchryx-issuer: a key with no kid is accepted" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    if not isinstance(k.get(\"kid\"), str) or not k[\"kid\"]:\n", "    if False:\n")')" \
+	"a peer key set with a key with no kid: accepted"
+run_case "vouchryx-issuer: a key set is no longer read as JSON" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    print(\x7b\"twice\": \"twice\", \"case\": \"case\"\x7d.get(str(e), \"json\")); sys.exit()\n", "    print(\"ok\"); sys.exit()\n")')" \
+	"a peer key set with text that is not JSON: accepted"
+run_case "vouchryx-issuer: the settle stops waiting for vouchryx after a restart" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "          said=\"$(vouchryx_federation_loaded --after-restart)\" \\\n", "          said=\"vouchryx restarted\" \\\n")')" \
+	"settle restarts vouchryx and never waits for it to come up"
+run_case "vouchryx-issuer: a vouchryx on the old registry passes for the new one" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "  if [ \"$got_a\" != \"$want_a\" ] || [ \"$got_w\" != \"$want_w\" ]; then\n", "  if false; then\n")')" \
+	"counts the old registry (2 agents, no peer) and the settle reported success"
+run_case "vouchryx-issuer: a vouchryx that is down is waved through when nothing changed" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "      *) die \"$said. Nothing in the issuer settings changed on this run.\" ;;\n", "      *) note \"$said\" ;;\n")')" \
+	"a vouchryx that is not up did not stop the deploy"
+run_case "vouchryx-issuer: verify.sh reports a refusing vouchryx as up" fail \
+	"$VXF" \
+	"$(py 'edit("verify.sh", "    *) bad \"$vx_said\" ;;\n", "    *) ok \"$vx_said\" ;;\n")')" \
+	"does not report 'BAD vouchryx is not up'"
+
+# The launcher never accepts what the pinned vouchryx refuses (invariant 99): asked of vouchryx itself, in Docker.
+VXR=./scripts/vouchryx-reads-what-the-launcher-writes.sh
+run_case "vouchryx-reads: the launcher takes an upper-case local id again" fail \
+	"$VXR" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    [[ ! \"$loc$sub\" =~ [A-Z] ]] \\\n", "    true \\\n")
+edit("lib/vouchryx-federation.sh", "/[a-z0-9._-]+$ ]] && [ \"${BASH_REMATCH[1]}\"", "/[A-Za-z0-9._-]+$ ]] && [ \"${BASH_REMATCH[1]}\"")
+edit("lib/vouchryx-federation.sh", "^agent://peer\\.[a-z0-9.-]+/[a-z0-9._-]+$ ]]", "^agent://peer\\.[a-z0-9.-]+/[A-Za-z0-9._-]+$ ]]")')" \
+	"an upper-case local id: the launcher accepts what vouchryx refuses to start on"
+run_case "vouchryx-reads: the launcher takes a key with no kid again" fail \
+	"$VXR" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    if not isinstance(k.get(\"kid\"), str) or not k[\"kid\"]:\n", "    if False:\n")')" \
+	"a key with no kid: the launcher accepts what vouchryx refuses to start on"
+run_case "vouchryx-reads: the launcher refuses a well-formed peer agent" fail \
+	"$VXR" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "/[a-z0-9._-]+$ ]] && [ \"$\x7bBASH_REMATCH[1]\x7d\"", "/nope$ ]] && [ \"$\x7bBASH_REMATCH[1]\x7d\"")')" \
+	"the launcher refuses a well-formed peer setting"
+run_case "vouchryx-reads: no vouchryx image is pinned (measured nothing)" fail \
+	"$VXR" \
+	"$(py 'edit("manifests/54-delegation.yaml", "image: ghcr.io/taipanbox/vouchryx:v", "image: ghcr.io/taipanbox/vouchryx:latest-v")')" \
+	"measured NOTHING"
+run_case "vouchryx-reads: a comment in the library is reworded (must pass)" pass \
+	"$VXR" \
 	"$(py 'edit("lib/vouchryx-federation.sh", "# The sha256 of stdin, hex.", "# The hex sha256 of what stdin holds.")')"
 
 BRD=./scripts/bedrock-door-is-hardened.sh

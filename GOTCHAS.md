@@ -4996,3 +4996,22 @@ a fixed ganesha from v1.11.3 (longhorn#13268).
 the install stops if it does not read back `N`. A directory delegation is a client cache; without it the client behaves as every
 kernel before 6.19 did. Moving Longhorn to a release with the fixed ganesha is the other half and a change of its own: v1.7.2 is
 long out of support, and the jump touches the classes invariant 43 describes.
+
+## 171. The launcher took peer settings vouchryx refuses, and vouchryx refuses its whole registry for one of them
+
+**Ours, and fixed.** `lib/vouchryx-federation.sh` judged the peer settings with rules written by hand beside vouchryx's, and
+two of them were wider than vouchryx's own. A peer agent's local id took upper-case letters (`agent://peer.<td>/Forge-Bot`),
+while vouchryx's agent id is `^agent://[a-z0-9.-]+/[a-z0-9._/-]+$` (v0.10.0 `internal/agents`, `agentEntry`). The peer key set
+was scanned as text for `"keys"` and `"kty"`, while vouchryx decodes it as JSON and refuses it whole for a key with no `kid` or
+no `kty` (`internal/config/keysource.go`, `parseKeySet`), so a key with no kid, a second key with no kty and text that only
+looked like JSON all passed. vouchryx refuses its WHOLE registry, or the whole workload issuer list, on one entry it cannot read:
+it exits 2 with `vouchryx: refusing to start`, and since its Deployment is Recreate, nothing serves tokens, the site's own agents
+included. The deploy did not wait for vouchryx after restarting it, so it ended green over the outage. Found by a review of the
+same feature in stack-single, reproduced there on the v0.10.0 binary; nothing here had run it.
+
+**Resolved by** invariant 99's widened half: the rules now mirror vouchryx's (lower-case agent ids, the key set decoded as JSON
+with a kty and a kid on every key, and a member named twice or spelled in another letter case refused, since Go's JSON reader
+folds case and keeps the last); `scripts/vouchryx-reads-what-the-launcher-writes.sh` starts the pinned vouchryx image on what the
+launcher writes for a corpus of hostile settings and fails when the launcher accepts what vouchryx refuses; and the settle waits
+for vouchryx after a restart and compares the agents and workload issuers its start line counts with the ConfigMaps, as
+`verify.sh` does. Red first on `adcb4f9`: `evidence/vouchryx-grammar/gate-red-on-adcb4f9.txt`.
