@@ -114,6 +114,15 @@ s = pathlib.Path("security-tests.sh").read_text()
 for marker in ('ok "a key speaking as another agent is refused', 'calls over the per-key rate: $n429 refused 429 rate_limited'):
     if marker not in s:
         bad.append("security-tests.sh does not probe '%s' on the live gateway" % marker)
+# The verdicts themselves, not only the words beside them: a verdict that is always ok proves nothing.
+if '  elif [ "$n429" -gt 0 ] && [ "$nother" = 0 ]; then\n    ok "a burst of $sec_n calls over the per-key rate' not in s:
+    bad.append("security-tests.sh's rate verdict is not 'some 429 and nothing else but 403' before its ok line")
+if '  if [ -n "$id_nob" ] && [ "$id_minted" = 1 ]; then\n    bad "a unit the deploy minted has no monthly budget' not in v:
+    bad.append("verify.sh does not fail a minted cluster whose unit has no monthly budget")
+if "'nobudget'" not in v or "not isinstance(b, bool) and isinstance(b, (int, float)) and b > 0" not in v:
+    bad.append("verify.sh does not tell a unit with a real budget from one with none, or from true")
+if '[ "$sec_rate_probe" != 1 ]' not in s or '[ -z "$sec_map" ]' not in s:
+    bad.append("security-tests.sh sends the key probe with no identity map, or fails a rate it cannot probe")
 for b in bad:
     print(b)
 PY
@@ -146,7 +155,7 @@ try:
 except Exception as e:
     print("the minted map is not JSON: %s" % e); sys.exit(0)
 keys = {k["key_id"]: k for k in m.get("keys", [])}
-want_shared = {"drills": ["agent://mockryx.local/*"], "drills-broker": ["agent://mockryx.local/*"],
+want_shared = {"drills": ["agent://mockryx.local/*"], "drills-broker": ["agent://mockryx.local/*", "agent://ungranted.invalid/rehearsal/*"],
                "broker": ["agent://%s/agents/*" % td], "costcrew": ["agent://%s/costcrew/*" % td]}
 want_one = {"felyx": "agent://%s/genaryx/felyx" % td, "broker-caller": "agent://%s/typed-broker" % td,
             "agent-support-bot": "agent://%s/agents/support-bot" % td, "agent-recon": "agent://%s/agents/recon" % td}
@@ -389,6 +398,75 @@ out="$(settle "$S" "$scratch/k8")"
   || fail "C: the settle rewrote the operator's own keys"
 [ "$(cm_of "$S" configmap/gateway-identity-map identity.json)" = "$opmap" ] || fail "C: the settle rewrote the operator's own map"
 [ "$(cm_of "$S" configmap/gateway-identity-settings key_rps)" = 2 ] || fail "C: the per-key limits are not set on a cluster on the operator's keys"
+
+# C9 to C14: the parts of the settle that only a mutant would break (CLAUDE.md invariant 102, review 2026-12-10).
+# C9. a minted cluster: the guard runs the pinned gateway's preflight before the first apply
+S="$scratch/c9.json"; new_cluster "$S" acme.example
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k9")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C9 setup: $(grep '^die' <<<"$out" | head -1)"
+setst "$S" preflight '"refused"'; w0="$(nwrites "$S")"
+out="$(guard "$S")"
+[ "$(rc_of "$out")" != 0 ] || fail "C: on a minted cluster the guard let a deploy go on although the pinned gateway refuses the map it holds (no preflight before the first apply)"
+[ "$(nwrites "$S")" = "$w0" ] || fail "C: the guard wrote on a minted cluster"
+# C10. a changed limit or budget rolls the gateway, once; an unchanged run rolls nothing
+S="$scratch/c10.json"; new_cluster "$S" acme.example
+python3 - "$S" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+s["objects"]["deployment/tokenfuse-mcp-broker"] = {"kind": "Deployment", "metadata": {"name": "tokenfuse-mcp-broker", "resourceVersion": "1"}, "spec": {"template": {"metadata": {"labels": {"app": "tokenfuse-mcp-broker"}}}}}
+json.dump(s, open(sys.argv[1], "w"))
+PY
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k10")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C10 setup: $(grep '^die' <<<"$out" | head -1)"
+r0="$(rolls "$S" tokenfuse-gateway)"; b0="$(rolls "$S" tokenfuse-mcp-broker)"
+out="$(KEY_RPS=7 settle "$S" "$scratch/k10")"
+[ "$(rolls "$S" tokenfuse-gateway)" = $((r0 + 1)) ] || fail "C: a changed KEY_RPS did not roll the gateway exactly once ($r0 -> $(rolls "$S" tokenfuse-gateway)), so it would keep the old rate"
+[ "$(rolls "$S" tokenfuse-mcp-broker)" = "$b0" ] || fail "C: a changed KEY_RPS rolled the MCP broker, which reads the map and not the limits"
+r0="$(rolls "$S" tokenfuse-gateway)"; b0="$(rolls "$S" tokenfuse-mcp-broker)"
+out="$(UNIT_BUDGETS=agents=3 settle "$S" "$scratch/k10")"
+[ "$(rolls "$S" tokenfuse-gateway)" = $((r0 + 1)) ] || fail "C: a changed budget did not roll the gateway exactly once"
+[ "$(rolls "$S" tokenfuse-mcp-broker)" = $((b0 + 1)) ] || fail "C: a changed map did not roll the MCP broker exactly once, so it would keep reading the old map"
+gs="$(q "$S" "o['deployment/tokenfuse-gateway']['spec']['template']['metadata']['annotations']['taipanbox.dev/identity-map-sha256']")"
+bs="$(q "$S" "o['deployment/tokenfuse-mcp-broker']['spec']['template']['metadata']['annotations']['taipanbox.dev/identity-map-sha256']")"
+[ "$gs" = "$bs" ] || fail "C: the MCP broker's identity-map sha256 is not the gateway's"
+r0="$(rolls "$S" tokenfuse-gateway)"; b0="$(rolls "$S" tokenfuse-mcp-broker)"
+out="$(settle "$S" "$scratch/k10")"
+{ [ "$(rolls "$S" tokenfuse-gateway)" = "$r0" ] && [ "$(rolls "$S" tokenfuse-mcp-broker)" = "$b0" ]; } || fail "C: a run that changed nothing rolled the gateway or the broker"
+# C11. two keys with one secret are refused with nothing written
+S="$scratch/c11.json"; new_cluster "$S" acme.example
+dupsec="gate-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+put_keys "$S" "$dupsec:felyx,$dupsec:drills,gate-cccccccccccccccccccccccccccccccccccccccc:broker,gate-dddddddddddddddddddddddddddddddddddddddd:costcrew,gate-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:drills-broker,gate-ffffffffffffffffffffffffffffffffffffffff:broker-caller" minted
+w0="$(nwrites "$S")"; out="$(settle "$S" "$scratch/k11")"
+{ [ "$(rc_of "$out")" != 0 ] && grep -q 'came out the same' <<<"$out"; } || fail "C: a minted Secret whose two keys share one secret was not refused as such: $(grep '^die' <<<"$out" | head -1)"
+# C12. a limit edited by hand into one the gateway refuses stops the run
+S="$scratch/c12.json"; new_cluster "$S" acme.example
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k12")"
+python3 -c 'import json,sys;s=json.load(open(sys.argv[1]));s["objects"]["configmap/gateway-identity-settings"]["data"]["key_rps"]="0";json.dump(s,open(sys.argv[1],"w"))' "$S"
+w0="$(nwrites "$S")"; out="$(settle "$S" "$scratch/k12")"
+{ [ "$(rc_of "$out")" != 0 ] && grep -q 'edited by hand' <<<"$out"; } || fail "C: a kept key_rps of 0 did not stop the run: $(grep '^die' <<<"$out" | head -1)"
+[ "$(nwrites "$S")" = "$w0" ] || fail "C: a run stopped on a hand-edited key_rps wrote before it stopped"
+# C13. the most agents is 64: 64 are minted, 65 are refused with nothing written
+S="$scratch/c13.json"; new_cluster "$S" acme.example
+names64="$(python3 -c 'print(",".join("a%d" % i for i in range(64)))')"
+out="$(AGENT_KEYS="$names64" settle "$S" "$scratch/k13")"
+[ "$(rc_of "$out")" = 0 ] || fail "C: AGENT_KEYS of 64 agents was refused: $(grep '^die' <<<"$out" | head -1)"
+S="$scratch/c13b.json"; new_cluster "$S" acme.example
+out="$(AGENT_KEYS="$names64,a64" settle "$S" "$scratch/k13b")"
+{ [ "$(rc_of "$out")" != 0 ] && [ "$(nwrites "$S")" = 0 ]; } || fail "C: AGENT_KEYS of 65 agents was not refused with nothing written"
+# C14. the operator's own key called agents is not dropped in silence
+S="$scratch/c14.json"; new_cluster "$S" acme.example
+put_keys "$S" "op-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:drills-broker,op-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:broker-caller,op-cccccccccccccccccccccccccccccccc:agents" ""
+out="$(guard "$S")"
+{ [ "$(rc_of "$out")" != 0 ] && grep -q "holds your own key 'agents'" <<<"$out"; } || fail "C: the guard let a deploy go on although the operator's own key agents would be refused 401 with no word: $(tail -1 <<<"$out")"
+python3 - "$S" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+s["objects"]["configmap/gateway-static-keys"] = {"kind": "ConfigMap", "metadata": {"name": "gateway-static-keys", "resourceVersion": "9"}, "data": {"operator_key_ids": ",agents"}}
+json.dump(s, open(sys.argv[1], "w"))
+PY
+out="$(guard "$S")"
+[ "$(rc_of "$out")" = 0 ] || fail "C: the guard refused the operator's key agents although gateway-static-keys names it: $(grep '^die' <<<"$out" | head -1)"
+# C15. the operator's Secret taken over by identity/up.sh leaves no minted agent keys on the gateway's list
+grep -q 'agent_key_ids' identity/up.sh && grep -q '"data":{"agent_key_ids":""}' identity/up.sh \
+  || fail "C: identity/up.sh does not empty agent_key_ids when it takes a minted Secret over, so the gateway would refuse its new keys"
 
 # ---- D. the Bedrock door's map ---------------------------------------------------------------
 dmap="$(lib 'bedrock_door_map acme.example 100')"

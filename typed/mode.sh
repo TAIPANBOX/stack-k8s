@@ -700,7 +700,7 @@ door_secrets() {
   if [ -n "$made" ]; then
     printf 'typed: the door: creating %s. A Secret that already exists is never overwritten, so on every later run both are kept.\n' "$made" >&2
   fi
-  printf '       Read a value back, never printed here: the broker'"'"'s static callers (`secret:%s` for an agent, which sends the secret as x-fuse-key, and `secret:%s` for the drills), then typryx'"'"'s own (`bearer=agent://...`):\n' "$DOOR_KEY_ID" "$DOOR_DRILLS_ID" >&2
+  printf '       Read a value back, never printed here: the broker'"'"'s static callers (`secret:%s` for the typed door's caller, which sends the secret as x-fuse-key and, in every MCP call including initialize and tools/list, x-fuse-agent-id: agent://<trust domain>/typed-broker, and `secret:%s` for the drills), then typryx'"'"'s own (`bearer=agent://...`):\n' "$DOOR_KEY_ID" "$DOOR_DRILLS_ID" >&2
   printf "         kubectl -n %s get secret %s -o jsonpath='{.data.TOKENFUSE_MCP_KEYS}' | base64 -d\n" "$NS" "$DOOR_BROKER" >&2
   printf "         kubectl -n %s get secret %s -o jsonpath='{.data.TYPRYX_KEYS}' | base64 -d\n" "$NS" "$DOOR_TYPRYX" >&2
 }

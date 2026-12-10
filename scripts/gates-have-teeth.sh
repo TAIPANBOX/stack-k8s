@@ -5816,6 +5816,58 @@ run_case "keys-speak-for-one-agent: the rule takes true as a budget" fail \
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "    if isinstance(b, bool) or not isinstance(b, (int, float)) or b <= 0:", "    if not isinstance(b, (int, float)) or b <= 0:")')" \
 	"true as a monthly budget"
+run_case "keys-speak-for-one-agent: the guard on a minted cluster stops running the pinned gateway's preflight" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    identity_map_preflight \"$(identity_mint_map \"$domain\" \"$names\" \"$IDM_BUDGETS\")\"\n    return 0", "    return 0")')" \
+	"no preflight before the first apply"
+run_case "keys-speak-for-one-agent: a changed limit no longer rolls the gateway" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "if [ \"$t\" != \"$1 $2 $IDM_SETTINGS_SHA\" ]; then", "if [ \"${t% *}\" != \"$1 $2\" ]; then")')" \
+	"did not roll the gateway exactly once"
+run_case "keys-speak-for-one-agent: a changed map no longer rolls the MCP broker" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    if [ \"$t\" != \"$1\" ]; then\n      k_ \"-n $IDM_NS patch deployment tokenfuse-mcp-broker", "    if false; then\n      k_ \"-n $IDM_NS patch deployment tokenfuse-mcp-broker")')" \
+	"MCP broker exactly once"
+run_case "keys-speak-for-one-agent: two keys with one secret are accepted" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "[ \"$dup\" = 0 ] ||", "true ||")')" \
+	"share one secret"
+run_case "keys-speak-for-one-agent: a hand-edited key_rps of 0 is accepted" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "idm_rps_ok \"$IDM_RPS\" && idm_burst_ok", "true && idm_burst_ok")')" \
+	"kept key_rps of 0"
+run_case "keys-speak-for-one-agent: the most agents is a hundred thousand" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "IDM_MAX_AGENTS=64", "IDM_MAX_AGENTS=100000")')" \
+	"65 agents was not refused"
+run_case "keys-speak-for-one-agent: the operator's own agents key is dropped in silence" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  if [ -n \"$(identity_mint_entry \"$spec\" agents)\" ]; then\n    names=", "  if false; then\n    names=")')" \
+	"would be refused 401 with no word"
+run_case "keys-speak-for-one-agent: identity/up.sh leaves the minted agent key ids on the list" fail \
+	"$KSO" \
+	"$(py 'edit("identity/up.sh", "\"data\":{\"agent_key_ids\":\"\"}", "\"data\":{\"agent_key_ids\":\"x\"}")')" \
+	"does not empty agent_key_ids"
+run_case "keys-speak-for-one-agent: the rate verdict of security-tests 11d is always ok" fail \
+	"$KSO" \
+	"$(py 'edit("security-tests.sh", "  elif [ \"$n429\" -gt 0 ] && [ \"$nother\" = 0 ]; then\n    ok \"a burst", "  elif true; then\n    ok \"a burst")')" \
+	"rate verdict"
+run_case "keys-speak-for-one-agent: security-tests 11d sends the probe with no identity map" fail \
+	"$KSO" \
+	"$(py 'edit("security-tests.sh", "if [ -z \"$sec_map\" ]; then", "if false; then")')" \
+	"with no identity map"
+run_case "keys-speak-for-one-agent: verify.sh stops failing a minted unit with no budget" fail \
+	"$KSO" \
+	"$(py 'edit("verify.sh", "  if [ -n \"$id_nob\" ] && [ \"$id_minted\" = 1 ]; then\n    bad \"a unit the deploy minted", "  if false; then\n    bad \"a unit the deploy minted")')" \
+	"monthly budget"
+run_case "keys-speak-for-one-agent: verify.sh takes true for a budget" fail \
+	"$KSO" \
+	"$(py 'edit("verify.sh", "not isinstance(b, bool) and ", "")')" \
+	"from one with none, or from true"
+run_case "keys-speak-for-one-agent: drills-broker loses the id the tool-hold drill sends" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", ",\"agent://ungranted.invalid/rehearsal/*\"]}", "]}")')" \
+	"ungranted"
 run_case "keys-speak-for-one-agent: the rule lets a key outside the four be marked shared" fail \
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "    elif kid not in shared_ok:\n", "    elif False:\n")')" \

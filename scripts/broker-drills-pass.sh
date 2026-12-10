@@ -164,7 +164,7 @@ for needle, why in (
     (":drills-broker", "mint the drills-broker gateway key"),
     (":broker-caller", "mint the broker-caller gateway key"),
     ("IDM_DBROKER_SECRET=drills-broker-key", "keep the drills' broker key in the Secret drills-broker-key"),
-    ('"key_id":"drills-broker","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]', "bind drills-broker, marked shared, to agent://mockryx.local/* in unit drills"),
+    ('"key_id":"drills-broker","unit":"drills","shared":true,"agents":["agent://mockryx.local/*","agent://ungranted.invalid/rehearsal/*"]', "bind drills-broker, marked shared, to agent://mockryx.local/* and the tool-hold drill's ungranted id in unit drills"),
     ('"key_id":"broker-caller","unit":"broker","agents":["agent://%s/typed-broker"]', "bind broker-caller to exactly agent://<td>/typed-broker in unit broker"),
     ("identity_mint_guard()", "define the guard that stops a run on the operator's keys before the first apply"),
 ):
@@ -496,11 +496,15 @@ def run_case(label, gw_drop=(), wrong_key=False, overlay=True, mcp_stub=False):
     # The broker: 52's literal settings, the wardryx key, and the door Secret through envFrom.
     b = dict(benv)
     b["TOKENFUSE_WARDRYX_KEY"] = pep
+    # The same map as the gateway's, at 52's strict dial: a release that reads it at the broker (tokenfuse invariant 159)
+    # refuses a call whose agent id its key's entry does not name, before the policy plane is asked.
+    b["TOKENFUSE_IDENTITY_MAP"] = "/etc/tokenfuse/identity/identity.json"
     b.update(door)
     benvf = writefile(f"{label}-br.env", "".join(f"{k}={v}\n" for k, v in b.items()), 0o600)
     c4 = f"{tag}-{label}-broker"; made["ctr"].append(c4)
     sh("docker", "run", "-d", "--name", c4, "--network", n_stack, "--network-alias", "tokenfuse-mcp-broker", "--user", "10001:10001",
        "--env-file", benvf, "-v", f"{ev}:/var/lib/stack/events", "-v", f"{jwks}:/etc/tokenfuse/delegation/jwks.json:ro",
+       "-v", f"{imapf}:/etc/tokenfuse/identity/identity.json:ro",
        "-v", f"{taint}:/run/taint/key:ro", TF, "mcp-broker")
     sh("docker", "network", "connect", "--alias", "tokenfuse-mcp-broker", n_drill, c4)
     if not wait_log(c3, "listening") or not wait_log(c4, "credential-broker listening"):
@@ -545,7 +549,7 @@ PROBE = r'''
 import json, os, sys, urllib.request
 b = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ask", "arguments": {"q": "hello"}}}).encode()
 h = {"content-type": "application/json", "x-fuse-key": sys.stdin.read().strip(),
-     "x-fuse-agent-id": "agent://acme.example/agents/typed-user", "x-fuse-run-id": "gate-broker-caller-1"}
+     "x-fuse-agent-id": "agent://acme.example/typed-broker", "x-fuse-run-id": "gate-broker-caller-1"}
 print(urllib.request.urlopen(urllib.request.Request("http://tokenfuse-mcp-broker:4200/mcp", data=b, headers=h), timeout=10).read().decode())
 '''
 

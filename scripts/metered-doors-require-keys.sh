@@ -306,7 +306,7 @@ want = {"felyx": ("console", ["agent://%s/genaryx/felyx" % td]),
         "drills": ("drills", ["agent://mockryx.local/*"]),
         "broker": ("broker", ["agent://%s/agents/*" % td]),
         "costcrew": ("costcrew", ["agent://%s/costcrew/*" % td]),
-        "drills-broker": ("drills", ["agent://mockryx.local/*"]),
+        "drills-broker": ("drills", ["agent://mockryx.local/*", "agent://ungranted.invalid/rehearsal/*"]),
         "broker-caller": ("broker", ["agent://%s/typed-broker" % td]),
         "agent-support-bot": ("agents", ["agent://%s/agents/support-bot" % td])}
 bad = []

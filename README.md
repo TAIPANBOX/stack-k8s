@@ -1343,8 +1343,8 @@ serves (TokenFuse invariant 159 refuses any other key that names more than one):
 | `costcrew`, shared | `costcrew` | `agent://<trust domain>/costcrew/*`, the crew's analysts: one crew process sends each analyst's id with one key (CostCrew, v0.12.0 as pinned here) | the Secret `costcrew-client-key`, which the scheduled crew reads as its client key |
 | `drills`, shared | `drills` | `agent://mockryx.local/*`, the drill's own namespace | the Secret `drills-client-key`, mounted into the suspended drill job, which sends it to the gateway |
 | `broker`, shared | `broker` | `agent://<trust domain>/agents/*`, the agents whose tool calls the broker relays, and no other id | the Secret `broker-taint-key`, which the MCP broker presents to the gateway's tool-call check when it relays an agent token |
-| `drills-broker`, shared | `drills` | `agent://mockryx.local/*` | the Secret `drills-broker-key`, mounted into the suspended `drills-broker` job; the MCP broker admits the same secret under the same id |
-| `broker-caller` | `broker` | `agent://<trust domain>/typed-broker`, exactly | the typed door's caller key: the broker's `tokenfuse-mcp-broker-keys` holds the same secret under the same id |
+| `drills-broker`, shared | `drills` | `agent://mockryx.local/*`, and `agent://ungranted.invalid/rehearsal/*`, the id the tool-hold drill sends to be held (no grant names it) | the Secret `drills-broker-key`, mounted into the suspended `drills-broker` job; the MCP broker admits the same secret under the same id |
+| `broker-caller` | `broker` | `agent://<trust domain>/typed-broker`, exactly | the typed door's caller key: the broker's `tokenfuse-mcp-broker-keys` holds the same secret under the same id. A caller under it sends `x-fuse-agent-id: agent://<trust domain>/typed-broker` in every MCP call, `initialize` and `tools/list` included; from tokenfuse v1.30.0 the broker answers a call without it, or with another id, 403 |
 
 The last two are the MCP broker's two static callers. The broker asks the gateway's tool-call
 check about every tool call with the caller's own key, so a key the broker admits has to be a

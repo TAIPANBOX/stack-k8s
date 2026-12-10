@@ -25,7 +25,9 @@
 #   broker         the MCP broker's own key for its tool-call check when it relays an agent
 #                  token: agent://<td>/agents/* (the operator's agents, whose tokens it
 #                  relays; never a peer site's), unit `broker`, SHARED; also in broker-taint-key
-#   drills-broker  the drills' key for the MCP broker, agent://mockryx.local/*, unit `drills`,
+#   drills-broker  the drills' key for the MCP broker, agent://mockryx.local/* and
+#                  agent://ungranted.invalid/rehearsal/* (the id the tool-hold drill sends,
+#                  which no grant names, CLAUDE.md invariant 85), unit `drills`,
 #                  SHARED; also in the Secret drills-broker-key
 #   broker-caller  the typed door's caller key, bound to exactly agent://<td>/typed-broker,
 #                  in unit `broker`; the broker's door Secret holds the same entry
@@ -272,7 +274,7 @@ identity_mint_map() {
   for n in $2; do
     keys="$keys,{\"key_id\":\"agent-$n\",\"unit\":\"agents\",\"agents\":[\"agent://$d/agents/$n\"]}"
   done
-  printf '{"units":[{"id":"console","name":"Felyx, the console copilot","budget_usd_month":%s},{"id":"agents","name":"The operator agents","budget_usd_month":%s},{"id":"peer","name":"A peer site agents","budget_usd_month":%s},{"id":"drills","name":"The scheduled drills","budget_usd_month":%s},{"id":"broker","name":"The MCP broker","budget_usd_month":%s},{"id":"costcrew","name":"The CostCrew crew","budget_usd_month":%s}],"keys":[{"key_id":"felyx","unit":"console","agents":["agent://%s/genaryx/felyx"]},{"key_id":"drills","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]},{"key_id":"broker","unit":"broker","shared":true,"agents":["agent://%s/agents/*"]},{"key_id":"costcrew","unit":"costcrew","shared":true,"agents":["agent://%s/costcrew/*"]},{"key_id":"drills-broker","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]},{"key_id":"broker-caller","unit":"broker","agents":["agent://%s/typed-broker"]}%s],"prefixes":[{"match":"agent://%s/agents/*","unit":"agents"},{"match":"agent://peer.%s/*","unit":"peer"}]}' \
+  printf '{"units":[{"id":"console","name":"Felyx, the console copilot","budget_usd_month":%s},{"id":"agents","name":"The operator agents","budget_usd_month":%s},{"id":"peer","name":"A peer site agents","budget_usd_month":%s},{"id":"drills","name":"The scheduled drills","budget_usd_month":%s},{"id":"broker","name":"The MCP broker","budget_usd_month":%s},{"id":"costcrew","name":"The CostCrew crew","budget_usd_month":%s}],"keys":[{"key_id":"felyx","unit":"console","agents":["agent://%s/genaryx/felyx"]},{"key_id":"drills","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]},{"key_id":"broker","unit":"broker","shared":true,"agents":["agent://%s/agents/*"]},{"key_id":"costcrew","unit":"costcrew","shared":true,"agents":["agent://%s/costcrew/*"]},{"key_id":"drills-broker","unit":"drills","shared":true,"agents":["agent://mockryx.local/*","agent://ungranted.invalid/rehearsal/*"]},{"key_id":"broker-caller","unit":"broker","agents":["agent://%s/typed-broker"]}%s],"prefixes":[{"match":"agent://%s/agents/*","unit":"agents"},{"match":"agent://peer.%s/*","unit":"peer"}]}' \
     "$(idm_budget_of "$b" console)" "$(idm_budget_of "$b" agents)" "$(idm_budget_of "$b" peer)" \
     "$(idm_budget_of "$b" drills)" "$(idm_budget_of "$b" broker)" "$(idm_budget_of "$b" costcrew)" \
     "$d" "$d" "$d" "$d" "$keys" "$d" "$d"
@@ -488,9 +490,21 @@ identity_mint_guard() {
   for id in drills-broker broker-caller; do
     [ -n "$(identity_mint_entry "$spec" "$id")" ] || missing="$missing $id"
   done
+  # A key of the operator's own called `agents` was on the stack's static list until this release; it no
+  # longer is (invariant 102), so an agent holding it would be refused 401 agent_token_required with no
+  # word. The operator names it on their own list, or gives each agent its own key.
+  if [ -n "$(identity_mint_entry "$spec" agents)" ]; then
+    names="$(k_ "-n $IDM_NS get configmap gateway-static-keys -o jsonpath='{.data.operator_key_ids}'" 2>/dev/null || true)"
+    case ",$names," in
+      *,agents,*|*", agents,"*) ;;
+      *)
+        spec=""
+        die "Secret $IDM_SECRET holds your own key 'agents'. This release no longer admits it as a static key on its own (CLAUDE.md invariant 102), so the agents that hold it would be refused 401 agent_token_required, and nothing was applied. Keep admitting it: kubectl -n $IDM_NS patch configmap gateway-static-keys --type merge -p '{\"data\":{\"operator_key_ids\":\"$names,agents\"}}' (a key that speaks for many agents also needs \"shared\": true in your identity map under tokenfuse v1.30.0 and later), or give each agent its own key with its own id and bind it to that one agent, and deploy again." ;;
+    esac
+  fi
   spec=""
   if [ -n "$missing" ]; then
-    die "Secret $IDM_SECRET holds your own client keys (identity/up.sh), and none for:$missing. This release's gateway admits both as static keys (CLAUDE.md invariant 85), and a gateway whose static-key list names a key it does not hold refuses to start, so nothing was applied. Add each as a line '<secret>:<id>' to your keys file, bind it in your identity map (drills-broker to agent://mockryx.local/* in unit drills, broker-caller to agent://<trust domain>/typed-broker in unit broker), run identity/up.sh with both files, and deploy again. broker-caller's secret is the one your typed door already holds, when it has one. docs/releases/v1.9.0.md, Upgrade item 1, has the commands."
+    die "Secret $IDM_SECRET holds your own client keys (identity/up.sh), and none for:$missing. This release's gateway admits both as static keys (CLAUDE.md invariant 85), and a gateway whose static-key list names a key it does not hold refuses to start, so nothing was applied. Add each as a line '<secret>:<id>' to your keys file, bind it in your identity map (drills-broker to agent://mockryx.local/* and agent://ungranted.invalid/rehearsal/* in unit drills, with "shared": true, because one drill process speaks for many ids; broker-caller to exactly agent://<trust domain>/typed-broker in unit broker), run identity/up.sh with both files, and deploy again. broker-caller's secret is the one your typed door already holds, when it has one. docs/releases/v1.9.0.md, Upgrade item 1, has the commands."
   fi
   case "$have" in
     *"configmap/$IDM_CM"*)

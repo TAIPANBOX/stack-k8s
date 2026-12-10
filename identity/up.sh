@@ -467,6 +467,15 @@ print(json.dumps({"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
       | k patch secret "$SECRET_NAME" --type merge --patch-file /dev/stdin >/dev/null \
       || die "could not take the minted label off Secret $SECRET_NAME"
     note "client keys: yours now; a deploy will not mint over them (felyx-client-key is left as it is)"
+    # The gateway's static-key list names the per-agent keys the deploy minted (gateway-identity-settings,
+    # agent_key_ids), and a gateway whose list names a key it does not hold refuses to start. These keys are
+    # yours now and hold none of them, so the list is emptied before the gateway rolls onto them (name each
+    # agent you want admitted as a static key in gateway-static-keys, operator_key_ids).
+    if [ -n "$(k get configmap gateway-identity-settings --ignore-not-found -o name)" ]; then
+      printf '{"data":{"agent_key_ids":""}}' \
+        | k patch configmap gateway-identity-settings --type merge --patch-file /dev/stdin >/dev/null \
+        || die "could not empty agent_key_ids in ConfigMap gateway-identity-settings, so the gateway would refuse its new keys. The keys are replaced; empty it by hand and run again."
+    fi
   fi
   secret_read
 fi

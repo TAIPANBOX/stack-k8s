@@ -442,8 +442,8 @@ cat >"$op/map.json" <<'JSON'
     {"id": "research", "budget_usd_month": 5}
   ],
   "keys": [
-    {"key_id": "treasury-bots", "unit": "treasury", "agents": ["agent://bank.example/treasury/*"]},
-    {"key_id": "research-bots", "unit": "research", "agents": ["agent://bank.example/research/*"]}
+    {"key_id": "treasury-bots", "unit": "treasury", "shared": true, "agents": ["agent://bank.example/treasury/*"]},
+    {"key_id": "research-bots", "unit": "research", "shared": true, "agents": ["agent://bank.example/research/*"]}
   ]
 }
 JSON
