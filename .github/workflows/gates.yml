@@ -550,6 +550,14 @@ jobs:
       - name: a cost report refuses an unknown machine rate (invariant 44)
         run: ./scripts/cost-live-refuses-unknown-rates.sh
 
+      # Added 2026-12-10 with invariants 99, 100 and 101 (the Bedrock door and agent Jobs).
+      - name: VOUCHRYX_ISSUER is unique per site and is the doors' issuer (invariant 99)
+        run: ./scripts/vouchryx-issuer-is-the-doors.sh
+      - name: the Bedrock door is opt-in and hardened like the first gateway (invariant 100)
+        run: ./scripts/bedrock-door-is-hardened.sh
+      - name: an agent run as a Job is one run and calls a model only through a door in the cluster (invariant 101)
+        run: ./scripts/agent-job-is-one-run.sh
+
       # Invariant 49. The teeth run below is split into six shards, and a case
       # that falls in no shard, or in two, changes no exit code. This lists the
       # whole run and each shard without running any case, and compares them.
