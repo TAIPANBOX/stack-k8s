@@ -45,7 +45,8 @@ NS=agent-stack
 TD=site-a.example
 fail=0
 W="$(mktemp -d)" || { echo "RUN_EXIT=2"; exit 2; }
-trap 'rm -rf "$W"; kill "${PF:-0}" 2>/dev/null' EXIT
+# PF is the port-forward's pid once there is one; `kill 0` would signal this whole process group, so it is never sent.
+trap 'rm -rf "$W"; [ "${PF:-0}" -gt 0 ] && kill "$PF" 2>/dev/null' EXIT
 step() { printf '\n== %s\n' "$*"; }
 ok() { printf 'ok   %s\n' "$*"; }
 bad() { printf 'FAIL %s\n' "$*"; fail=1; }
@@ -187,7 +188,7 @@ key_of() { if [ -f "$W/agent-keys/$1" ]; then cat "$W/agent-keys/$1"; elif [ -f 
 # from its file by python and is on no command line.
 PF=0
 forward() {
-  kill "$PF" 2>/dev/null; PF=0
+  [ "$PF" -gt 0 ] && kill "$PF" 2>/dev/null; PF=0
   kc port-forward svc/tokenfuse-gateway 14100:4100 >"$W/pf.log" 2>&1 &
   PF=$!
   local i
