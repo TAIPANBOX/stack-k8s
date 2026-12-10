@@ -563,6 +563,9 @@ jobs:
         run: ./scripts/agent-job-is-one-run.sh
       - name: a key speaks for one agent, every key has a rate and every unit a budget (invariant 102)
         run: ./scripts/keys-speak-for-one-agent.sh
+      # Added 2026-12-10 with issue 294: security-tests.sh check 8 skips a vault handle and still reports a real key.
+      - name: security-tests check 8 skips a vault handle and reports a real key (invariant 103)
+        run: ./scripts/configmap-scan-skips-vault-handles.sh
 
       # Invariant 49. The teeth run below is split into six shards, and a case
       # that falls in no shard, or in two, changes no exit code. This lists the
