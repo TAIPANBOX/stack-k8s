@@ -66,7 +66,7 @@ spec:
           # 2026-09-02 on v0.4.3, the published
           # image carries /usr/local/bin/tokenfuse-cloud exactly as the local
           # build did.
-          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.29.0@sha256:61d95eeb6c82eaf7e3585e769f15c803f9ed1ae729fe4478d1229db37f81f773
+          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.30.0@sha256:feb30de02d9728bf835279b67da66f9df39e3edbc2a4e4d8bb4cea12123c6f1e
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse-cloud"]
           env:
@@ -215,7 +215,7 @@ spec:
           # called `tokenfuse`. Measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3 by listing /usr/local/bin
           # in the published image, which is the only way to know.
-          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71
+          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse"]
           env:
@@ -531,7 +531,7 @@ spec:
           # one thing worth checking before swapping a distroless-looking image
           # in underneath it: measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3, the published image has one (/usr/bin/dash).
-          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71
+          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:

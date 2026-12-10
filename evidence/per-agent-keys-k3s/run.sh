@@ -39,7 +39,7 @@
 #
 # TREE names another checkout to deploy (its lib/ and manifests/): the workflow passes main from before
 # invariant 102 and requires that run to go red, or the checks prove nothing. IDM_GATEWAY_IMAGE runs another
-# gateway image in place of the pinned one, preflight included (the workflow's tokenfuse #582 job).
+# gateway image in place of the pinned one, preflight included (a gateway built from a tokenfuse commit that is not released yet).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 ROOT="$PWD"

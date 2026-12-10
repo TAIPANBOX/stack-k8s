@@ -546,11 +546,23 @@ def drill(kv, n_drill, the_key, overlay_label):
     return sh(*margv, mimage, *margs, "--format", "json")
 
 PROBE = r'''
-import json, os, sys, urllib.request
+import json, os, sys, urllib.request, urllib.error
+key = sys.stdin.read().strip()
 b = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ask", "arguments": {"q": "hello"}}}).encode()
-h = {"content-type": "application/json", "x-fuse-key": sys.stdin.read().strip(),
-     "x-fuse-agent-id": "agent://acme.example/typed-broker", "x-fuse-run-id": "gate-broker-caller-1"}
-print(urllib.request.urlopen(urllib.request.Request("http://tokenfuse-mcp-broker:4200/mcp", data=b, headers=h), timeout=10).read().decode())
+def call(agent):
+    h = {"content-type": "application/json", "x-fuse-key": key, "x-fuse-run-id": "gate-broker-caller-1"}
+    if agent:
+        h["x-fuse-agent-id"] = agent
+    try:
+        r = urllib.request.urlopen(urllib.request.Request("http://tokenfuse-mcp-broker:4200/mcp", data=b, headers=h), timeout=10)
+        return r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+# The typed door's caller under the one agent its key names, then under another agent, then under none: the
+# broker reads the gateway's identity map (tokenfuse invariant 159), so only the first reaches the policy plane.
+print(call("agent://acme.example/typed-broker")[1])
+print("FOREIGN %d" % call("agent://acme.example/agents/someone-else")[0])
+print("NOID %d" % call("")[0])
 '''
 
 def statuses(report):
@@ -586,8 +598,15 @@ try:
         if rc != 0:
             fail(f"B: mockryx exited {rc} against the broker as 52 configures it: {raw.strip()[-400:]}")
         summary["main"] = got
-    if '"code":-32004' not in bc or "when_no_grant" not in bc or "taint gate" in bc:
+    first_answer = bc.split("FOREIGN", 1)[0]
+    if '"code":-32004' not in first_answer or "when_no_grant" not in first_answer or "taint gate" in first_answer:
         fail(f"B: an agent's call with broker-caller was not judged by wardryx past the tool-call check; the broker answered: {bc[:300]}")
+    fo = re.search(r"FOREIGN (\d+)", bc)
+    ni = re.search(r"NOID (\d+)", bc)
+    if not fo or fo.group(1) != "403":
+        fail(f"B: the broker did not refuse broker-caller speaking as another agent with 403 (identity_mismatch): {bc[-200:]}")
+    if not ni or ni.group(1) not in ("400", "401", "403"):
+        fail(f"B: the broker did not refuse a broker-caller call that names no agent: {bc[-200:]}")
     if seen:
         fail("B: a key appears in what mockryx or the probe printed")
 

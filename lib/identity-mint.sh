@@ -34,9 +34,9 @@
 #
 # "Shared" is tokenfuse's `"shared": true` (its invariant 159): an entry that may speak as
 # more than one agent loads only with it. Only those four carry it, each a process that
-# speaks for many agents and none of them an agent. tokenfuse v1.29.0 ignores the field
-# (its map reader takes unknown fields), so the same map loads on the pin and on the
-# release that requires it. Two prefixes name the units agent tokens carry: agent://<td>/agents/*
+# speaks for many agents and none of them an agent. tokenfuse v1.29.0 and earlier ignore the
+# field (their map reader takes unknown fields) and v1.30.0, the pin, requires it, so the
+# same map loads on both. Two prefixes name the units agent tokens carry: agent://<td>/agents/*
 # in `agents`, which the broker's pattern also matches (tokenfuse refuses an agent token whose
 # unit is not one the map names for its subject, unit_contradicts_map, and without the prefix
 # the broker's unit would be the only one), and agent://peer.<td>/* in `peer`, so a peer
@@ -68,7 +68,7 @@
 # The limits apply on the operator's own keys too; the budgets live in the minted map only
 # (an operator's own map carries its own).
 #
-# A run id is the caller's, in tokenfuse v1.29.0: nothing assigns one and the map cannot
+# A run id is the caller's, in tokenfuse v1.30.0: nothing assigns one and the map cannot
 # bind one. A fresh run id per call escapes the per-run ceiling (invariant 28) and not the
 # unit's monthly budget, which is the bound this file adds for every unit it mints; run
 # ownership (tokenfuse invariant 120) keeps another key out of a run.
@@ -499,7 +499,7 @@ identity_mint_guard() {
       *,agents,*|*", agents,"*) ;;
       *)
         spec=""
-        die "Secret $IDM_SECRET holds your own key 'agents'. This release no longer admits it as a static key on its own (CLAUDE.md invariant 102), so the agents that hold it would be refused 401 agent_token_required, and nothing was applied. Keep admitting it: kubectl -n $IDM_NS patch configmap gateway-static-keys --type merge -p '{\"data\":{\"operator_key_ids\":\"$names,agents\"}}' (a key that speaks for many agents also needs \"shared\": true in your identity map under tokenfuse v1.30.0 and later), or give each agent its own key with its own id and bind it to that one agent, and deploy again." ;;
+        die "Secret $IDM_SECRET holds your own key 'agents'. This release no longer admits it as a static key on its own (CLAUDE.md invariant 102), so the agents that hold it would be refused 401 agent_token_required, and nothing was applied. Keep admitting it: add agents to operator_key_ids in ConfigMap gateway-static-keys (the command is in the header of lib/static-keys.sh), and a key that speaks for many agents also needs \"shared\": true in your identity map under tokenfuse v1.30.0 and later; or give each agent its own key with its own id and bind it to that one agent, and deploy again." ;;
     esac
   fi
   spec=""

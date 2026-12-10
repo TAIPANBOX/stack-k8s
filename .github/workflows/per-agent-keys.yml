@@ -8,10 +8,11 @@
 # refused 429, the unit at its monthly budget refused 402 whatever run id a call names, and verify.sh's and
 # security-tests.sh's own blocks passing. Public repository, GitHub's standard runners: nothing is billed.
 #
-# Two more runs, each on an empty cluster: main from before invariant 102 has to go red where its shared key spoke
-# for every agent and nothing held a rate or a budget; and the gateway of tokenfuse #582 (its invariant 159, which
-# refuses a map whose key speaks for more than one agent unless it is marked shared) is built from the commit named
-# below and has to load the map this tree mints, and refuse, at the preflight, the map main minted.
+# Two controls: main from before invariant 102 has to go red where its shared key spoke for every agent and nothing
+# held a rate or a budget; and the gateway the manifests pin, tokenfuse v1.30.0 (its invariant 159, which refuses a
+# map whose key speaks for more than one agent unless it is marked shared), has to refuse, at this tree's preflight,
+# the map main minted. The same pinned gateway loads the map this tree mints, in the first step. The MCP broker on that
+# release, reading the same map, is held by scripts/broker-drills-pass.sh in the gates job.
 #
 # Not a gate, and in neither caller: it starts a cluster and builds and pulls images, so it runs when what it
 # measures changes, and by hand. The gate that holds the text is scripts/keys-speak-for-one-agent.sh.
@@ -55,8 +56,6 @@ concurrency:
 env:
   # main at its last commit before invariant 102: one shared agents key, no per-key rate, no unit budgets.
   OLD_REF: be990b6
-  # tokenfuse #582, the head this tree's map was checked against (CLAUDE.md invariant 68: a full SHA).
-  TOKENFUSE_582_SHA: 9ef5754b06b3d1202939bf992740383dbcc4e518
 
 jobs:
   live:
@@ -97,6 +96,15 @@ jobs:
           done
           echo "the control went red where main at $OLD_REF let one key speak for every agent and held no rate or budget"
 
+      # The control for the map: main's map, one key for every agent under agents/ and not marked shared, is refused by
+      # the pinned gateway at this tree's preflight, before anything is put in force. main has no preflight, so its own
+      # mint is run first and the map it wrote is then put to this tree's preflight.
+      - name: main's map, refused by the pinned gateway at this tree's preflight
+        run: |
+          set -o pipefail
+          img="$(sed -n 's/^ *image: \(ghcr\.io\/taipanbox\/tokenfuse:[^ ]*\)$/\1/p' manifests/10-planes.yaml | head -n 1)"
+          ./evidence/per-agent-keys-k3s/old-map-refused.sh "$img" 2>&1 | tee "$RUNNER_TEMP/output-old-map.txt"
+
       - name: what the cluster held, when the run failed
         if: failure()
         run: |
@@ -111,52 +119,5 @@ jobs:
           path: |
             ${{ runner.temp }}/output.txt
             ${{ runner.temp }}/output-old-tree.txt
-          if-no-files-found: ignore
-
-  against-582:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    env:
-      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: TAIPANBOX/tokenfuse
-          ref: ${{ env.TOKENFUSE_582_SHA }}
-          path: tokenfuse-582
-          persist-credentials: false
-
-      - name: the gateway of tokenfuse #582, built from its commit on this runner
-        run: |
-          set -euo pipefail
-          docker build -t tokenfuse-582:test tokenfuse-582
-          docker save tokenfuse-582:test -o "$RUNNER_TEMP/tokenfuse-582.tar"
-
-      - name: k3s on this runner, the version install.sh pins, from the verified install script
-        run: |
-          ./evidence/per-agent-keys-k3s/k3s-up.sh
-          sudo k3s ctr -n k8s.io images import "$RUNNER_TEMP/tokenfuse-582.tar"
-
-      - name: the map this tree mints, loaded by the gateway of tokenfuse #582
-        run: |
-          set -o pipefail
-          IDM_GATEWAY_IMAGE=docker.io/library/tokenfuse-582:test ./evidence/per-agent-keys-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output-582.txt"
-
-      # The control: main's map, one key for every agent under agents/ and not marked shared, is refused by the
-      # #582 gateway at the preflight, before anything is put in force. main has no preflight, so its own mint
-      # is run first and the map it wrote is then put to this tree's preflight.
-      - name: main's map, refused by the gateway of tokenfuse #582 at this tree's preflight
-        run: ./evidence/per-agent-keys-k3s/old-map-refused.sh docker.io/library/tokenfuse-582:test 2>&1 | tee "$RUNNER_TEMP/output-582-old-map.txt"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: per-agent-keys-582-output
-          path: |
-            ${{ runner.temp }}/output-582.txt
-            ${{ runner.temp }}/output-582-old-map.txt
+            ${{ runner.temp }}/output-old-map.txt
           if-no-files-found: ignore

@@ -223,7 +223,7 @@ spec:
           # The gateway's own image and pin, exactly (see pinned-images.sh
           # and CLAUDE.md invariant 7): this is a subcommand of the same
           # binary, not a separate published artifact.
-          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71
+          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse"]
           args: ["mcp-broker"]
@@ -294,8 +294,8 @@ spec:
             - { name: TOKENFUSE_MCP_AGENT_TOKENS_STATIC_KEYS, value: "broker-caller,drills-broker" }
             # The gateway's identity map, read by the broker too (tokenfuse invariant 159; CLAUDE.md invariant 102): a call a
             # static key admitted may name only the agents that key's entry names, under the same strict dial as the gateway.
-            # Optional for the image this file pins (v1.29.0 reads no map here); a release that reads it refuses a map whose
-            # entry speaks for many agents unshared, which lib/identity-mint.sh never mints and its preflight would refuse.
+            # Optional on a cluster with no map (tokenfuse v1.30.0 and later read it here and refuse a map whose entry speaks
+            # for many agents unshared, which lib/identity-mint.sh never mints and its preflight would refuse).
             - name: TOKENFUSE_IDENTITY_MAP
               valueFrom: { configMapKeyRef: { name: gateway-identity-map, key: map_path, optional: true } }
             - { name: TOKENFUSE_IDENTITY_STRICT, value: "enforce" }

@@ -133,8 +133,8 @@ console's policy and budget proofs, copied into the image by digest and named
 by its `dev.taipanbox.engine.*` labels. `images/console-engines.json` records
 those labels, and a gate holds them to the planes the manifests run (CLAUDE.md
 invariant 79): wardryx is the stack's own, v2.8.0 digest for digest; tokenfuse
-is v1.25.0 in the console while the gateway runs v1.29.0, a recorded lag that a
-genaryx release built with tokenfuse v1.29.0 closes. On a cluster the
+is v1.25.0 in the console while the gateway runs v1.30.0, a recorded lag that a
+genaryx release built with tokenfuse v1.30.0 closes. On a cluster the
 budget proof has no trace directory to read, because the gateway's traces are
 a pod-local `emptyDir` that no other pod can mount.
 
@@ -1131,7 +1131,7 @@ sides use one secret, and it is off unless you turn it on:
 ```
 
 A re-run of `up.sh` reuses the secret. It needs tokenfuse v1.9.0 or later and
-console v1.1.34 or later. The images pinned here are tokenfuse v1.29.0 and, since 1.19.0, the console
+console v1.1.34 or later. The images pinned here are tokenfuse v1.30.0 and, since 1.19.0, the console
 from genaryx v0.1.0 (which replaced genaryx-console, last pinned as v1.14.0);
 tokenfuse is later than its minimum, and an older image
 ignores the setting.
@@ -1377,9 +1377,33 @@ start, and a deploy that changes one rolls them.
 | `KEY_CONCURRENCY` | `8` | calls one key may have in flight |
 | `UNIT_BUDGETS` | `console=50,agents=100,peer=50,drills=10,broker=25,costcrew=50,bedrock=100` | US dollars a month per unit; a unit past its budget is refused 402 `unit_budget_exceeded`, whatever key or run id a call names. Name only the units you change |
 
-The run id stays the caller's: TokenFuse v1.29.0 neither assigns one nor binds one
+The run id stays the caller's: TokenFuse v1.30.0 neither assigns one nor binds one
 in its map, so an agent that names a new run id per call escapes the per-run
 ceiling (`--run-budget-ceiling`) but not its unit's monthly budget or its key's rate.
+
+**What a budget counts.** The gateway seeds each unit's month from the control plane
+(`tokenfuse-cloud`) when it starts, so a budget counts what the unit has already spent
+this month, not only what it spends after the upgrade: a cluster that has spent more than
+`console=50` or `agents=100` is refused 402 from the first call after this release, until
+the month turns or you raise the figure (`UNIT_BUDGETS=agents=500`). Until the seed has
+arrived, a call under a budget is answered 503 `seed_pending`, so a control plane that is
+down when the gateway starts holds every call that has a budget. The Bedrock door reports
+to the same control plane under the same unit name `agents`, so after either gateway
+restarts, each door starts with the spend of both doors in that unit: the two draw on one
+month, whatever figure each door's own map carries. A door that must have a month of its own
+needs its own org key, which this release does not mint.
+
+**One unit, one pool.** Every key of an agent, and every agent that holds a token under
+`agents/`, spends from the one unit `agents`. A leaked key is held to its rate and to the
+unit's budget, so it cannot spend more than the unit has left, and it can leave the other
+agents of the unit refused 402 until the month turns. Per-agent budgets are not minted.
+
+**Going back.** Redeploying an older tree over a cluster that holds the keys of this
+release stops at "edited by hand", because the older mint does not know `agent-<name>`.
+To go back: delete the minted Secret and the map (`kubectl -n agent-stack delete secret
+gateway-client-keys configmap gateway-identity-map`), then deploy the older tree, which
+mints its keys again. The keys are new (every agent's key changes); `agent-keys/` holds
+the old files, which stop working, and `gateway-identity-settings` is harmless and can stay.
 
 **Upgrading a cluster that holds the shared `agents` key.** A deploy refuses to go
 on, before it applies anything, until you say which agents get a key of their own:
