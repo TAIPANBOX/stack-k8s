@@ -146,7 +146,7 @@ if JWKS not in init_block(br, "fetch-vouchryx-jwks"):
     fail(f"{BR}: the broker's init container fetch-vouchryx-jwks does not fetch vouchryx's JWKS from {JWKS}")
 
 # 3. vouchryx
-expect_one(VX, vx, "VOUCHRYX_ALLOWED_AUDIENCES", AUDIENCE + "$(VOUCHRYX_PEER_AUDIENCE_ENTRY)")
+expect_one(VX, vx, "VOUCHRYX_ALLOWED_AUDIENCES", AUDIENCE + "$(FEDERATION_PEER_AUDIENCE_ENTRY)")
 expect_issuer(VX, vx, "VOUCHRYX_ISSUER")
 
 # 4. the agent-pod network: in the default set, two egress targets, no open internet

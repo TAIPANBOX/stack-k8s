@@ -1257,7 +1257,7 @@ run_case "agent-tokens-are-required: the broker's tool-call check fails open" fa
 	"$TEETH_EDIT_32" \
 	"TOKENFUSE_MCP_TAINT_FAILMODE must be exactly"
 
-TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)\" }")')"
+TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)\" }")')"
 run_case "agent-tokens-are-required: vouchryx allows an audience the doors do not check" fail \
 	"$AGT" \
 	"$TEETH_EDIT_33" \

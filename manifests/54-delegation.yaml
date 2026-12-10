@@ -134,29 +134,32 @@ spec:
             # against the same value; vouchryx issues nothing for any other audience.
             # A federation adds the peer's issuer as a second allowed audience (invariant 99), so an agent here can
             # ask for a token addressed to the peer; the entry is "" or ",<peer issuer>".
-            - name: VOUCHRYX_PEER_AUDIENCE_ENTRY
+            # The parts a value is built from are named FEDERATION_*, not VOUCHRYX_*: vouchryx reads none of them,
+            # only the VOUCHRYX_ value they are joined into, and a VOUCHRYX_ name it does not read would claim a
+            # setting that does not exist (estate-gates C16).
+            - name: FEDERATION_PEER_AUDIENCE_ENTRY
               valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_audience_entry } }
-            - { name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(VOUCHRYX_PEER_AUDIENCE_ENTRY)" }
+            - { name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)" }
             # The agent registry: one line per enrolled agent, written by lib/vouchryx-mint.sh (the operator's
             # agent at deploy time) and replaced by agent-tokens/up.sh. Required: see the header. A federation
             # adds one line per peer agent, in unit peer and bound workload:<peer>#<the peer token's sub>
             # (lib/vouchryx-federation.sh), from its own
             # key, so agent-tokens/up.sh replacing the registry never drops them. Lines are newline-separated and
             # blank lines are skipped.
-            - name: VOUCHRYX_ENROLLED_AGENTS
+            - name: FEDERATION_ENROLLED_AGENTS
               valueFrom: { configMapKeyRef: { name: vouchryx-agents, key: agents } }
-            - name: VOUCHRYX_PEER_AGENTS
+            - name: FEDERATION_PEER_AGENTS
               valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_agents } }
-            - { name: VOUCHRYX_AGENTS, value: "$(VOUCHRYX_ENROLLED_AGENTS)\n$(VOUCHRYX_PEER_AGENTS)" }
+            - { name: VOUCHRYX_AGENTS, value: "$(FEDERATION_ENROLLED_AGENTS)\n$(FEDERATION_PEER_AGENTS)" }
             # The cluster's own workload issuer, for an agent pod's projected token, and the peer site's vouchryx
             # marked |peer (vouchryx invariant 34). Both references are required: a $(VAR) that does not resolve
             # stays in the value as written, so lib/vouchryx-federation.sh creates vouchryx-workload empty when
             # absent (agent-tokens/up.sh writes the cluster's line into it when there is an agent pod).
-            - name: VOUCHRYX_LOCAL_WORKLOAD_ISSUERS
+            - name: FEDERATION_LOCAL_WORKLOAD_ISSUERS
               valueFrom: { configMapKeyRef: { name: vouchryx-workload, key: issuers } }
-            - name: VOUCHRYX_PEER_WORKLOAD_ISSUER
+            - name: FEDERATION_PEER_WORKLOAD_ISSUER
               valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_workload } }
-            - { name: VOUCHRYX_WORKLOAD_ISSUERS, value: "$(VOUCHRYX_LOCAL_WORKLOAD_ISSUERS)\n$(VOUCHRYX_PEER_WORKLOAD_ISSUER)" }
+            - { name: VOUCHRYX_WORKLOAD_ISSUERS, value: "$(FEDERATION_LOCAL_WORKLOAD_ISSUERS)\n$(FEDERATION_PEER_WORKLOAD_ISSUER)" }
             - name: VOUCHRYX_REVOKE_KEYS
               valueFrom: { secretKeyRef: { name: vouchryx-keys, key: revoke_key } }
             # Persisted on the volume above, so a revocation survives a pod

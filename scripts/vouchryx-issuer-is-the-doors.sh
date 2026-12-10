@@ -136,21 +136,21 @@ else:
     def has(pat, why):
         if not re.search(pat, vx_doc):
             fail(f"manifests/54-delegation.yaml: vouchryx {why}")
-    has(r"name: VOUCHRYX_LOCAL_WORKLOAD_ISSUERS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-workload, key: issuers \} \}",
+    has(r"name: FEDERATION_LOCAL_WORKLOAD_ISSUERS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-workload, key: issuers \} \}",
         "does not read the cluster's own workload line, not optional, from vouchryx-workload")
-    has(r"name: VOUCHRYX_PEER_WORKLOAD_ISSUER\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_workload \} \}",
+    has(r"name: FEDERATION_PEER_WORKLOAD_ISSUER\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_workload \} \}",
         "does not read the peer line from vouchryx-federation")
-    has(r'\{ name: VOUCHRYX_WORKLOAD_ISSUERS, value: "\$\(VOUCHRYX_LOCAL_WORKLOAD_ISSUERS\)\\n\$\(VOUCHRYX_PEER_WORKLOAD_ISSUER\)" \}',
+    has(r'\{ name: VOUCHRYX_WORKLOAD_ISSUERS, value: "\$\(FEDERATION_LOCAL_WORKLOAD_ISSUERS\)\\n\$\(FEDERATION_PEER_WORKLOAD_ISSUER\)" \}',
         "does not compose VOUCHRYX_WORKLOAD_ISSUERS from the cluster's line and the peer line")
-    has(r"name: VOUCHRYX_ENROLLED_AGENTS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-agents, key: agents \} \}",
+    has(r"name: FEDERATION_ENROLLED_AGENTS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-agents, key: agents \} \}",
         "does not read the enrolled agents from vouchryx-agents")
-    has(r"name: VOUCHRYX_PEER_AGENTS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_agents \} \}",
+    has(r"name: FEDERATION_PEER_AGENTS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_agents \} \}",
         "does not read the peer's agents from vouchryx-federation")
-    has(r'\{ name: VOUCHRYX_AGENTS, value: "\$\(VOUCHRYX_ENROLLED_AGENTS\)\\n\$\(VOUCHRYX_PEER_AGENTS\)" \}',
+    has(r'\{ name: VOUCHRYX_AGENTS, value: "\$\(FEDERATION_ENROLLED_AGENTS\)\\n\$\(FEDERATION_PEER_AGENTS\)" \}',
         "does not compose VOUCHRYX_AGENTS from the enrolled agents and the peer's")
-    has(r"name: VOUCHRYX_PEER_AUDIENCE_ENTRY\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_audience_entry \} \}",
+    has(r"name: FEDERATION_PEER_AUDIENCE_ENTRY\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_audience_entry \} \}",
         "does not read the peer audience entry from vouchryx-federation")
-    has(r'\{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx\.agent-stack\.invalid\$\(VOUCHRYX_PEER_AUDIENCE_ENTRY\)" \}',
+    has(r'\{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx\.agent-stack\.invalid\$\(FEDERATION_PEER_AUDIENCE_ENTRY\)" \}',
         "does not add the peer audience entry to the one agent audience")
     has(r"\{ name: peer-jwks, mountPath: /etc/vouchryx/peer, readOnly: true \}",
         "does not mount the peer key set read only at /etc/vouchryx/peer")
