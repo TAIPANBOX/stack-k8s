@@ -18,6 +18,15 @@ Feature: the launcher takes what vouchryx takes, and checks vouchryx took it
     # -> gates-have-teeth.sh "vouchryx-issuer: a key with no kid is accepted"
     # -> gates-have-teeth.sh "vouchryx-issuer: a key set is no longer read as JSON"
     # -> gates-have-teeth.sh "vouchryx-reads: the launcher takes a key with no kid again"
+    # -> gates-have-teeth.sh "vouchryx-issuer: a key member of another JSON type is accepted again"
+    # -> gates-have-teeth.sh "vouchryx-issuer: NaN in a key set is read as JSON again"
+    # -> gates-have-teeth.sh "vouchryx-reads: the launcher takes a key member of another JSON type again"
+
+  Scenario: a peer agents list that would not read back is refused
+    Given VOUCHRYX_PEER_AGENTS with a line break between its pairs
+    When the launcher checks the peer settings
+    Then it refuses, because the saved list would read back as one entry every later deploy refuses
+    # -> gates-have-teeth.sh "vouchryx-issuer: a line break in VOUCHRYX_PEER_AGENTS is accepted again"
 
   Scenario: what the launcher accepts, vouchryx starts on
     Given a corpus of well-formed and hostile peer settings
@@ -25,6 +34,7 @@ Feature: the launcher takes what vouchryx takes, and checks vouchryx took it
     Then vouchryx starts and counts the agents and workload issuers written, and a well-formed setting is never refused
     # -> gates-have-teeth.sh "vouchryx-reads: the launcher refuses a well-formed peer agent"
     # -> gates-have-teeth.sh "vouchryx-reads: no vouchryx image is pinned (measured nothing)"
+    # -> gates-have-teeth.sh "vouchryx-reads: Docker is not there (measured nothing)"
 
   Scenario: the deploy waits for vouchryx and fails when it did not load the registry
     Given the issuer, the peer, its agents or its key set changed
@@ -33,9 +43,19 @@ Feature: the launcher takes what vouchryx takes, and checks vouchryx took it
     # -> gates-have-teeth.sh "vouchryx-issuer: the settle stops waiting for vouchryx after a restart"
     # -> gates-have-teeth.sh "vouchryx-issuer: a vouchryx on the old registry passes for the new one"
     # -> gates-have-teeth.sh "vouchryx-issuer: a vouchryx that is down is waved through when nothing changed"
+    # -> gates-have-teeth.sh "vouchryx-issuer: a refusing vouchryx is not restarted when nothing changed"
+    # -> gates-have-teeth.sh "vouchryx-issuer: a vouchryx still starting stops a deploy that changed nothing"
+
+  Scenario: a deploy back to earlier settings after a run cut short restarts vouchryx
+    Given a run that restarted vouchryx onto new settings and was cut short before every door restarted
+    When the next deploy names the settings in force before it
+    Then vouchryx and every door are restarted again, because the change was written unapplied before the first restart
+    # -> gates-have-teeth.sh "vouchryx-issuer: a change is written as applied before its restarts"
 
   Scenario: the status check asks the same question
     Given vouchryx refuses to start on what the ConfigMaps hold
     When verify.sh runs
     Then it reports vouchryx not up, with vouchryx's own words
     # -> gates-have-teeth.sh "vouchryx-issuer: verify.sh reports a refusing vouchryx as up"
+    # -> gates-have-teeth.sh "vouchryx-issuer: verify.sh passes quietly when the library is not beside it"
+    # -> gates-have-teeth.sh "vouchryx-issuer: deploy-aws.sh copies verify.sh without the library it reads"

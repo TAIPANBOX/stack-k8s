@@ -188,6 +188,12 @@ else:
     (tmp / "foldedkid.jwks.json").write_text('{"keys":[{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB","kid":"k1","KID":""}]}\n')
     (tmp / "dupkid.jwks.json").write_text('{"keys":[{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB","kid":"k1","kid":""}]}\n')
     (tmp / "foldedprivate.jwks.json").write_text('{"keys":[{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB","kid":"k1","D":"SECRET"}]}\n')
+    # vouchryx decodes kty crv x y n e kid use alg into Go strings (agent-stack-go delegation/jose.go), folding the
+    # name's case, so a member of another JSON type refuses the whole set; and NaN or Infinity is not JSON to Go.
+    for f, member in (("xnum", '"x":5'), ("enum", '"e":65537'), ("uselist", '"use":["sig"]'), ("algobj", '"alg":{}'),
+                      ("upperxnum", '"X":5'), ("crvbool", '"crv":true'), ("nan", '"foo":NaN'), ("inf", '"foo":-Infinity')):
+        (tmp / f"{f}.jwks.json").write_text('{"keys":[{"kty":"EC","kid":"k1","y":"BBBB",%s}]}\n' % member)
+    (tmp / "nullmembers.jwks.json").write_text('{"keys":[{"kty":"EC","crv":null,"x":"AAAA","y":"BBBB","kid":"k1","use":null}]}\n')
     # The stand-in cluster's memory of vouchryx-federation: what this run applied last, else the state it began
     # with; and vouchryx's start line as it would log it on what the ConfigMaps hold (a pod not restarted in this
     # run logged what it started on, the state's kept values).
@@ -262,6 +268,7 @@ k_() {
     *"logs deployment/vouchryx"*"--previous"*) [ -f "$ST/vxprev" ] && cat "$ST/vxprev"; return 0 ;;
     *"logs deployment/vouchryx"*)
       if [ -f "$ST/vxlog" ]; then cat "$ST/vxlog"; return 0; fi
+      if [ -f "$ST/vxlog-before" ] && [ ! -f "$ST/vx-restarted" ]; then cat "$ST/vxlog-before"; return 0; fi
       [ -n "${VX_DOWN:-}" ] && return 1
       # vouchryx as it would start on what was written: its start line counts the agents and workload
       # issuers of the ConfigMaps (enrolled + peer). Before any restart a kept pod logged the kept counts.
@@ -282,6 +289,7 @@ k_() {
         if vx_down:
             e["VX_DOWN"] = "1"
         e["VXF_ROLLOUT_TIMEOUT"] = "5"
+        e["VXF_LOG_RETRY_SLEEP"] = "0"
         p = subprocess.run(["bash", "-c", script, "x", str(st)] + verb.split(), capture_output=True, text=True,
                            env=e, stdin=subprocess.DEVNULL)
         calls = (st / "calls").read_text() if (st / "calls").exists() else ""
@@ -460,10 +468,22 @@ k_() {
                              ("keynotobject", "a key that is not an object", "not a JSON key set"),
                              ("foldedkid", "a kid that a case-folded KID member empties", "letter case"),
                              ("dupkid", "a member named twice", "twice"),
-                             ("foldedprivate", "a private member spelled in upper case", "private")):
+                             ("foldedprivate", "a private member spelled in upper case", "private"),
+                             ("xnum", "x as a number", "type"), ("enum", "e as a number", "type"),
+                             ("uselist", "use as a list", "type"), ("algobj", "alg as an object", "type"),
+                             ("upperxnum", "X as a number", "type"), ("crvbool", "crv as a boolean", "type"),
+                             ("nan", "NaN", "not a JSON key set"), ("inf", "-Infinity", "not a JSON key set")):
         err = refused(f"a peer key set with {label}", dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(tmp / f"{f}.jwks.json")), needle)
         if "SECRET" in err:
             fail(f"the refusal of a peer key set with {label} echoes a key member")
+    rc, out, err, calls, created = run(dict(PEER, VOUCHRYX_PEER_JWKS_FILE=str(tmp / "nullmembers.jwks.json")), f"vouchryx_federation_check {mroot}")
+    if rc != 0:
+        fail(f"a peer key set with null crv and use, which vouchryx reads as empty strings, is refused: {err.strip()[:200]}")
+    # a line break inside VOUCHRYX_PEER_AGENTS would be saved folded into a space, and every later deploy refuses it
+    for sep in ("\n", "\r\n", ",\n"):
+        refused(f"VOUCHRYX_PEER_AGENTS with {sep!r} between its pairs",
+                dict(PEER, VOUCHRYX_PEER_AGENTS="agent://peer.acme.example/a=agent://forge.home.example/agents/a" + sep
+                     + "agent://peer.acme.example/b=agent://forge.home.example/agents/b"), "line break")
     # a kept key set is judged by the same reading at settle
     st_bad = dict(ENROLLED, **{"fed-issuer": "https://cloud.acme.example", "fed-peer_issuer": "https://forge.home.example",
                                "fed-peer_agents_spec": "", "fed-applied_sha256": "0" * 64,
@@ -509,10 +529,33 @@ k_() {
         rc, out, err, calls, created = run({}, "vouchryx_federation_settle",
                                            state=dict(kept_from(peer_created), vxprev="vouchryx: refusing to start: x\n"),
                                            vx_down=True)
-        if "rollout restart" in calls:
-            fail("the nothing-changed case restarted a consumer, so it does not test the nothing-changed path")
+        if not re.search(r"rollout restart deployment/vouchryx\b", calls) or re.search(r"rollout restart deployment/(?!vouchryx\b)", calls):
+            fail("with nothing changed and vouchryx refusing, the settle does not restart vouchryx alone once, so a pod "
+                 "in CrashLoopBackOff waits for its backoff before it reads the settings")
         if rc == 0:
             fail("with nothing changed, a vouchryx that is not up did not stop the deploy")
+        # still starting, with no refusal in its log: a note, not a failure (the deploy's own rollout wait asks again)
+        rc, out, err, calls, created = run({}, "vouchryx_federation_settle", state=kept_from(peer_created), vx_down=True)
+        if rc != 0:
+            fail(f"with nothing changed, a vouchryx still starting (no refusal in its log) stops the deploy: {err.strip()[:200]}")
+        elif "rollout restart" in calls:
+            fail("with nothing changed, a vouchryx still starting is restarted, which only starts it over")
+        # on an older registry with nothing changed here: one restart brings it onto the one written
+        rc, out, err, calls, created = run({}, "vouchryx_federation_settle", state=dict(kept_from(peer_created),
+                                           **{"vxlog-before": "vouchryx: the client_credentials grant is open: 2 agent(s) enrolled, 1 workload issuer(s)\n"}))
+        if rc != 0 or "after one restart" not in out:
+            fail(f"a vouchryx on an older registry, with nothing changed, is not restarted onto the one written: {(out + err).strip()[:200]}")
+        # S2: settings B taken by vouchryx, a door's restart cut short, then a deploy back to A must restart again
+        kept_a = kept_from(peer_created)
+        b = dict(PEER, VOUCHRYX_PEER_AGENTS="agent://peer.acme.example/intruder=agent://forge.home.example/agents/operator, "
+                                            "agent://peer.acme.example/edge2=agent://forge.home.example/agents/scout")
+        rc, out, err, calls, cut_b = run(b, "vouchryx_federation_settle", state=kept_a, fail_restart="tokenfuse-gateway")
+        if rc == 0:
+            fail("the cut-short run for the rollback case did not stop")
+        rc, out, err, calls, created = run(PEER, "vouchryx_federation_settle", state=kept_from(cut_b))
+        if not re.search(r"rollout restart deployment/vouchryx\b", calls):
+            fail("a deploy back to the settings in force before a run cut short restarts nothing, so vouchryx keeps the "
+                 "settings that run wrote while the deploy reports it on the registry written")
     # a door that names an issuer of its own, or names it twice
     gw = mroot / "manifests" / "10-planes.yaml"
     t = gw.read_text()
@@ -553,6 +596,11 @@ elif LIB.exists() and peer_created:
         rc, out, err, calls, created = run({}, f". {frag}", state=state, vx_down=down)
         if want not in out:
             fail(f"verify.sh with vouchryx {label} does not report {want!r}: {(out + err).strip()[:300]}")
+    (mroot / "lib" / LIB.name).rename(mroot / "lib" / "moved-away.sh")
+    rc, out, err, calls, created = run({}, f". {frag}", state=kept3)
+    if "BAD " not in out or "measured NOTHING" not in out:
+        fail(f"verify.sh with no lib/vouchryx-federation.sh beside it does not say it measured nothing: {(out + err).strip()[:300]}")
+    (mroot / "lib" / "moved-away.sh").rename(mroot / "lib" / LIB.name)
     if "vouchryx_federation_loaded" not in m.group(1):
         fail("verify.sh's vouchryx-loaded block does not ask lib/vouchryx-federation.sh's vouchryx_federation_loaded")
 
@@ -571,6 +619,11 @@ for path in ("deploy.sh", "cloud/gcp/deploy-gcp.sh", "cloud/aws/deploy-aws.sh"):
         fail(f"{path}: never runs vouchryx_federation_check")
     elif inst and min(chk) > min(inst):
         fail(f"{path}: runs vouchryx_federation_check at line {min(chk)}, after its install at line {min(inst)}")
+    ships = [l for n, l in lines if re.search(r"tar -cz .*\bverify\.sh\b", l)]
+    if not ships:
+        fail(f"{path}: copies no verify.sh to the first node, so its own vouchryx check is measured NOTHING")
+    elif not all("lib/vouchryx-federation.sh" in l for l in ships):
+        fail(f"{path}: copies verify.sh to the first node without lib/vouchryx-federation.sh, so the node's verify.sh cannot ask whether vouchryx runs on the registry written")
     if not settle:
         fail(f"{path}: never runs vouchryx_federation_settle, so vouchryx and every door wait for a ConfigMap nobody writes")
     elif mint and min(settle) < min(mint):

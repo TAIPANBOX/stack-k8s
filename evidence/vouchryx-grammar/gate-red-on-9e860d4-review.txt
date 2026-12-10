@@ -1,0 +1,21 @@
+FAIL a peer key set with x as a number: accepted
+FAIL a peer key set with e as a number: accepted
+FAIL a peer key set with use as a list: accepted
+FAIL a peer key set with alg as an object: accepted
+FAIL a peer key set with X as a number: accepted
+FAIL a peer key set with crv as a boolean: accepted
+FAIL a peer key set with NaN: accepted
+FAIL a peer key set with -Infinity: accepted
+FAIL VOUCHRYX_PEER_AGENTS with '\n' between its pairs: accepted
+FAIL VOUCHRYX_PEER_AGENTS with '\r\n' between its pairs: accepted
+FAIL VOUCHRYX_PEER_AGENTS with ',\n' between its pairs: accepted
+FAIL with nothing changed and vouchryx refusing, the settle does not restart vouchryx alone once, so a pod in CrashLoopBackOff waits for its backoff before it reads the settings
+FAIL with nothing changed, a vouchryx still starting (no refusal in its log) stops the deploy: !! vouchryx did not become ready within 5 s (kubectl -n agent-stack logs deployment/vouchryx says why). Nothing in the issuer settings changed on this run.
+FAIL a vouchryx on an older registry, with nothing changed, is not restarted onto the one written: vouchryx issuer: https://cloud.acme.example; peer https://forge.home.example trusted as |peer
+!! vouchryx runs on another registry than the one written: it loaded 2 agent(s) and 1 workload issuer(s), 
+FAIL a deploy back to the settings in force before a run cut short restarts nothing, so vouchryx keeps the settings that run wrote while the deploy reports it on the registry written
+FAIL verify.sh with no lib/vouchryx-federation.sh beside it does not say it measured nothing: 
+FAIL deploy.sh: copies verify.sh to the first node without lib/vouchryx-federation.sh, so the node's verify.sh cannot ask whether vouchryx runs on the registry written
+FAIL cloud/gcp/deploy-gcp.sh: copies verify.sh to the first node without lib/vouchryx-federation.sh, so the node's verify.sh cannot ask whether vouchryx runs on the registry written
+FAIL cloud/aws/deploy-aws.sh: copies verify.sh to the first node without lib/vouchryx-federation.sh, so the node's verify.sh cannot ask whether vouchryx runs on the registry written
+19 problem(s). See CLAUDE.md invariant 99.

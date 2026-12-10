@@ -6383,8 +6383,49 @@ run_case "vouchryx-issuer: verify.sh reports a refusing vouchryx as up" fail \
 	"$(py 'edit("verify.sh", "    *) bad \"$vx_said\" ;;\n", "    *) ok \"$vx_said\" ;;\n")')" \
 	"does not report 'BAD vouchryx is not up'"
 
+run_case "vouchryx-issuer: a key member of another JSON type is accepted again" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    if any(n.casefold() in STRINGS and", "    if False and any(n.casefold() in STRINGS and")')" \
+	"a peer key set with x as a number: accepted"
+run_case "vouchryx-issuer: NaN in a key set is read as JSON again" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", ", parse_constant=no_constant)", ")")')" \
+	"a peer key set with NaN: accepted"
+run_case "vouchryx-issuer: a line break in VOUCHRYX_PEER_AGENTS is accepted again" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    *$\x27\\n\x27*|*$\x27\\r\x27*) die \"VOUCHRYX_PEER_AGENTS carries", "    *NEVER-MATCHES*) die \"VOUCHRYX_PEER_AGENTS carries")')" \
+	"between its pairs: accepted"
+run_case "vouchryx-issuer: deploy-aws.sh copies verify.sh without the library it reads" fail \
+	"$VXF" \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "verify.sh security-tests.sh lib/vouchryx-federation.sh lib/browser-seccomp.sh |", "verify.sh security-tests.sh |")')" \
+	"cloud/aws/deploy-aws.sh: copies verify.sh to the first node without lib/vouchryx-federation.sh"
+run_case "vouchryx-issuer: verify.sh passes quietly when the library is not beside it" fail \
+	"$VXF" \
+	"$(py 'edit("verify.sh", "  bad \"whether vouchryx runs on the registry written is measured NOTHING", "  : \"whether vouchryx runs on the registry written is measured NOTHING")')" \
+	"does not say it measured nothing"
+run_case "vouchryx-issuer: a change is written as applied before its restarts" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "  [ \"$applied\" = \"$new_sha\" ] || applied=\"\"\n", "")')" \
+	"a deploy back to the settings in force before a run cut short restarts nothing"
+run_case "vouchryx-issuer: a vouchryx still starting stops a deploy that changed nothing" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "      3) note \"$said; the deploy", "      3) die \"$said; the deploy")')" \
+	"a vouchryx still starting (no refusal in its log) stops the deploy"
+run_case "vouchryx-issuer: a refusing vouchryx is not restarted when nothing changed" fail \
+	"$VXF" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "        k_ \"-n $VXF_NS rollout restart deployment/vouchryx\" >/dev/null || die", "        true || die")')" \
+	"the settle does not restart vouchryx alone once"
+
 # The launcher never accepts what the pinned vouchryx refuses (invariant 99): asked of vouchryx itself, in Docker.
 VXR=./scripts/vouchryx-reads-what-the-launcher-writes.sh
+run_case "vouchryx-reads: the launcher takes a key member of another JSON type again" fail \
+	"$VXR" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "    if any(n.casefold() in STRINGS and", "    if False and any(n.casefold() in STRINGS and")')" \
+	"x as a number: the launcher accepts what vouchryx refuses to start on"
+run_case "vouchryx-reads: Docker is not there (measured nothing)" fail \
+	"$VXR" \
+	"$(py 'edit("scripts/vouchryx-reads-what-the-launcher-writes.sh", "shutil.which(\"docker\") is None", "shutil.which(\"docker-is-not-here\") is None")')" \
+	"no Docker daemon"
 run_case "vouchryx-reads: the launcher takes an upper-case local id again" fail \
 	"$VXR" \
 	"$(py 'edit("lib/vouchryx-federation.sh", "    [[ ! \"$loc$sub\" =~ [A-Z] ]] \\\n", "    true \\\n")

@@ -82,6 +82,10 @@ vxf_jwks_ok() {
 import json, sys
 PRIVATE = {"d", "p", "q", "dp", "dq", "qi", "k", "oth"}
 WATCH = PRIVATE | {"kid", "kty", "keys"}
+# Members agent-stack-go decodes into Go strings (delegation/jose.go): another JSON type refuses the whole set.
+STRINGS = {"kty", "crv", "x", "y", "n", "e", "kid", "use", "alg"}
+def no_constant(name):
+    raise ValueError("json")
 def pairs(items):
     seen = set()
     for k, _ in items:
@@ -92,7 +96,7 @@ def pairs(items):
             raise ValueError("case")
     return dict(items)
 try:
-    doc = json.loads(sys.stdin.buffer.read().decode("utf-8"), object_pairs_hook=pairs)
+    doc = json.loads(sys.stdin.buffer.read().decode("utf-8"), object_pairs_hook=pairs, parse_constant=no_constant)
 except ValueError as e:
     print({"twice": "twice", "case": "case"}.get(str(e), "json")); sys.exit()
 keys = doc.get("keys") if isinstance(doc, dict) else None
@@ -103,6 +107,8 @@ if not keys:
 for k in keys:
     if PRIVATE & set(k):
         print("private"); sys.exit()
+    if any(n.casefold() in STRINGS and v is not None and not isinstance(v, str) for n, v in k.items()):
+        print("type"); sys.exit()
     if not isinstance(k.get("kty"), str) or not k["kty"]:
         print("kty"); sys.exit()
     if not isinstance(k.get("kid"), str) or not k["kid"]:
@@ -116,6 +122,7 @@ print("ok")
     kty) die "$name has a key with no kty (a string): vouchryx refuses the whole key set, a key with no type verifies nothing. Nothing was applied." ;;
     kid) die "$name has a key with no kid (a non-empty string): vouchryx matches by kid and refuses the whole key set. Nothing was applied." ;;
     twice) die "$name names a member twice in one object: vouchryx's JSON reader keeps the last, and this check would judge another. Nothing was applied." ;;
+    type) die "$name has a key whose kty, crv, x, y, n, e, kid, use or alg is of another JSON type than a string: vouchryx reads each as one and refuses the whole key set. Nothing was applied." ;;
     case) die "$name spells kid, kty, keys or a private member in another letter case: vouchryx's JSON reader folds case and would read it as that member. Nothing was applied." ;;
     *) die "$name is not a JSON key set (a UTF-8 JSON object whose \"keys\" is a list of key objects). Nothing was applied." ;;
   esac
@@ -129,6 +136,9 @@ vxf_pairs() {
 # vxf_agents_ok SPEC [TRUST_DOMAIN]: each pair is `agent://peer.<td>/<name>=agent://<host>/<path>`, each side once.
 vxf_agents_ok() {
   local spec="$1" td="${2:-}" raw locs="" subs="" loc sub
+  case "$spec" in
+    *$'\n'*|*$'\r'*) die "VOUCHRYX_PEER_AGENTS carries a line break: pairs are separated by commas, and a line break would be saved folded into a space that every later deploy refuses. Nothing was applied." ;;
+  esac
   while IFS= read -r raw; do
     [ -n "$raw" ] || continue
     case "$raw" in *=*|*' '*' '*) die "VOUCHRYX_PEER_AGENTS: an entry is not one '<local id>=<peer subject>' pair. Nothing was applied." ;; esac
@@ -222,8 +232,9 @@ vxf_nonblank() { printf '%s\n' "$1" | grep -c '[^[:space:]]' || true; }
 # client_credentials grant is open: N agent(s) enrolled, M workload issuer(s)`, and compares N and M with the
 # enrolled agents plus the peer's and the cluster's workload lines plus the peer line. vouchryx refuses its WHOLE
 # registry on one line it cannot read and exits 2 with `vouchryx: refusing to start: ...`; that line is printed.
-# Prints one sentence and returns 0 (up on it), 1 (not up, refused, or on another registry) or 2 (no start line to
-# read, which --after-restart turns into 1: a pod that just started has one). verify.sh asks the same question.
+# Prints one sentence and returns 0 (up on it), 1 (refused to start, or on another registry), 2 (no start line to
+# read, which --after-restart turns into 1: a pod that just started has one) or 3 (not ready within the wait, and no
+# refusal in its log: still starting, which --after-restart turns into 1). verify.sh asks the same question.
 vouchryx_federation_loaded() {
   local after="${1:-}" logs prev line want_a want_w got_a got_w
   if ! k_ "-n $VXF_NS rollout status deployment/vouchryx --timeout=${VXF_ROLLOUT_TIMEOUT:-180}s" >/dev/null 2>&1; then
@@ -233,12 +244,20 @@ vouchryx_federation_loaded() {
     if [ -n "$line" ]; then
       echo "vouchryx is not up: it says: ${line#*vouchryx: }"
     else
-      echo "vouchryx did not become ready within ${VXF_ROLLOUT_TIMEOUT:-180} s (kubectl -n $VXF_NS logs deployment/vouchryx says why)"
+      echo "vouchryx did not become ready within ${VXF_ROLLOUT_TIMEOUT:-180} s, and its log says no refusal (kubectl -n $VXF_NS logs deployment/vouchryx)"
+      [ "$after" = --after-restart ] && return 1
+      return 3
     fi
     return 1
   fi
-  logs="$(k_ "-n $VXF_NS logs deployment/vouchryx -c vouchryx" 2>/dev/null)" || logs=""
-  line="$(printf '%s\n' "$logs" | grep 'the client_credentials grant is open: ' | tail -n 1)" || true
+  # A log read through a node's tunnel fails more often than the API: read it again before calling it empty.
+  local try
+  for try in 1 2 3; do
+    logs="$(k_ "-n $VXF_NS logs deployment/vouchryx -c vouchryx" 2>/dev/null)" || logs=""
+    line="$(printf '%s\n' "$logs" | grep 'the client_credentials grant is open: ' | tail -n 1)" || true
+    [ -n "$line" ] || [ "$try" = 3 ] || { sleep "${VXF_LOG_RETRY_SLEEP:-2}"; continue; }
+    break
+  done
   if [ -z "$line" ]; then
     echo "vouchryx is up, and its log has no start line counting the registry it loaded"
     [ "$after" = --after-restart ] && return 1
@@ -325,16 +344,21 @@ EOF
   fi
 
   [ -n "$peer" ] || jwks='{"keys":[]}'
-  {
-    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: vouchryx-peer-jwks\n  namespace: %s\ndata:\n  jwks.json: |\n' "$VXF_NS"
-    printf '%s\n' "$jwks" | sed 's/^/    /'
-  } | k_ "-n $VXF_NS apply -f -" >/dev/null || die "could not write ConfigMap vouchryx-peer-jwks"
   # applied_sha256 is the digest of the settings every consumer has been restarted onto. On a cluster with no
   # vouchryx-federation yet no consumer can have started on other settings (each reads the ConfigMap, not
   # optional), so it is this run's; otherwise it moves only after every restart below went through, so a run
   # cut short restarts them again next time instead of leaving a door on the old trust anchor.
   if [ -n "$fresh" ]; then applied="$new_sha"; else applied="$old_applied"; fi
+  # A change is written unapplied (applied_sha256 empty) BEFORE the first restart: a run cut short after vouchryx took
+  # the new settings, then a deploy back to the old ones, would otherwise find old == applied and restart nothing,
+  # leaving vouchryx on the settings that were rolled back.
+  [ "$applied" = "$new_sha" ] || applied=""
+  # The key set and the federation ConfigMap in one apply: vouchryx reads the key set file again every 30 s, so a key
+  # set written alone would be trusted under the peer line still in force.
   {
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: vouchryx-peer-jwks\n  namespace: %s\ndata:\n  jwks.json: |\n' "$VXF_NS"
+    printf '%s\n' "$jwks" | sed 's/^/    /'
+    printf -- '---\n'
     printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: vouchryx-federation\n  namespace: %s\ndata:\n' "$VXF_NS"
     printf '  issuer: %s\n' "$(vxf_q "$own")"
     printf '  peer_issuer: %s\n' "$(vxf_q "$peer")"
@@ -348,7 +372,7 @@ EOF
     printf '  peer_audience_entry: %s\n' "$(vxf_q "$aud_entry")"
     printf '  peer_jwks_sha256: %s\n' "$(vxf_q "$jwks_sha")"
     printf '  applied_sha256: %s\n' "$(vxf_q "$applied")"
-  } | k_ "-n $VXF_NS apply -f -" >/dev/null || die "could not write ConfigMap vouchryx-federation"
+  } | k_ "-n $VXF_NS apply -f -" >/dev/null || die "could not write ConfigMaps vouchryx-peer-jwks and vouchryx-federation"
   note "vouchryx issuer: $own$([ -n "$peer_line" ] && printf '; peer %s trusted as |peer' "$peer")"
 
   local said rc=0
@@ -374,7 +398,14 @@ EOF
     case "$rc" in
       0) note "$said" ;;
       2) note "$said; it cannot be compared with what was written (verify.sh asks again)" ;;
-      *) die "$said. Nothing in the issuer settings changed on this run." ;;
+      3) note "$said; the deploy's own rollout wait and verify.sh ask again" ;;
+      *)
+        # Refused, or on another registry: one restart, so a pod in CrashLoopBackOff reads the settings now rather
+        # than after its backoff, and a pod on an older registry reads the one written. Then it must come up on them.
+        k_ "-n $VXF_NS rollout restart deployment/vouchryx" >/dev/null || die "$said. Restarting vouchryx failed too."
+        said="$(vouchryx_federation_loaded --after-restart)" \
+          || die "$said. vouchryx does not run on the issuer settings already in place, after a restart; fix the setting it names, or take the peer away with VOUCHRYX_PEER_ISSUER=none."
+        note "$said (after one restart)" ;;
     esac
   fi
 }

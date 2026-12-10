@@ -5010,8 +5010,11 @@ included. The deploy did not wait for vouchryx after restarting it, so it ended 
 same feature in stack-single, reproduced there on the v0.10.0 binary; nothing here had run it.
 
 **Resolved by** invariant 99's widened half: the rules now mirror vouchryx's (lower-case agent ids, the key set decoded as JSON
-with a kty and a kid on every key, and a member named twice or spelled in another letter case refused, since Go's JSON reader
-folds case and keeps the last); `scripts/vouchryx-reads-what-the-launcher-writes.sh` starts the pinned vouchryx image on what the
+with a kty and a kid on every key and every member agent-stack-go reads as a string a string or null, NaN refused, and a member
+named twice or spelled in another letter case refused, since Go's JSON reader folds case and keeps the last); `scripts/vouchryx-reads-what-the-launcher-writes.sh` starts the pinned vouchryx image on what the
 launcher writes for a corpus of hostile settings and fails when the launcher accepts what vouchryx refuses; and the settle waits
 for vouchryx after a restart and compares the agents and workload issuers its start line counts with the ConfigMaps, as
-`verify.sh` does. Red first on `adcb4f9`: `evidence/vouchryx-grammar/gate-red-on-adcb4f9.txt`.
+`verify.sh` does, which the launchers now copy to the first node with the library it reads. A review of the first fix found
+five more (a key member of another JSON type, NaN, a line break in the agents spec, a rollback after a run cut short that
+restarted nothing, and a hard deadline on a vouchryx still starting); they are held by the same gates. Red first on `adcb4f9`:
+`evidence/vouchryx-grammar/gate-red-on-adcb4f9.txt`, and on `9e860d4`: `gate-red-on-9e860d4-review.txt`.

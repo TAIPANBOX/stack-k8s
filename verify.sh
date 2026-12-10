@@ -143,8 +143,12 @@ fi
 # restarted after a ConfigMap change keeps the registry it started on. So: up, and on the registry written,
 # counted from its own start line (CLAUDE.md invariant 99; the same question the deploy asks after it settles).
 # vouchryx-loaded: begin
-if . "$(dirname "${BASH_SOURCE[0]:-$0}")/lib/vouchryx-federation.sh" 2>/dev/null &&
-  [ -n "$(kc get deploy vouchryx -o name 2>/dev/null)" ]; then
+# The launchers copy lib/ beside verify.sh onto the first node; a copy without it says so instead of passing quietly.
+if [ -z "$(kc get deploy vouchryx -o name 2>/dev/null)" ]; then
+  :
+elif vxf_lib="$(dirname "${BASH_SOURCE[0]:-$0}")/lib/vouchryx-federation.sh"; [ ! -r "$vxf_lib" ] || ! . "$vxf_lib" 2>/dev/null; then
+  bad "whether vouchryx runs on the registry written is measured NOTHING: lib/vouchryx-federation.sh is not beside verify.sh"
+else
   VXF_NS="$NS"
   declare -F k_ >/dev/null || k_() { eval "$KUBECTL $1"; }
   vx_rc=0
