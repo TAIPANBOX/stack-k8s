@@ -5018,3 +5018,7 @@ for vouchryx after a restart and compares the agents and workload issuers its st
 five more (a key member of another JSON type, NaN, a line break in the agents spec, a rollback after a run cut short that
 restarted nothing, and a hard deadline on a vouchryx still starting); they are held by the same gates. Red first on `adcb4f9`:
 `evidence/vouchryx-grammar/gate-red-on-adcb4f9.txt`, and on `9e860d4`: `gate-red-on-9e860d4-review.txt`.
+
+Run on a live k3s cluster by `.github/workflows/vouchryx-federation.yml` (`evidence/vouchryx-federation-k3s/`, 2026-12-10): with
+the library from before the fix, a deploy over a key set with no kid ended green while vouchryx refused to start on it, which
+is this entry's whole shape; with the fixed library the same deploy fails, nothing is written, and the vouchryx pod keeps running.

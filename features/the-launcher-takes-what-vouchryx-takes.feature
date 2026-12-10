@@ -59,3 +59,17 @@ Feature: the launcher takes what vouchryx takes, and checks vouchryx took it
     # -> gates-have-teeth.sh "vouchryx-issuer: verify.sh reports a refusing vouchryx as up"
     # -> gates-have-teeth.sh "vouchryx-issuer: verify.sh passes quietly when the library is not beside it"
     # -> gates-have-teeth.sh "vouchryx-issuer: deploy-aws.sh copies verify.sh without the library it reads"
+
+  Scenario: on a live cluster, a bad peer setting is refused before anything is written and vouchryx keeps running
+    Given vouchryx up on a k3s cluster with a peer site and two peer agents, deployed by the launchers' own libraries
+    When a deploy names a peer key set with no kid, a number for x or a private member, or an upper-case peer agent
+    Then the deploy fails naming the setting, no ConfigMap changes, and the same vouchryx pod runs on the registry it had
+    # -> evidence/vouchryx-federation-k3s/output.txt, section 2
+    # -> evidence/vouchryx-federation-k3s/output-old-lib-adcb4f9.txt, section 2 (RED on the library before the fix)
+
+  Scenario: on a live cluster, a run cut short and a deploy back, and a broken key set recovered with none
+    Given a run cut short after vouchryx took new settings, or a kept key set broken by hand so vouchryx refuses to start
+    When the next deploy names the settings before the cut, or names VOUCHRYX_PEER_ISSUER=none
+    Then vouchryx and every door restart onto the settings in force, and vouchryx comes back on the enrolled agent alone
+    # -> evidence/vouchryx-federation-k3s/output.txt, sections 3 and 4
+    # -> evidence/vouchryx-federation-k3s/output-old-lib-adcb4f9.txt, sections 3 and 4 (RED on the library before the fix)

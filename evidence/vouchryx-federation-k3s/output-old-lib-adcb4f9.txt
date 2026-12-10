@@ -1,0 +1,145 @@
+# the control: the same run deploying with lib/vouchryx-federation.sh from adcb4f9, run 48559285801, 2026-12-10
+
+== objects, derived from manifests/
+Namespace agent-stack
+PersistentVolumeClaim stack-events
+ConfigMap bus-owner
+Job bus-owner
+PersistentVolumeClaim vouchryx-state
+Deployment vouchryx
+Service vouchryx
+NetworkPolicy vouchryx-ingress
+NetworkPolicy gateway-egress-vouchryx
+NetworkPolicy console-egress-vouchryx
+NetworkPolicy wardryx-egress-vouchryx
+NetworkPolicy broker-egress-vouchryx
+ConfigMap stack-wiring
+Deployment tokenfuse-gateway
+Deployment wardryx
+ok   vouchryx is the image manifests/54 pins: ghcr.io/taipanbox/vouchryx:v0.10.0@sha256:6bbd5dd135f203b45b955db0ca58c54cb10f64666e33798a6e869d170858cb5f
+ok   the bus owner made the bus
+
+== 1. a fresh deploy with a peer site
+-- deploy: fresh, with a peer and two peer agents
+   |    created Secret vouchryx-keys (signing.pem, revoke_key); neither value is printed
+   |    created ConfigMap vouchryx-agents with one enrolled agent (agent://site-a.example/agents/operator); its enrolment key is in /tmp/tmp.3fvOGSGxOY/agent-enrol-key (0600, not printed)
+   |    created ConfigMap vouchryx-workload with no workload issuer (agent-tokens/up.sh writes the cluster's own)
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   exit 0
+ok   the fresh deploy ends green
+FAIL the deploy asked vouchryx and it loaded 3 agents (1 enrolled + 2 peer) and 1 workload issuer (the peer): the deploy did not say 'vouchryx is up on the registry written: 3 agent(s), 1 workload issuer(s)'
+ok   vouchryx's own start line: 3 agent(s), 1 workload issuer(s)
+ok   the gateway stand-in started on the issuer https://vouchryx.site-a.example
+ok   the wardryx stand-in started on the issuer https://vouchryx.site-a.example
+ok   the settings are recorded as applied (ff17bebec241b92bc1da654945308cd340ddc5badb1f291dade183ea0d8ccd2d)
+status ok   vouchryx is up on the registry written: 3 agent(s), 1 workload issuer(s)
+ok   the status check says vouchryx is up on the registry written
+-- deploy: the same settings again (the second run is the real test)
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   exit 0
+ok   the second deploy ends green
+ok   nothing was restarted: the same vouchryx and gateway pods
+-- deploy: naming nothing: every setting is kept
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   exit 0
+ok   a deploy naming nothing ends green
+ok   the issuer and the peer are kept
+ok   and nothing was restarted
+
+== 2. a bad peer key set or peer agent: the deploy fails loudly, vouchryx stays on the registry it has
+-- deploy: a peer key set: nokid
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   |    the issuer, the peer, its agents or its key set changed: vouchryx and every door restarted onto it
+   exit 0
+FAIL the deploy with the key set 'nokid' fails (exit 0)
+FAIL and says which setting it refused: the deploy did not say '!! VOUCHRYX_PEER_JWKS_FILE'
+-- deploy: a peer key set: xnum
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   |    the issuer, the peer, its agents or its key set changed: vouchryx and every door restarted onto it
+   exit 0
+FAIL the deploy with the key set 'xnum' fails (exit 0)
+FAIL and says which setting it refused: the deploy did not say '!! VOUCHRYX_PEER_JWKS_FILE'
+-- deploy: a peer key set: private
+   | !! VOUCHRYX_PEER_JWKS_FILE carries a private or symmetric key member (d, p, q, dp, dq, qi, k or oth): a peer's key set is public, and its private key never leaves the peer. Nothing was applied.
+   exit 1
+ok   the deploy with the key set 'private' fails
+ok   and says which setting it refused
+-- deploy: an upper-case peer agent
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   |    the issuer, the peer, its agents or its key set changed: vouchryx and every door restarted onto it
+   exit 0
+FAIL the deploy with an upper-case peer agent fails (exit 0)
+FAIL and says vouchryx takes lower-case agent ids only: the deploy did not say 'upper-case'
+FAIL a refused deploy wrote a ConfigMap
+FAIL a refused deploy restarted vouchryx, or it is not ready
+ok   vouchryx still runs on the registry it had: 3 agent(s), 1 workload issuer(s)
+
+== 3. a run cut short after vouchryx took the new settings, then a deploy back to the settings before it
+-- deploy: new settings (another key set, one peer agent), cut short at the gateway's restart
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   | cut short at: kubectl -n agent-stack rollout restart deployment/tokenfuse-gateway
+   | !! could not restart tokenfuse-gateway onto the new issuer settings; the next deploy restarts every consumer again
+   exit 1
+ok   the cut-short run fails
+FAIL vouchryx had restarted onto the new settings before the cut: the deploy did not say 'vouchryx is up on the registry written: 2 agent(s), 1 workload issuer(s)'
+FAIL applied_sha256 after the cut reads '6599e253e6ebd8fb54f99002b27c87d7391474e80c5634d28eccdfc8d9cfeae5'
+FAIL the gateway restarted although the run was cut there
+-- deploy: back to the settings before it
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   |    the issuer, the peer, its agents or its key set changed: vouchryx and every door restarted onto it
+   exit 0
+ok   the deploy back ends green
+ok   it restarted vouchryx and every door again
+ok   vouchryx runs on the settings in force: 3 agent(s), 1 workload issuer(s)
+ok   vouchryx is a new pod
+ok   the gateway is a new pod, on the issuer https://vouchryx.site-a.example
+ok   the settings are recorded as applied again, the same digest as in 1
+
+== 4. a kept key set broken by hand: vouchryx refuses to start, status and deploy fail, VOUCHRYX_PEER_ISSUER=none recovers
+ok   the kept key set now has a key with no kid
+ok   vouchryx refuses to start: vouchryx: refusing to start: a key in the JWKS for https://vouchryx.site-b.example has no kid; this service matches by kid and will not try every key in turn
+status FAIL vouchryx is not up: it says: refusing to start: a key in the JWKS for https://vouchryx.site-b.example has no kid; this service matches by kid and will not try every key in turn
+ok   the status check fails, and prints vouchryx's own refusal
+-- deploy: naming nothing, over the broken key set
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example; peer https://vouchryx.site-b.example trusted as |peer
+   |    the issuer, the peer, its agents or its key set changed: vouchryx and every door restarted onto it
+   exit 0
+FAIL the deploy fails (exit 0)
+FAIL and names the kept key set it refused: the deploy did not say '!! the peer key set'
+-- deploy: VOUCHRYX_PEER_ISSUER=none
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example
+   |    the issuer, the peer, its agents or its key set changed: vouchryx and every door restarted onto it
+   exit 0
+ok   taking the peer away ends green
+FAIL vouchryx came back on the enrolled agent alone: the deploy did not say 'vouchryx is up on the registry written: 1 agent(s), 0 workload issuer(s)'
+ok   vouchryx's own start line: 1 agent(s), 0 workload issuer(s)
+ok   the peer is gone and the site's own issuer is kept
+ok   the gateway restarted on the issuer https://vouchryx.site-a.example
+status ok   vouchryx is up on the registry written: 1 agent(s), 0 workload issuer(s)
+ok   the status check passes again
+-- deploy: naming nothing after the recovery (the second run)
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: https://vouchryx.site-a.example
+   exit 0
+ok   a deploy naming nothing after the recovery ends green
+
+RUN_EXIT=1
