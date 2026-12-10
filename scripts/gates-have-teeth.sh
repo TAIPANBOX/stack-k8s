@@ -6728,6 +6728,38 @@ run_case "agent-job: the header's example run id is reworded (must pass)" pass \
 	"$AJB" \
 	"$(py 'edit("agent-tokens/agent-job.yaml", "# One Job is one run:", "# A Job is exactly one run:")')"
 
+# Invariant 103. security-tests.sh check 8 skips a `\x7b\x7bsecret:NAME\x7d\x7d` vault handle (issue #294: the drill's own
+# handle made it red on every cluster with the typed door) and still reports a real key next to one. Both ways:
+# the rule that forgets to skip a handle, and the rule that skips too much.
+CMS=./scripts/configmap-scan-skips-vault-handles.sh
+run_case "configmap-scan: the rule stops skipping a vault handle (issue 294 again)" fail \
+	"$CMS" \
+	"$(py 'edit("security-tests.sh", "pat.search(handle.sub(\"\",v))", "pat.search(v)")')" \
+	"the handle as the drill carries it"
+run_case "configmap-scan: a value holding a handle is skipped whole, so a real key beside it passes" fail \
+	"$CMS" \
+	"$(py 'edit("security-tests.sh", "pat.search(handle.sub(\"\",v))", "pat.search(handle.sub(\"\",v)) and \"\x7b\x7bsecret:\" not in v")')" \
+	"a real key in the same value as a handle"
+run_case "configmap-scan: the handle's name matches greedily, so it eats a real key between two handles" fail \
+	"$CMS" \
+	"$(py 'edit("security-tests.sh", "secret:[A-Za-z0-9_.-]+", "secret:.*")')" \
+	"a real key between two handles"
+run_case "configmap-scan: the rule's markers are taken away (measured nothing)" fail \
+	"$CMS" \
+	"$(py 'edit("security-tests.sh", "# configmap-scan: begin", "# configmap-scan begin")')" \
+	"measured NOTHING"
+run_case "configmap-scan: no shipped ConfigMap carries the handle any more (measured nothing)" fail \
+	"$CMS" \
+	"$(py 'p = "manifests/52-tokenfuse-mcp-broker.yaml"
+s = open(p).read()
+h = "\x7b\x7bsecret:typryx_key\x7d\x7d"
+assert h in s, "the drill carries no handle"
+open(p, "w").write(s.replace(h, "REPLACED-FOR-TEETH"))')" \
+	"measured NOTHING"
+run_case "configmap-scan: the explaining comment is reworded (must pass)" pass \
+	"$CMS" \
+	"$(py 'edit("security-tests.sh", "# same ConfigMap or glued to a handle is still reported.", "# same ConfigMap, or glued to a handle, is still reported.")')"
+
 # listing did not take.
 if [ "${TEETH_LIST:-}" = 1 ]; then
 	exit 0

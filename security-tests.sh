@@ -471,17 +471,26 @@ esac
 kc delete secret "$canary" --wait=false >/dev/null 2>&1
 
 head_ "8. no credential is hiding in a ConfigMap"
-leak="$(kc get cm -o json | python3 -c "
+# The rule between these markers is what scripts/configmap-scan-skips-vault-handles.sh runs on its own
+# fixtures (invariant 103); this script travels to a node alone, so the rule stays inline.
+# A `{{secret:<name>}}` vault handle is a reference the broker resolves, not a credential, and the drills
+# carry one on purpose (`typryx/key: "{{secret:typryx_key}}"`). Each handle is cut out of a value before the
+# rule reads it: a value that is exactly a handle matches nothing, and a real key in the same value, in the
+# same ConfigMap or glued to a handle is still reported. A value with REPLACE_ME is a placeholder.
+# configmap-scan: begin
+leak="$(kc get cm -o json | python3 -c '
 import json,sys,re
 d=json.load(sys.stdin)
-pat=re.compile(r'(?i)(password|secret|token|bearer|api[_-]?key)\s*[:=]\s*\S{8,}')
+pat=re.compile(r"(?i)(password|secret|token|bearer|api[_-]?key)\s*[:=]\s*\S{8,}")
+handle=re.compile(r"\{\{secret:[A-Za-z0-9_.-]+\}\}")
 hits=[]
-for cm in d['items']:
-    for k,v in (cm.get('data') or {}).items():
-        if isinstance(v,str) and pat.search(v) and 'REPLACE_ME' not in v:
-            hits.append(cm['metadata']['name']+'/'+k)
-print(' '.join(hits))
-")"
+for cm in d["items"]:
+    for k,v in (cm.get("data") or {}).items():
+        if isinstance(v,str) and pat.search(handle.sub("",v)) and "REPLACE_ME" not in v:
+            hits.append(cm["metadata"]["name"]+"/"+k)
+print(" ".join(hits))
+')"
+# configmap-scan: end
 [ -z "$leak" ] && ok "no ConfigMap key looks like a credential" || bad "possible credential in a ConfigMap: $leak"
 
 head_ "9. the hosts themselves"
