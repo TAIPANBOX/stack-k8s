@@ -2571,6 +2571,16 @@ run_case "identity-files: the gateway loses its identity map setting" fail \
 	"$(py 'edit("manifests/10-planes.yaml", "            - name: TOKENFUSE_IDENTITY_MAP\n              valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-map, key: map_path, optional: true \x7d \x7d\n", "")')" \
 	"sets no TOKENFUSE_IDENTITY_MAP"
 
+# Invariant 102: the MCP broker reads the gateway's map, read only, and never the keys.
+run_case "identity-files: the MCP broker is handed the gateway's client keys" fail \
+	'IDENTITY_SECTIONS=A ./scripts/identity-files-are-checked.sh' \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "              valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-map, key: map_path, optional: true \x7d \x7d\n", "              valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-map, key: map_path, optional: true \x7d \x7d\n            - name: TOKENFUSE_CLIENT_KEYS\n              valueFrom: \x7b secretKeyRef: \x7b name: gateway-client-keys, key: client_keys \x7d \x7d\n")')" \
+	"names gateway-client-keys or gateway-identity-map"
+run_case "identity-files: the MCP broker mounts the gateway's map writable" fail \
+	'IDENTITY_SECTIONS=A ./scripts/identity-files-are-checked.sh' \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: identity, mountPath: /etc/tokenfuse/identity, readOnly: true \x7d\n", "            - \x7b name: identity, mountPath: /etc/tokenfuse/identity \x7d\n")')" \
+	"mounts gateway-identity-map writable"
+
 # Invariant 50 turned this case around: the keys are required, so an optional reference is the fault.
 run_case "identity-files: the client keys become optional" fail \
 	'IDENTITY_SECTIONS=A ./scripts/identity-files-are-checked.sh' \

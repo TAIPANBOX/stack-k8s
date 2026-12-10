@@ -241,6 +241,10 @@ docs_seen = 0
 # lib/bedrock-door.sh, never the files identity/up.sh writes; scripts/bedrock-door-is-hardened.sh judges them.
 OWN_IDENTITY = {"tokenfuse-gateway-bedrock"}
 own_identity_seen = set()
+# The MCP broker holds a static key to the agents the gateway's map names (tokenfuse invariant 159, CLAUDE.md
+# invariant 102), so it reads the map, read only and never the keys: the one container beside a gateway that may.
+MAP_READERS = {("tokenfuse-mcp-broker", "broker")}
+map_readers_seen = set()
 for path in sorted(pathlib.Path("manifests").glob("*.yaml")):
     raw = path.read_text().split("\n")
     docs, cur = [], []
@@ -294,6 +298,12 @@ for path in sorted(pathlib.Path("manifests").glob("*.yaml")):
             mounted += re.findall(r'-\s*name:\s*([A-Za-z0-9-]+)\s*\n\s*mountPath:', clive)
             uses_cm_vol = [v for v in mounted if v in vol_text and re.search(r'\b' + re.escape(CM) + r'\b', vol_text[v])]
             if not is_serve_start(clive):
+                if (wname, cname) in MAP_READERS and not re.search(r'\b' + re.escape(SECRET) + r'\b', clive):
+                    if re.search(r'\b' + re.escape(CM) + r'\b', clive) or uses_cm_vol:
+                        map_readers_seen.add((wname, cname))
+                        if not all(re.search(r'\{\s*name:\s*' + re.escape(v) + r'\s*,[^}]*readOnly:\s*true', clive) for v in uses_cm_vol):
+                            problems.append(f"{path} {wname}/{cname} mounts {CM} writable; it reads the map, read only.")
+                    continue
                 if re.search(r'\b(' + re.escape(SECRET) + "|" + re.escape(CM) + r')\b', clive) or uses_cm_vol:
                     problems.append(f"{path} {wname}/{cname} names {SECRET} or {CM}. The client keys and the "
                                     "map are the gateway's; another container holding them is another place they leak from.")
