@@ -1,0 +1,257 @@
+
+== objects, derived from this checkout's manifests/
+Namespace agent-stack
+PersistentVolumeClaim stack-events
+ConfigMap stack-wiring
+ConfigMap bus-owner
+Job bus-owner
+PersistentVolumeClaim vouchryx-state
+Deployment vouchryx
+Service vouchryx
+NetworkPolicy vouchryx-ingress
+NetworkPolicy gateway-egress-vouchryx
+NetworkPolicy console-egress-vouchryx
+NetworkPolicy wardryx-egress-vouchryx
+NetworkPolicy broker-egress-vouchryx
+NetworkPolicy allow-dns
+Secret stack-keys
+Deployment tokenfuse-gateway
+Service tokenfuse-gateway
+Deployment genaryx-console
+ok   the gateway runs docker.io/library/tokenfuse-582:test
+ok   the bus owner made the bus
+
+== 1. a fresh deploy: AGENT_KEYS=alpha,beta, KEY_RPS=1, KEY_BURST=2, UNIT_BUDGETS=agents=0.003
+-- deploy: fresh
+   |    created Secret vouchryx-keys (signing.pem, revoke_key); neither value is printed
+   |    created ConfigMap vouchryx-agents with one enrolled agent (agent://site-a.example/agents/operator); its enrolment key is in /tmp/tmp.j6BqlMMAAB/agent-enrol-key (0600, not printed)
+   |    created ConfigMap vouchryx-workload with no workload issuer (agent-tokens/up.sh writes the cluster's own)
+   |    vouchryx issuer: http://vouchryx:4310
+   |    vouchryx is up on the registry written: 1 agent(s), 0 workload issuer(s)
+   |    created ConfigMap gateway-static-keys with an empty operator list (the stack's own keys are on the list in 10-planes.yaml)
+   |    identity map: the pinned gateway (docker.io/library/tokenfuse-582:test) loads it
+   |    client keys: minted for Felyx, the drills, the broker, CostCrew and the agents alpha beta, in Secret gateway-client-keys (never printed)
+   |    identity map: felyx bound to agent://site-a.example/genaryx/felyx, each agent key to its own agent://site-a.example/agents/<name>; monthly budgets console=50,agents=0.003,peer=50,drills=10,broker=25,costcrew=50,bedrock=100
+   |    per-key limits: 1 calls a second, a burst of 2, 8 in flight (KEY_RPS, KEY_BURST, KEY_CONCURRENCY)
+   | 
+   | Client keys are ON, minted by this deploy because identity/up.sh was given no files.
+   | Each key speaks for one agent: a call names it in x-fuse-agent-id, and a key speaking
+   | as another agent is refused 403 identity_mismatch. Agents call with their agent token
+   | (the default door credential) or with their own key:
+   | 
+   |     agent://site-a.example/agents/alpha  x-fuse-key in /tmp/tmp.j6BqlMMAAB/agent-keys/alpha (it is not printed here)
+   |     agent://site-a.example/agents/beta  x-fuse-key in /tmp/tmp.j6BqlMMAAB/agent-keys/beta (it is not printed here)
+   | 
+   | Every call carries x-fuse-run-id. Each key is held to 1 calls a second (a burst of 2,
+   | 8 in flight) and is answered 429 over it; each unit to its monthly budget, 402 past it:
+   |     console=50,agents=0.003,peer=50,drills=10,broker=25,costcrew=50,bedrock=100 (UNIT_BUDGETS, US dollars a month)
+   | A new run id per call does not escape the unit budget. To read a key again on another
+   | machine: kubectl -n agent-stack get secret gateway-client-keys -o jsonpath='{.data.client_keys}' | base64 --decode
+   | (the entry ending :agent-<name>). Your own keys and map: identity/up.sh with both files.
+   exit 0
+ok   the fresh deploy ends green
+ok   the map was loaded by the gateway image the manifests pin, in a one-shot pod, before it was put in force
+ok   the gateway and the stand-in console are running on the minted keys
+NAME                                 READY   STATUS        RESTARTS   AGE   IP           NODE            NOMINATED NODE   READINESS GATES
+bus-owner-2qz4g                      0/1     Completed     0          48s   10.42.0.8    runnervm5g69j   <none>           <none>
+genaryx-console-7df59cc4c8-86wz6     1/1     Running       0          13s   10.42.0.12   runnervm5g69j   <none>           <none>
+tokenfuse-gateway-6b77756b6b-rpc9t   1/1     Terminating   0          48s   10.42.0.7    runnervm5g69j   <none>           <none>
+tokenfuse-gateway-fb589f7d-h9d7q     1/1     Running       0          13s   10.42.0.11   runnervm5g69j   <none>           <none>
+vouchryx-65d8d9874b-hnzxz            1/1     Running       0          48s   10.42.0.9    runnervm5g69j   <none>           <none>
+   gateway | client auth: ON (8 key(s)); metered calls must send the `x-fuse-key` header
+   gateway | identity map: ON (6 unit(s), 8 key binding(s)); strict=Enforce
+   gateway | [2m2026-12-10T17:57:19.279043Z[0m [33m WARN[0m [2mtokenfuse[0m[2m:[0m identity map key_id `broker` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | [2m2026-12-10T17:57:19.279053Z[0m [33m WARN[0m [2mtokenfuse[0m[2m:[0m identity map key_id `costcrew` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | [2m2026-12-10T17:57:19.279060Z[0m [33m WARN[0m [2mtokenfuse[0m[2m:[0m identity map key_id `drills` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | [2m2026-12-10T17:57:19.279067Z[0m [33m WARN[0m [2mtokenfuse[0m[2m:[0m identity map key_id `drills-broker` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | tokenfuse: WARNING identity map key_id `broker` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | tokenfuse: WARNING identity map key_id `costcrew` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | tokenfuse: WARNING identity map key_id `drills` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | tokenfuse: WARNING identity map key_id `drills-broker` is shared: whoever holds it may speak as any agent its entry names, and spend under that agent's identity and budget; give each agent its own key or an agent token to tell them apart
+   gateway | [2m2026-12-10T17:57:19.279177Z[0m [32m INFO[0m [2mtokenfuse[0m[2m:[0m per-key limits on the LLM doors [3mrps[0m[2m=[0mSome(1.0) [3mburst[0m[2m=[0m2.0 [3mconcurrency[0m[2m=[0mSome(8)
+   gateway | [2m2026-12-10T17:57:19.283379Z[0m [32m INFO[0m [2mtokenfuse[0m[2m:[0m tokenfuse gateway listening [3maddr[0m[2m=[0m0.0.0.0:4100
+   key ids the cluster holds: felyx drills broker costcrew drills-broker broker-caller agent-alpha agent-beta
+ok   no key speaks for every agent: the cluster holds no shared agents key
+   map | {
+   map |     "units": [
+   map |         {
+   map |             "id": "console",
+   map |             "name": "Felyx, the console copilot",
+   map |             "budget_usd_month": 50
+   map |         },
+   map |         {
+   map |             "id": "agents",
+   map |             "name": "The operator agents",
+   map |             "budget_usd_month": 0.003
+   map |         },
+   map |         {
+   map |             "id": "peer",
+   map |             "name": "A peer site agents",
+   map |             "budget_usd_month": 50
+   map |         },
+   map |         {
+   map |             "id": "drills",
+   map |             "name": "The scheduled drills",
+   map |             "budget_usd_month": 10
+   map |         },
+   map |         {
+   map |             "id": "broker",
+   map |             "name": "The MCP broker",
+   map |             "budget_usd_month": 25
+   map |         },
+   map |         {
+   map |             "id": "costcrew",
+   map |             "name": "The CostCrew crew",
+   map |             "budget_usd_month": 50
+   map |         }
+   map |     ],
+   map |     "keys": [
+   map |         {
+   map |             "key_id": "felyx",
+   map |             "unit": "console",
+   map |             "agents": [
+   map |                 "agent://site-a.example/genaryx/felyx"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "drills",
+   map |             "unit": "drills",
+   map |             "shared": true,
+   map |             "agents": [
+   map |                 "agent://mockryx.local/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "broker",
+   map |             "unit": "broker",
+   map |             "shared": true,
+   map |             "agents": [
+   map |                 "agent://site-a.example/agents/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "costcrew",
+   map |             "unit": "costcrew",
+   map |             "shared": true,
+   map |             "agents": [
+   map |                 "agent://site-a.example/costcrew/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "drills-broker",
+   map |             "unit": "drills",
+   map |             "shared": true,
+   map |             "agents": [
+   map |                 "agent://mockryx.local/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "broker-caller",
+   map |             "unit": "broker",
+   map |             "agents": [
+   map |                 "agent://site-a.example/typed-broker"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "agent-alpha",
+   map |             "unit": "agents",
+   map |             "agents": [
+   map |                 "agent://site-a.example/agents/alpha"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "agent-beta",
+   map |             "unit": "agents",
+   map |             "agents": [
+   map |                 "agent://site-a.example/agents/beta"
+   map |             ]
+   map |         }
+   map |     ],
+   map |     "prefixes": [
+   map |         {
+   map |             "match": "agent://site-a.example/agents/*",
+   map |             "unit": "agents"
+   map |         },
+   map |         {
+   map |             "match": "agent://peer.site-a.example/*",
+   map |             "unit": "peer"
+   map |         }
+   map |     ]
+   map | }
+ok   a port-forward reaches the gateway's Service
+
+== 2. a key speaks for its own agent
+   alpha's key as alpha: 200 -
+ok   alpha's own key is admitted for alpha, under agent tokens required (on the list through the minted settings)
+   alpha's key as beta: 403 identity_mismatch
+ok   alpha's key naming beta is refused 403 identity_mismatch
+   alpha's key as Felyx: 403 identity_mismatch
+ok   alpha's key naming Felyx is refused 403 identity_mismatch
+
+== 3. a burst over the per-key rate, with zero spend
+   beta as alpha: 403 identity_mismatch
+   beta as alpha: 403 identity_mismatch
+   beta as alpha: 429 rate_limited
+   beta as alpha: 429 rate_limited
+   beta as alpha: 429 rate_limited
+   beta as alpha: 429 rate_limited
+   beta as alpha: 429 rate_limited
+   beta as alpha: 429 rate_limited
+ok   8 calls in quick succession on beta's key: 6 refused 429 rate_limited, 2 refused 403, none reached the upstream
+   alpha's key as alpha, during beta's burst: 200 -
+ok   the rate is per key: alpha's key is not held back by beta's burst
+
+== 4. the agents unit at its monthly budget, whatever run id a call names
+   alpha, a new run id per call: 8 calls, 7 answered 200, then: 402 unit_budget_exceeded
+ok   the agents unit reached its USD 0.003 budget after 7 call(s) and the next was refused 402 unit_budget_exceeded, each call on its own run id
+   beta's own key, its own run id, same unit: 402 unit_budget_exceeded
+ok   beta, in the same unit, is refused 402 too: the budget is the unit's, not the key's or the run's
+
+== 5. a re-run writes nothing and restarts nothing
+-- deploy: again, unchanged
+   |    identity map: the pinned gateway (docker.io/library/tokenfuse-582:test) loads it
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: http://vouchryx:4310
+   |    vouchryx is up on the registry written: 1 agent(s), 0 workload issuer(s)
+   |    ConfigMap gateway-static-keys present: the operator's static-key list is kept
+   |    per-key limits: 1 calls a second, a burst of 2, 8 in flight (KEY_RPS, KEY_BURST, KEY_CONCURRENCY)
+   | 
+   | Client keys are ON, minted by this deploy because identity/up.sh was given no files.
+   | Each key speaks for one agent: a call names it in x-fuse-agent-id, and a key speaking
+   | as another agent is refused 403 identity_mismatch. Agents call with their agent token
+   | (the default door credential) or with their own key:
+   | 
+   |     agent://site-a.example/agents/alpha  x-fuse-key in /tmp/tmp.j6BqlMMAAB/agent-keys/alpha (it is not printed here)
+   |     agent://site-a.example/agents/beta  x-fuse-key in /tmp/tmp.j6BqlMMAAB/agent-keys/beta (it is not printed here)
+   | 
+   | Every call carries x-fuse-run-id. Each key is held to 1 calls a second (a burst of 2,
+   | 8 in flight) and is answered 429 over it; each unit to its monthly budget, 402 past it:
+   |     console=50,agents=0.003,peer=50,drills=10,broker=25,costcrew=50,bedrock=100 (UNIT_BUDGETS, US dollars a month)
+   | A new run id per call does not escape the unit budget. To read a key again on another
+   | machine: kubectl -n agent-stack get secret gateway-client-keys -o jsonpath='{.data.client_keys}' | base64 --decode
+   | (the entry ending :agent-<name>). Your own keys and map: identity/up.sh with both files.
+   exit 0
+ok   the re-run ends green
+ok   the gateway pod is the same one: nothing changed, nothing restarted
+
+== 6. verify.sh's and security-tests.sh's own blocks, against this cluster
+   verify-block | -- client keys and the identity map
+   verify-block | check ok   the gateway runs the identity map ConfigMap gateway-identity-map holds
+   verify-block | check ok   the gateway runs the client keys Secret gateway-client-keys holds
+   verify-block |   nokey 401 unauthorized
+   verify-block |   badkey 401 unauthorized
+   verify-block | check ok   the gateway refuses a call with no client key (401)
+   verify-block | check ok   the gateway refuses a call with an unknown client key (401)
+   verify-block | -- each key speaks for one agent, per-key limits, a monthly budget per unit
+   verify-block | check ok   per-key limits: 1 calls a second, a burst of 2, 8 in flight, the values the running gateway read
+   verify-block | check ok   the gateway's start-up says it holds the per-key limits on the LLM doors
+   verify-block | check ok   each key speaks for one agent, or is a shared process key narrowed to the agents it serves (drills broker costcrew drills-broker)
+   verify-block | check ok   every unit of the identity map has a monthly budget (6 units, console=50,agents=0.003,peer=50,drills=10,broker=25,costcrew=50,bedrock=100)
+ok   verify-block: every check passed
+   sec-block | -- 11d. a key speaks for its own agent, and is held to its rate
+   sec-block | check ok   a key speaking as another agent is refused (403 identity_mismatch), before any upstream
+   sec-block | check ok   a burst of 10 calls over the per-key rate: 8 refused 429 rate_limited, the rest 403, none reached a provider
+ok   sec-block: every check passed
+
+RUN_EXIT=0

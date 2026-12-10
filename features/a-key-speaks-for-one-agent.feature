@@ -81,7 +81,7 @@ Feature: a key speaks for one agent, and spends within a rate and a budget
     Then verify.sh checks the limits, the one-agent keys and the budgets the gateway runs, and security-tests.sh sees a key speaking as another agent refused 403 and a burst refused 429
     # -> gates-have-teeth.sh "keys-speak-for-one-agent: verify.sh stops asking for the per-key limits"
     # -> gates-have-teeth.sh "keys-speak-for-one-agent: security-tests.sh stops probing a key speaking as another agent"
-    # -> evidence/per-agent-keys-k3s/run.sh
+    # -> evidence/per-agent-keys-k3s/output.txt
 
   Scenario: the gate does not report OK on nothing
     Given the gate reads the client keys' library
