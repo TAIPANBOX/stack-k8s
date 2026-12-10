@@ -26,6 +26,9 @@
 #   - a stand-in console (genaryx-console): a pinned python image holding Felyx's minted key, as the console
 #     does, so verify.sh's and security-tests.sh's own blocks run unchanged against this gateway.
 #
+# The stub meters a fixed 1000 input and 500 output tokens a call, which tokenfuse prices for claude-haiku-5-5 at
+# about USD 0.00035, so the agents unit's budget here is USD 0.003: about eight calls, three of them before step 4.
+#
 # What it shows, each with a control: an agent's own key is admitted for its own id under agent tokens
 # required (it is on the gateway's list through the minted settings); the same key naming another agent, or
 # Felyx, is refused 403 identity_mismatch; a burst over the per-key rate is refused 429 rate_limited before
@@ -220,8 +223,8 @@ PY
 }
 
 # ---- 1. a fresh deploy: two agents with their own keys, a tight rate and a tiny agents budget ----
-step "1. a fresh deploy: AGENT_KEYS=alpha,beta, KEY_RPS=1, KEY_BURST=2, UNIT_BUDGETS=agents=0.02"
-deploy "fresh" AGENT_KEYS=alpha,beta KEY_RPS=1 KEY_BURST=2 UNIT_BUDGETS=agents=0.02
+step "1. a fresh deploy: AGENT_KEYS=alpha,beta, KEY_RPS=1, KEY_BURST=2, UNIT_BUDGETS=agents=0.003"
+deploy "fresh" AGENT_KEYS=alpha,beta KEY_RPS=1 KEY_BURST=2 UNIT_BUDGETS=agents=0.003
 [ "$DEPLOY_RC" = 0 ] && ok "the fresh deploy ends green" || bad "the fresh deploy failed (exit $DEPLOY_RC)"
 grep -qF "identity map: the pinned gateway ($GW_IMAGE) loads it" "$W/out" \
   && ok "the map was loaded by the gateway image the manifests pin, in a one-shot pod, before it was put in force" \
@@ -279,7 +282,7 @@ done
 n200="$(grep -c '^200 -$' "$W/spend")"
 printf '   alpha, a new run id per call: %s calls, %s answered 200, then: %s\n' "$(wc -l <"$W/spend" | tr -d ' ')" "$n200" "$(tail -1 "$W/spend")"
 if [ "$got402" = 1 ] && [ "$n200" -ge 1 ]; then
-  ok "the agents unit reached its USD 0.02 budget after $n200 call(s) and the next was refused 402 unit_budget_exceeded, each call on its own run id"
+  ok "the agents unit reached its USD 0.003 budget after $n200 call(s) and the next was refused 402 unit_budget_exceeded, each call on its own run id"
 else
   bad "the agents unit was not held to its monthly budget: $(sort "$W/spend" | uniq -c | tr '\n' ';')"
 fi
@@ -290,7 +293,7 @@ r="$(ask "$B" "agent://$TD/agents/beta" spend-beta)"; echo "   beta's own key, i
 
 step "5. a re-run writes nothing and restarts nothing"
 uid="$(live_uid tokenfuse-gateway)"
-deploy "again, unchanged" AGENT_KEYS=alpha,beta KEY_RPS=1 KEY_BURST=2 UNIT_BUDGETS=agents=0.02
+deploy "again, unchanged" AGENT_KEYS=alpha,beta KEY_RPS=1 KEY_BURST=2 UNIT_BUDGETS=agents=0.003
 [ "$DEPLOY_RC" = 0 ] && ok "the re-run ends green" || bad "the re-run failed (exit $DEPLOY_RC)"
 sleep 5
 [ -n "$uid" ] && [ "$(live_uid tokenfuse-gateway)" = "$uid" ] && ok "the gateway pod is the same one: nothing changed, nothing restarted" \
