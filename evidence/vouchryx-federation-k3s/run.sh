@@ -28,11 +28,16 @@
 #   4. a key set broken behind the deploy's back: vouchryx refuses to start, the status check and the deploy
 #      both fail loudly, and VOUCHRYX_PEER_ISSUER=none brings vouchryx back.
 # Prints RUN_EXIT=0 only when every check held.
+#
+# VXF_LIB names another lib/vouchryx-federation.sh to deploy with; the workflow passes the one from before
+# GOTCHAS 171's fix, on a second empty cluster, and requires that run to go red, or the checks prove nothing.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
 NS=agent-stack
 TD=site-a.example
+VXF_LIB="${VXF_LIB:-$PWD/lib/vouchryx-federation.sh}"
+[ -r "$VXF_LIB" ] || { echo "VXF_LIB names no readable file: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
 OWN=https://vouchryx.site-a.example
 PEER=https://vouchryx.site-b.example
 fail=0
@@ -123,6 +128,7 @@ cat >"$W/deploy.sh" <<'EOF'
 # What deploy.sh runs for the issuer, in its order: the check before anything is installed, the mint, the settle.
 set -euo pipefail
 CHECKOUT="$1"
+VXF_LIB="$2"
 die() { printf '!! %s\n' "$*" >&2; exit 1; }
 note() { printf '   %s\n' "$*"; }
 # One string, as the launchers' runner over ssh takes it. CUT_AT makes the command naming it fail, the way a
@@ -133,7 +139,7 @@ k_() {
 }
 . "$CHECKOUT/lib/secret-doc.sh"
 . "$CHECKOUT/lib/vouchryx-mint.sh"
-. "$CHECKOUT/lib/vouchryx-federation.sh"
+. "$VXF_LIB"
 vouchryx_federation_check "$CHECKOUT"
 vouchryx_mint_settle
 vouchryx_federation_settle
@@ -144,7 +150,7 @@ deploy() {
   local label="$1"; shift
   printf -- '-- deploy: %s\n' "$label"
   env -u VOUCHRYX_ISSUER -u VOUCHRYX_PEER_ISSUER -u VOUCHRYX_PEER_JWKS_FILE -u VOUCHRYX_PEER_AGENTS -u CUT_AT \
-    ROOT="$W" TRUST_DOMAIN="$TD" "$@" bash "$W/deploy.sh" "$ROOT" >"$W/out" 2>&1
+    ROOT="$W" TRUST_DOMAIN="$TD" "$@" bash "$W/deploy.sh" "$ROOT" "$VXF_LIB" >"$W/out" 2>&1
   DEPLOY_RC=$?
   sed 's/^/   | /' "$W/out"
   printf '   exit %s\n' "$DEPLOY_RC"

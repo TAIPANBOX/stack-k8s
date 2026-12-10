@@ -48,8 +48,12 @@ jobs:
     timeout-minutes: 40
     env:
       KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      # The last commit before GOTCHAS 171's fix: its lib/vouchryx-federation.sh took peer settings vouchryx refuses.
+      OLD_LIB_REF: adcb4f9
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: k3s on this runner, the version install.sh pins, from the verified install script
         run: |
@@ -84,6 +88,23 @@ jobs:
           set -o pipefail
           ./evidence/vouchryx-federation-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output.txt"
 
+      # The control: the same run on a second empty cluster, deploying with lib/vouchryx-federation.sh as it stood
+      # before GOTCHAS 171's fix. It has to go red where that library took what vouchryx refuses.
+      - name: the same run with the library from before the fix, which has to go red
+        run: |
+          set -uo pipefail
+          kubectl delete namespace agent-stack --wait=true --timeout=300s
+          mkdir -p "$RUNNER_TEMP/old"
+          git show "$OLD_LIB_REF:lib/vouchryx-federation.sh" >"$RUNNER_TEMP/old/vouchryx-federation.sh"
+          VXF_LIB="$RUNNER_TEMP/old/vouchryx-federation.sh" ./evidence/vouchryx-federation-k3s/run.sh >"$RUNNER_TEMP/output-old-lib.txt" 2>&1
+          rc=$?
+          cat "$RUNNER_TEMP/output-old-lib.txt"
+          [ "$rc" -eq 1 ] || { echo "the control ended $rc, not 1 (red): it did not run, or the checks cannot fail"; exit 1; }
+          for want in "RUN_EXIT=1" "FAIL the deploy with the key set 'nokid' fails" "FAIL the deploy with an upper-case peer agent fails"; do
+            grep -qF -- "$want" "$RUNNER_TEMP/output-old-lib.txt" || { echo "the control did not print: $want"; exit 1; }
+          done
+          echo "the control went red where the library from $OLD_LIB_REF took what vouchryx refuses"
+
       - name: what the cluster held, when the run failed
         if: failure()
         run: |
@@ -95,5 +116,7 @@ jobs:
         if: always()
         with:
           name: vouchryx-federation-k3s-output
-          path: ${{ runner.temp }}/output.txt
+          path: |
+            ${{ runner.temp }}/output.txt
+            ${{ runner.temp }}/output-old-lib.txt
           if-no-files-found: ignore
