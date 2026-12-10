@@ -1344,7 +1344,7 @@ check about every tool call with the caller's own key, so a key the broker admit
 gateway key of the same id, or every call with it is refused there (CLAUDE.md invariant 85).
 
 The trust domain is the one `--trust-domain` sets. Name your agents with
-`AGENT_KEYS` (a comma list of names, `[a-z0-9-]`, up to 32; `none` mints no agent
+`AGENT_KEYS` (a comma list of up to 64 names, each of `[a-z0-9-]`, at most 48 characters and not starting or ending with `-`; `none` mints no agent
 key), and the deploy prints each key file's path and its agent id, never the key.
 Each agent then sends, on every call, `x-fuse-key: <the secret in agent-keys/<name>>`,
 `x-fuse-agent-id: agent://<trust domain>/agents/<name>`, and `x-fuse-run-id`. No key,

@@ -41,7 +41,7 @@
 # invariant 102 and requires that run to go red, or the checks prove nothing. IDM_GATEWAY_IMAGE runs another
 # gateway image in place of the pinned one, preflight included (the workflow's tokenfuse #582 job).
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 2
 ROOT="$PWD"
 TREE="${TREE:-$PWD}"
 NS=agent-stack

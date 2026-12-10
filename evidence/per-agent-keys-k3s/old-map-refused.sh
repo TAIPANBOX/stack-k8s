@@ -6,7 +6,7 @@
 #
 #   old-map-refused.sh IMAGE     IMAGE: the gateway that holds invariant 159 (the workflow builds tokenfuse #582)
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 2
 IMG="${1:?the gateway image that holds tokenfuse invariant 159}"
 OLD_REF="${OLD_REF:-be990b6}"
 fail=0

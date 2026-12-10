@@ -147,7 +147,6 @@ IDM_MAX_AGENTS=64
 IDM_MINTED=0       # 1 when the gateway runs keys this settle minted or kept as minted
 IDM_DOMAIN=""      # the trust domain the minted map names
 IDM_AGENTS=""      # the agent names the minted keys speak for, space separated
-IDM_KEYDIR=""      # where their key files are
 IDM_PREFLIGHT_DONE=0
 IDM_RPS="" IDM_BURST="" IDM_CONCURRENCY="" IDM_BUDGETS=""
 
@@ -294,7 +293,7 @@ except Exception as e:
 bad = []
 for k in m.get("keys", []):
     kid, agents, shared = k.get("key_id"), k.get("agents"), k.get("shared") is True
-    one = isinstance(agents, list) and len(agents) == 1 and isinstance(agents[0], str) and "*" not in agents[0]
+    one = isinstance(agents, list) and len(agents) == 1 and isinstance(agents[0], str) and "*" not in agents[0] and agents[0].startswith("agent://") and len(agents[0]) > len("agent://")
     if one and not shared:
         continue
     if not shared:
@@ -304,7 +303,8 @@ for k in m.get("keys", []):
     elif not agents or any((not isinstance(a, str)) or a in ("*", "agent://*") for a in agents):
         bad.append("key %r is shared and names no narrower pattern than every agent (%r)" % (kid, agents))
 for u in m.get("units", []):
-    if not isinstance(u.get("budget_usd_month"), (int, float)) or u.get("budget_usd_month") <= 0:
+    b = u.get("budget_usd_month")
+    if isinstance(b, bool) or not isinstance(b, (int, float)) or b <= 0:
         bad.append("unit %r has no monthly budget" % u.get("id"))
 for b in bad:
     print(b)
@@ -557,7 +557,6 @@ identity_mint_settle() {
   esac
   IDM_DOMAIN="$domain"
   IDM_MINTED=0
-  IDM_KEYDIR="$keydir"
   identity_settings_resolve "$have"
 
   case "$have" in
@@ -566,6 +565,7 @@ identity_mint_settle() {
         || die "could not read the labels of Secret $IDM_SECRET"
       if [ "$label" != minted ]; then
         note "client keys: Secret $IDM_SECRET is the operator's (identity/up.sh), left as it is"
+        [ -z "${AGENT_KEYS+x}" ] || note "AGENT_KEYS is not used on the operator's own keys: identity/up.sh writes those, and its keys file names each agent's key"
         idm_settings_settle ""
         rv="$(k_ "-n $IDM_NS get secret $IDM_SECRET -o jsonpath='{.metadata.resourceVersion}'")" || die "could not read the version of Secret $IDM_SECRET"
         sha=off
@@ -661,7 +661,7 @@ identity_mint_settle() {
           || die "could not update the keys in Secret $IDM_SECRET"
         note "client keys: Secret $IDM_SECRET brought to the keys this release mints (never printed)"
         [ -z "$retired" ] || note "client keys: the shared 'agents' key is retired; an agent that still sends it is refused 401"
-        [ -z "$dropped" ] || note "client keys: no longer minted for: $dropped (AGENT_KEYS); a call with those keys is refused 401"
+        [ -z "$dropped" ] || note "client keys: no longer minted for: $dropped (AGENT_KEYS); a call with those keys is refused 401, and their files under $keydir are left for you to delete"
       fi ;;
     *)
       printf '{"apiVersion":"v1","kind":"Secret","type":"Opaque","metadata":{"name":"%s","namespace":"%s","labels":{"app.kubernetes.io/part-of":"agent-stack","%s":"minted"}},"stringData":{"%s":"%s"}}\n' \

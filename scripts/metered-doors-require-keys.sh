@@ -261,7 +261,6 @@ secret_in() { # STATE TEXT: 0 when TEXT holds any secret of the cluster's identi
   done
   return 1
 }
-FIXED="felyx drills broker costcrew drills-broker broker-caller"
 
 if [ "$mint_ok" = 1 ]; then
   S="$scratch/c1.json"; KD="$scratch/agent-keys"
