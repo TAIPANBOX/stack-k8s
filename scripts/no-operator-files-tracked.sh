@@ -151,12 +151,23 @@ if not tracked:
     print("      or before the first commit, that is where to look.")
     sys.exit(2)
 
+# Directories whose every file is an operator secret, whatever its name: a deploy writes
+# one key per agent under agent-keys/ (lib/identity-mint.sh, CLAUDE.md invariant 102),
+# named for the agent, so no basename shape can catch them.
+DIR_SHAPES = ["agent-keys"]
+
+
 def shape_of(path):
     """The shape `path` matches, or None. Matched on the basename, folded to
     lower case: SECRET.PEM, ID_RSA and Kubeconfig.yaml each match their
     shape exactly as a lower-cased *.pem, id_rsa* and kubeconfig.yaml
-    would."""
-    base = path.rsplit("/", 1)[-1].lower()
+    would. A file anywhere under a directory named in DIR_SHAPES matches
+    that directory."""
+    parts = path.lower().split("/")
+    for d in DIR_SHAPES:
+        if d in parts[:-1]:
+            return d + "/"
+    base = parts[-1]
     return next((s for s in SHAPES if fnmatch.fnmatch(base, s)), None)
 
 

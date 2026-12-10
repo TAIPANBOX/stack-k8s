@@ -1238,9 +1238,11 @@ A stop is one call: `POST /v1/revoke` on vouchryx with `ban:true`. The gateway a
 revocation list every 12 s and refuse a list older than 60 s, so a stopped agent is refused at every door
 within one poll while vouchryx answers.
 
-**Static keys still admitted, by name.** The gateway's list is `felyx,agents,drills,costcrew,broker,drills-broker,broker-caller`, each with
-its reason in `manifests/10-planes.yaml`; the broker's is `broker-caller,drills-broker`, each a gateway key of the same id. `agents` is the operator's own key as it stood before this release, so
-an upgrade keeps it working; move each client to an agent token and take it off the list. The operator's
+**Static keys still admitted, by name.** The gateway's list is the stack's own, `felyx,drills,costcrew,broker,drills-broker,broker-caller`, each with
+its reason in `manifests/10-planes.yaml`, then one `agent-<name>` per agent a deploy minted a key for (read from the ConfigMap
+`gateway-identity-settings`, key `agent_key_ids`, so a deploy keeps it in step), then the operator's additions; the broker's is
+`broker-caller,drills-broker`, each a gateway key of the same id. The shared `agents` key is on no list: a key that spoke for every agent
+under `agents/` is retired (CLAUDE.md invariant 102). Move each client to an agent token and drop its key when you can. The operator's
 additions go in the ConfigMap `gateway-static-keys` (key `operator_key_ids`, a comma list that begins with a
 comma), and the gateway reads them at start:
 
@@ -1319,44 +1321,77 @@ speak as another and take its policy and its budget. Its reference to the keys'
 Secret is not optional, so a gateway with no keys waits rather than starting
 open, and the map runs strict (`TOKENFUSE_IDENTITY_STRICT: enforce`).
 
-**Given no files, every deploy mints seven keys** after it applies the manifests
-(`lib/identity-mint.sh`), and binds each in a map:
+**Given no files, every deploy mints six process keys and one key per agent**
+after it applies the manifests (`lib/identity-mint.sh`), binds each in a map, and
+puts the map in force only after the gateway image the manifests pin loaded it in
+a one-shot pod (a map that gateway would refuse stops the deploy, in its own words,
+with nothing written). A key speaks for the one agent it names. Four process keys
+speak for many agents, each marked `"shared": true` and narrowed to the agents it
+serves (TokenFuse invariant 159 refuses any other key that names more than one):
 
 | Key id | Unit | May speak as | Its secret |
 |---|---|---|---|
 | `felyx` | `console` | `agent://<trust domain>/genaryx/felyx`, exactly | the Secret `felyx-client-key`, which the console sends for Felyx |
-| `agents` | `agents` | `agent://<trust domain>/agents/*` | `agent-key` beside the deploy script, 0600, on the machine you deployed from |
-| `costcrew` | `costcrew` | `agent://<trust domain>/costcrew/*`, the crew's analysts (CostCrew, v0.12.0 as pinned here) | the Secret `costcrew-client-key`, which the scheduled crew reads as its client key |
-| `drills` | `drills` | `agent://mockryx.local/*`, the drill's own namespace | the Secret `drills-client-key`, mounted into the suspended drill job, which sends it to the gateway |
-| `broker` | `broker` | `agent://<trust domain>/*` | the Secret `broker-taint-key`, which the MCP broker presents to the gateway's tool-call check when it relays an agent token |
-| `drills-broker` | `drills` | `agent://mockryx.local/*` | the Secret `drills-broker-key`, mounted into the suspended `drills-broker` job; the MCP broker admits the same secret under the same id |
+| `agent-<name>`, one per name in `AGENT_KEYS` | `agents` | `agent://<trust domain>/agents/<name>`, exactly | `agent-keys/<name>` beside the deploy script, 0600 in a 0700 directory, on the machine you deployed from |
+| `costcrew`, shared | `costcrew` | `agent://<trust domain>/costcrew/*`, the crew's analysts: one crew process sends each analyst's id with one key (CostCrew, v0.12.0 as pinned here) | the Secret `costcrew-client-key`, which the scheduled crew reads as its client key |
+| `drills`, shared | `drills` | `agent://mockryx.local/*`, the drill's own namespace | the Secret `drills-client-key`, mounted into the suspended drill job, which sends it to the gateway |
+| `broker`, shared | `broker` | `agent://<trust domain>/agents/*`, the agents whose tool calls the broker relays, and no other id | the Secret `broker-taint-key`, which the MCP broker presents to the gateway's tool-call check when it relays an agent token |
+| `drills-broker`, shared | `drills` | `agent://mockryx.local/*` | the Secret `drills-broker-key`, mounted into the suspended `drills-broker` job; the MCP broker admits the same secret under the same id |
 | `broker-caller` | `broker` | `agent://<trust domain>/typed-broker`, exactly | the typed door's caller key: the broker's `tokenfuse-mcp-broker-keys` holds the same secret under the same id |
 
 The last two are the MCP broker's two static callers. The broker asks the gateway's tool-call
 check about every tool call with the caller's own key, so a key the broker admits has to be a
 gateway key of the same id, or every call with it is refused there (CLAUDE.md invariant 85).
 
-The trust domain is the one `--trust-domain` sets. The deploy prints the key
-file's path and the ids, never the key. Your agents then send, on every call,
-`x-fuse-key: <the secret in agent-key>`, an `x-fuse-agent-id` under
-`agent://<trust domain>/agents/`, and `x-fuse-run-id`. No key, or one the gateway
-does not hold, is refused 401; the key speaking as an id outside `agents/`,
-Felyx's included, is refused 403 `identity_mismatch`. The units carry no budget:
-a monthly cap is yours to set in a map of your own. A re-run keeps every minted
-key and the file; a moved trust domain rebinds the map alone. On another machine,
-read the key back from the cluster:
+The trust domain is the one `--trust-domain` sets. Name your agents with
+`AGENT_KEYS` (a comma list of names, `[a-z0-9-]`, up to 32; `none` mints no agent
+key), and the deploy prints each key file's path and its agent id, never the key.
+Each agent then sends, on every call, `x-fuse-key: <the secret in agent-keys/<name>>`,
+`x-fuse-agent-id: agent://<trust domain>/agents/<name>`, and `x-fuse-run-id`. No key,
+or one the gateway does not hold, is refused 401; a key speaking as any other agent,
+Felyx's included, is refused 403 `identity_mismatch`. A re-run keeps every minted key
+and file; a name dropped from `AGENT_KEYS` loses its key; a moved trust domain
+rebinds the map alone. On another machine, read a key back from the cluster:
 
 ```bash
-kubectl -n agent-stack get secret gateway-client-keys -o jsonpath='{.data.client_keys}' | base64 --decode   # the entry ending :agents
+kubectl -n agent-stack get secret gateway-client-keys -o jsonpath='{.data.client_keys}' | base64 --decode | tr ',' '\n' | grep ':agent-<name>$'
 ```
+
+**Every key has a rate, every unit a monthly budget.** Each setting below is read
+from the environment of the deploy, checked before anything is installed, and kept
+in the ConfigMap `gateway-identity-settings`, so a later deploy that names none
+keeps the last value. The gateway and the Bedrock door read the three limits at
+start, and a deploy that changes one rolls them.
+
+| Setting | Default | What it bounds |
+|---|---|---|
+| `KEY_RPS` | `2` | calls a second on one key; a call over it is refused 429 `rate_limited` before identity is checked, so it spends nothing |
+| `KEY_BURST` | `10` | calls one key may make at once above its rate |
+| `KEY_CONCURRENCY` | `8` | calls one key may have in flight |
+| `UNIT_BUDGETS` | `console=50,agents=100,peer=50,drills=10,broker=25,costcrew=50,bedrock=100` | US dollars a month per unit; a unit past its budget is refused 402 `unit_budget_exceeded`, whatever key or run id a call names. Name only the units you change |
+
+The run id stays the caller's: TokenFuse v1.29.0 neither assigns one nor binds one
+in its map, so an agent that names a new run id per call escapes the per-run
+ceiling (`--run-budget-ceiling`) but not its unit's monthly budget or its key's rate.
+
+**Upgrading a cluster that holds the shared `agents` key.** A deploy refuses to go
+on, before it applies anything, until you say which agents get a key of their own:
+`AGENT_KEYS=support-bot,recon ./deploy.sh ...` mints those and retires `agents`, and
+`AGENT_KEYS=none` retires it with no replacement. Every other key is kept byte for
+byte. The old `agent-key` file is left where it is; delete it yourself once no
+agent sends it. Agents enrolled by `agent-tokens/up.sh` outside `agents/` were
+covered by the broker's key until this release (`agent://<trust domain>/*`); the
+broker's key now speaks for `agents/` only, so their tool calls through the broker
+are refused at the gateway's tool-call check until they are enrolled under `agents/`,
+or you bring your own keys and map below.
 
 A cluster applied by hand (`install.sh`, then `kubectl apply -k manifests/`) gets
 the same keys from `KUBECONFIG=./kubeconfig.yaml ./identity/mint.sh`; until then
 its gateway waits for them. A cluster deployed before this release gets them on
 its next deploy, and its agents are refused 401 until they send one.
 
-**One key for all your agents is the floor.** To give each agent its own key and
-unit, bring two files, which you, or an onboarding agent, prepare outside the
+**Your own units and bindings.** To give agents units, budgets or bindings of your
+own, bring two files, which you, or an onboarding agent, prepare outside the
 cluster. On a cluster whose keys a deploy minted, give both together: the minted
 map binds the minted keys only, and once you have, the deploy leaves your keys
 alone:

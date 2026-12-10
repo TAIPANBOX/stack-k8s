@@ -431,6 +431,90 @@ for name, key in (('nokey', ''), ('badkey', 'verify-not-a-client-key-0000000000'
   done
 fi
 
+head_ "each key speaks for one agent, per-key limits, a monthly budget per unit"
+# CLAUDE.md invariant 102. A key the deploy minted speaks for the one agent it names, or it is
+# one of the four process keys marked shared (drills, drills-broker, broker, costcrew); every
+# unit of the map has a monthly budget, answered 402 past it; every key has per-key limits on
+# the LLM doors, answered 429 over them. The limits are read from ConfigMap
+# gateway-identity-settings, and the settings' digest on the pod template says the running
+# gateway read the values the ConfigMap holds now. Nothing here spends: the calls that prove the
+# refusals are security-tests.sh section 11d, which the gateway answers before any upstream.
+id_set_on=0
+if kc get configmap gateway-identity-settings -o name >/dev/null 2>&1; then
+  id_set_on=1
+  id_rps="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_rps}')"
+  id_burst="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_burst}')"
+  id_conc="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_concurrency}')"
+  id_akeys="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.agent_key_ids}')"
+  id_budgets="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.unit_budgets}')"
+  id_set_want="$(printf '{"agent_key_ids":"%s","key_rps":"%s","key_burst":"%s","key_concurrency":"%s","unit_budgets":"%s"}' \
+    "$id_akeys" "$id_rps" "$id_burst" "$id_conc" "$id_budgets" | sha256_)"
+  id_set_ann="$(kc get deploy tokenfuse-gateway -o jsonpath='{.spec.template.metadata.annotations.taipanbox\.dev/identity-settings-sha256}' 2>/dev/null)"
+  if [ -z "$id_rps" ] || [ -z "$id_burst" ] || [ -z "$id_conc" ]; then
+    bad "ConfigMap gateway-identity-settings holds no per-key limits (key_rps '$id_rps', key_burst '$id_burst', key_concurrency '$id_conc'): deploy again, or run ./identity/mint.sh"
+  elif [ "${id_set_ann:-off}" != "$id_set_want" ]; then
+    bad "the gateway was started on other per-key limits or agent keys than ConfigMap gateway-identity-settings holds (template ${id_set_ann:-off}): deploy again, or run ./identity/mint.sh, which rolls it"
+  else
+    ok "per-key limits: $id_rps calls a second, a burst of $id_burst, $id_conc in flight, the values the running gateway read"
+  fi
+  id_gw_log="$(kc logs deploy/tokenfuse-gateway -c gateway 2>/dev/null | head -n 400)"
+  if grep -q 'per-key limits' <<<"$id_gw_log"; then
+    ok "the gateway's start-up says it holds the per-key limits on the LLM doors"
+  elif grep -q 'tokenfuse gateway listening' <<<"$id_gw_log"; then
+    bad "the gateway started without per-key limits (its start-up names none), so one leaked key can call as fast as it likes"
+  else
+    note "the gateway's start-up lines are no longer in its log, so its per-key limits are not read from there"
+  fi
+else
+  bad "ConfigMap gateway-identity-settings is missing, so the gateway has no per-key limits and does not start: deploy again, or run ./identity/mint.sh (CLAUDE.md invariant 102)"
+fi
+if [ "$id_map_want" = off ]; then
+  [ "$id_keys_on" = 0 ] || note "no identity map, so no key is bound to an agent and no unit has a monthly budget (./identity/up.sh --identity-map-file turns it on)"
+elif [ "$CONSOLE_READY" = 0 ]; then
+  note "no console pod: cannot read the identity map's key bindings and budgets"
+else
+  id_map_b64="$(kc get configmap gateway-identity-map -o jsonpath='{.data.identity\.json}' | base64 | tr -d '\n')"
+  id_rule="$(inpod "
+import base64, json
+m = json.loads(base64.b64decode('$id_map_b64'))
+shared_ok = {'drills', 'drills-broker', 'broker', 'costcrew'}
+for k in m.get('keys', []):
+    a = k.get('agents') or []
+    one = len(a) == 1 and '*' not in a[0]
+    if k.get('key_id') == 'agents':
+        print('retired', k.get('key_id'))
+    elif one and not k.get('shared'):
+        continue
+    elif k.get('shared') is True and k.get('key_id') in shared_ok and a and not any(x in ('*', 'agent://*') for x in a):
+        print('shared', k.get('key_id'))
+    else:
+        print('many', k.get('key_id'))
+for u in m.get('units', []):
+    b = u.get('budget_usd_month')
+    print('budget' if isinstance(b, (int, float)) and b > 0 else 'nobudget', u.get('id'))
+")"
+  id_many="$(awk '$1 == "many" || $1 == "retired" { printf "%s ", $2 }' <<<"$id_rule")"
+  id_nob="$(awk '$1 == "nobudget" { printf "%s ", $2 }' <<<"$id_rule")"
+  id_nunits="$(awk '$1 == "budget" || $1 == "nobudget"' <<<"$id_rule" | wc -l | tr -d ' ')"
+  if [ -z "$id_rule" ]; then
+    bad "the console could not read the identity map, so its key bindings and budgets are unread"
+  elif [ -n "$id_many" ] && [ "$id_minted" = 1 ]; then
+    bad "a key the deploy minted may speak for more than one agent and is not a narrowed shared process key: $id_many(CLAUDE.md invariant 102)"
+  elif [ -n "$id_many" ]; then
+    note "the operator's map has keys that may speak for more than one agent: $id_many(a gateway from tokenfuse invariant 159 on refuses each unless it is marked shared)"
+  else
+    ok "each key speaks for one agent, or is a shared process key narrowed to the agents it serves ($(awk '$1 == "shared" { printf "%s ", $2 }' <<<"$id_rule"| sed 's/ $//'))"
+  fi
+  if [ -n "$id_nob" ] && [ "$id_minted" = 1 ]; then
+    bad "a unit the deploy minted has no monthly budget: $id_nob(UNIT_BUDGETS, CLAUDE.md invariant 102)"
+  elif [ -n "$id_nob" ]; then
+    note "units of the operator's map with no monthly budget, held by no ceiling but the per-run one: $id_nob"
+  elif [ -n "$id_rule" ]; then
+    id_bsrc="${id_budgets:-figures from the operator}"
+    ok "every unit of the identity map has a monthly budget ($id_nunits units, $id_bsrc)"
+  fi
+fi
+
 head_ "the console is reading a real environment, not fixtures"
 # GOTCHAS 16: with no descriptor the bus serves DEMO fixtures and the Graph
 # draws agents that do not exist. `kind` is the only thing that says so.

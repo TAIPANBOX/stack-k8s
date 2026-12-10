@@ -434,6 +434,9 @@ TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]
 vouchryx_federation_check "$ROOT"
 . "$ROOT/lib/bedrock-door.sh" || die "no lib/bedrock-door.sh in $ROOT"
 bedrock_door_check
+# The client keys' settings (CLAUDE.md invariant 102): AGENT_KEYS, KEY_RPS, KEY_BURST, KEY_CONCURRENCY and
+# UNIT_BUDGETS, from the environment, refused here before anything is installed; kept for the next deploy.
+identity_settings_check
 
 # ---- the run-budget ceiling, refused BEFORE anything is installed -------------
 # budget/ceiling.sh is the one copy of this check (CLAUDE.md invariant 28): a figure the
@@ -765,8 +768,10 @@ fi
 # The gateway's client keys (CLAUDE.md invariant 50), after the trust domain because the
 # minted keys are bound to agent ids in it. The gateway's reference to the Secret is not
 # optional, so on a fresh cluster its pod waits for this step. Given no files by
-# identity/up.sh, lib/identity-mint.sh mints a key for Felyx and one for the operator's
-# agents, binds each to its own ids, and writes the agents' key to a 0600 file here;
+# identity/up.sh, lib/identity-mint.sh mints a key for Felyx, the drills, the broker and CostCrew,
+# and one per agent AGENT_KEYS names, each bound to its own agent (CLAUDE.md invariant 102), and
+# writes each agent's key to a 0600 file under agent-keys/ here; it sets the per-key limits and the
+# units' monthly budgets, and the pinned gateway reads the map before it is put in force;
 # minted keys are never rewritten and the operator's own are left alone. Every document
 # goes to the cluster on stdin. Then the gateway and the console roll onto what they read.
 say "client keys: the gateway answers no caller without one"
@@ -781,7 +786,7 @@ vouchryx_mint_settle
 # whose registry the peer agents are checked against.
 vouchryx_federation_settle
 static_keys_settle
-identity_mint_settle "$ROOT/agent-key"
+identity_mint_settle "$ROOT/agent-keys"
 # The console's approver key and wardryx's public copy (CLAUDE.md invariant 67), minted once, after the apply.
 approver_mint_settle
 # The console's preview key and wardryx's recipient (CLAUDE.md invariant 91), minted once, after the apply.
@@ -1040,7 +1045,7 @@ ${CONSOLE_PASSWORD:+  Your console sign-in, shown once and stored nowhere:
   $(printf '\033[1m')When finished: ./teardown.sh$(printf '\033[0m')
 EOF
 # Where the agents' key is and what an agent sends now; the key itself is not printed.
-identity_mint_note "$ROOT/agent-key"
+identity_mint_note "$ROOT/agent-keys"
 # CLAUDE.md invariant 88: a deploy whose own proof failed ends red, after everything the operator
 # needs (the way in, the re-check commands, the key note) has been printed.
 if [ "$VERIFY_RC" -ne 0 ] || [ "$SECTEST_RC" -ne 0 ]; then

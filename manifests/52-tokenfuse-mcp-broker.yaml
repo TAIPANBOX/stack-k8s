@@ -292,6 +292,13 @@ spec:
             # And each is a gateway client key of the same id and secret, on the gateway's list too: the tool-call check below is asked with
             # the caller's own key (tokenfuse invariant 118), and a key the gateway does not hold is refused 401 there, so the call is refused closed.
             - { name: TOKENFUSE_MCP_AGENT_TOKENS_STATIC_KEYS, value: "broker-caller,drills-broker" }
+            # The gateway's identity map, read by the broker too (tokenfuse invariant 159; CLAUDE.md invariant 102): a call a
+            # static key admitted may name only the agents that key's entry names, under the same strict dial as the gateway.
+            # Optional for the image this file pins (v1.29.0 reads no map here); a release that reads it refuses a map whose
+            # entry speaks for many agents unshared, which lib/identity-mint.sh never mints and its preflight would refuse.
+            - name: TOKENFUSE_IDENTITY_MAP
+              valueFrom: { configMapKeyRef: { name: gateway-identity-map, key: map_path, optional: true } }
+            - { name: TOKENFUSE_IDENTITY_STRICT, value: "enforce" }
             # The site's one issuer (CLAUDE.md invariant 99): VOUCHRYX_ISSUER in ConfigMap vouchryx-federation, which
             # lib/vouchryx-federation.sh writes on every deploy. Never a literal here, so no door can name another.
             - name: TOKENFUSE_DELEGATION_ISSUER
@@ -323,6 +330,7 @@ spec:
             - { name: events, mountPath: /var/lib/stack/events, subPath: streams }
             - { name: vouchryx-jwks, mountPath: /etc/tokenfuse/delegation, readOnly: true }
             - { name: taint-key, mountPath: /run/taint, readOnly: true }
+            - { name: identity, mountPath: /etc/tokenfuse/identity, readOnly: true }
           readinessProbe:
             # /healthz needs no credential, the same stance every plane here
             # takes on its own probe.
@@ -340,6 +348,9 @@ spec:
           persistentVolumeClaim: { claimName: stack-events }
         - name: vouchryx-jwks
           emptyDir: { medium: Memory, sizeLimit: 1Mi }
+        # The gateway's identity map (lib/identity-mint.sh or identity/up.sh), optional as on the gateway.
+        - name: identity
+          configMap: { name: gateway-identity-map, optional: true, defaultMode: 0444, items: [{ key: identity.json, path: identity.json }] }
         # The broker's own client key for the tool-call check (minted with the gateway's keys, lib/identity-mint.sh).
         # fsGroup 10001 above gives it group 10001, so the uid reads it at 0440 (invariant 32).
         - name: taint-key

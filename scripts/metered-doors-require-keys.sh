@@ -2,8 +2,9 @@
 #
 # Enforces invariant 50 of CLAUDE.md: the gateway never answers an unnamed caller.
 # It does not start without client keys, its identity map is strict, and a deploy
-# given no files mints a key for the console's copilot (Felyx) and one for the
-# operator's agents, binds each to its own agent ids, and never rewrites either.
+# given no files mints a key for the console's copilot (Felyx), the processes that
+# call it and each agent it is given, binds each to its own agent ids, and never
+# rewrites one.
 #
 # WHAT THIS IS ABOUT
 #
@@ -23,34 +24,37 @@
 #      once. The console reads Felyx's key from felyx-client-key/client_key and
 #      names it to the copilot as env:GENARYX_COPILOT_FUSE_KEY; no other container
 #      names felyx-client-key.
-#   B. THE MINT, lib/identity-mint.sh's block lifted out and run against a stand-in
-#      cluster that answers exactly the kubectl calls it makes:
-#        - an empty cluster: the Secret (labelled minted) holding
-#          `<felyx>:felyx,<agents>:agents`, felyx-client-key holding the felyx
-#          secret, the map's ConfigMap binding felyx to exactly Felyx's id and
-#          agents to agent://<td>/agents/* (which cannot match Felyx's id), the
-#          agents' key in a 0600 file, and the gateway and the console rolled once;
+#   B. THE MINT, lib/identity-mint.sh sourced as a deploy sources it and run against the
+#      stand-in cluster scripts/lib/identity-standin.py, which answers exactly the kubectl
+#      calls it makes:
+#        - an empty cluster given AGENT_KEYS=support-bot: the Secret (labelled minted)
+#          holding felyx, drills, broker, costcrew, drills-broker, broker-caller and
+#          agent-support-bot, each Secret a process reads holding its own key, the map
+#          binding each key to its own ids (none of them able to speak as Felyx) with a
+#          monthly budget on every unit, the agent's key in a 0600 file, and the gateway
+#          and the console rolled once;
 #        - a re-run writes nothing and rolls nothing, and keeps the file;
 #        - a moved trust domain rewrites the map alone and rolls the gateway;
-#        - a deleted felyx-client-key or key file comes back with the same secret;
-#        - the operator's own Secret is left alone, nothing written;
-#        - a map with no keys, a minted Secret edited by hand and a domain that is
-#          not a name are refused with nothing written;
+#        - a deleted per-key Secret or key file comes back with the same secret;
+#        - the operator's own Secret and map are left alone, no key file;
+#        - a map with no keys, a minted Secret edited by hand and a domain that is not a
+#          name are refused with nothing written;
 #        - no secret is on any kubectl command line or in anything printed, and the
 #          closing note names the key file and the ids and never the key;
-#        - since invariant 85 the seven keys include drills-broker (kept in
-#          drills-broker-key too) and broker-caller, the MCP broker's two static
-#          callers, each bound to its own ids; a minted cluster from before them keeps
-#          its five and takes broker-caller from the broker's door Secret when one
-#          exists; and identity_mint_guard stops a run on the operator's keys that
-#          lack either, before anything is applied, writing nothing.
+#        - a minted cluster from before the drills key or before invariant 85 keeps what
+#          it holds byte for byte (its shared agents key retired with AGENT_KEYS=none,
+#          invariant 102) and takes broker-caller from the broker's door Secret when one
+#          exists; and identity_mint_guard stops a run on the operator's keys that lack
+#          drills-broker or broker-caller, before anything is applied, writing nothing.
+#      What one key may speak for, the budgets, the limits and the preflight are
+#      invariant 102's gate, scripts/keys-speak-for-one-agent.sh.
 #   C. THE GATEWAY IMAGE the manifest pins reads the minted pair, through
 #      identity/up.sh --check-only: seven keys and the map, nothing refused.
 #   D. THE ORDER. Each deploy script sources the library and calls the mint after
 #      its `apply -k` and after its trust-domain patch, before it waits for
 #      rollouts, and prints the note at its end; identity/mint.sh does the same for
-#      a cluster applied by hand. The key file is gitignored and an operator-file
-#      shape.
+#      a cluster applied by hand. The key directory is gitignored and an
+#      operator-file shape.
 #
 # AND IT REFUSES TO REPORT OK ON NOTHING
 #
@@ -185,136 +189,18 @@ print(f"manifests: {gateways} gateway container(s) require gateway-client-keys a
 PY
 
 # ---- B. the mint, against a stand-in cluster ----------------------------------------
-GEN="$(cat lib/gen.sh 2>/dev/null)"
 MINT="$(sed -n '/^# identity-mint: begin$/,/^# identity-mint: end$/p' lib/identity-mint.sh 2>/dev/null)"
 mint_ok=0
 if [ -z "$MINT" ]; then
   fail "lib/identity-mint.sh has no '# identity-mint: begin' .. 'end' block, so this measured nothing about the keys a cluster gets when nobody gave it any"
 elif ! grep -q '^identity_mint_settle()' <<<"$MINT" || ! grep -q '^identity_mint_note()' <<<"$MINT" || ! grep -q '^identity_mint_map()' <<<"$MINT"; then
   fail "the identity-mint block defines no identity_mint_settle, identity_mint_note or identity_mint_map, so this measured nothing"
-elif [ -z "$GEN" ]; then
-  fail "lib/gen.sh is missing, so the mint has no generator to run with"
+elif [ ! -f lib/gen.sh ] || [ ! -f scripts/lib/identity-standin.py ]; then
+  fail "lib/gen.sh or scripts/lib/identity-standin.py is missing, so the mint has no generator or no cluster to run against"
 else
   mint_ok=1
 fi
-
-cat >"$scratch/k.py" <<'PY'
-# A stand-in API server for exactly the calls lib/identity-mint.sh makes. It reads
-# the ONE string the deploy scripts' runner is given, as a shell would, and fails
-# loudly on anything else, so a changed library is noticed rather than faked.
-import base64, copy, json, os, re, shlex, sys
-cmd = sys.argv[1]
-with open(os.environ["K_CALLS"], "a") as f:
-    f.write(cmd + "\n")
-a = shlex.split(cmd)
-st = json.load(open(os.environ["K_STATE"]))
-ns = None
-if a[:1] == ["-n"]:
-    ns, a = a[1], a[2:]
-def save():
-    json.dump(st, open(os.environ["K_STATE"], "w"), indent=1)
-def die(msg, code=97):
-    sys.stderr.write("stand-in kubectl: " + msg + ": " + cmd + "\n")
-    sys.exit(code)
-def bump():
-    st["rv"] += 1
-    return str(st["rv"])
-def opt(name):
-    return a[a.index(name) + 1] if name in a else None
-def jsonpath(obj, expr):
-    out = ""
-    for lit, path in re.findall(r"([^{]*)\{([^}]*)\}", expr):
-        out += lit
-        cur = obj
-        for part in re.split(r"(?<!\\)\.", path.lstrip(".")):
-            part = part.replace("\\.", ".")
-            cur = cur.get(part) if isinstance(cur, dict) else None
-            if cur is None:
-                break
-        out += "" if cur is None else str(cur)
-    return out
-def key(kind, name):
-    kind = {"secret": "secret", "configmap": "configmap", "cm": "configmap", "deployment": "deployment", "deploy": "deployment"}.get(kind)
-    if kind is None:
-        die("an unexpected kind")
-    return kind + "/" + name
-def merge(x, y):
-    for k, v in y.items():
-        if v is None:
-            x.pop(k, None)
-        elif isinstance(v, dict) and isinstance(x.get(k), dict):
-            merge(x[k], v)
-        else:
-            x[k] = copy.deepcopy(v)
-objs = st["objects"]
-if a[:1] == ["get"]:
-    o = opt("-o")
-    names = [x for x in a[1:] if not x.startswith("-") and x not in (o or "",)]
-    if o == "name":
-        if all("/" in x for x in names):
-            refs = [key(*x.split("/", 1)) for x in names]
-        else:
-            refs = [key(names[0], names[1])]
-        for r in refs:
-            if r in objs:
-                print(r)
-            elif "--ignore-not-found" not in a:
-                die("NotFound", 1)
-        sys.exit(0)
-    if o and o.startswith("jsonpath="):
-        r = key(names[0], names[1])
-        if r not in objs:
-            if "--ignore-not-found" in a:
-                sys.exit(0)
-            die("NotFound", 1)
-        sys.stdout.write(jsonpath(objs[r], o[len("jsonpath="):]))
-        sys.exit(0)
-    die("an unexpected get")
-elif a[:3] == ["create", "-f", "-"]:
-    o = json.load(sys.stdin)
-    r = key(o["kind"].lower(), o["metadata"]["name"])
-    if r in objs:
-        die("AlreadyExists", 1)
-    if "stringData" in o:
-        o.setdefault("data", {})
-        for k, v in o.pop("stringData").items():
-            o["data"][k] = base64.b64encode(v.encode()).decode()
-    o["metadata"]["resourceVersion"] = bump()
-    objs[r] = o
-    st["writes"].append("create " + r)
-    save()
-elif a[:3] == ["create", "secret", "generic"]:
-    r = key("secret", a[3])
-    if r in objs:
-        die("AlreadyExists", 1)
-    o = {"kind": "Secret", "metadata": {"name": a[3], "resourceVersion": bump()}, "data": {}}
-    for x in a[4:]:
-        if x.startswith("--from-literal="):
-            k, v = x[len("--from-literal="):].split("=", 1)
-            o["data"][k] = base64.b64encode(v.encode()).decode()
-    objs[r] = o
-    st["writes"].append("create " + r)
-    save()
-elif a[:1] == ["patch"] and opt("--type") == "merge":
-    r = key(a[1], a[2])
-    if r not in objs:
-        die("NotFound", 1)
-    body = json.load(sys.stdin) if opt("--patch-file") == "/dev/stdin" else json.loads(opt("-p"))
-    if "stringData" in body:
-        body.setdefault("data", {})
-        for k, v in body.pop("stringData").items():
-            body["data"][k] = base64.b64encode(v.encode()).decode()
-    before = json.dumps(objs[r], sort_keys=True)
-    merge(objs[r], body)
-    if json.dumps(objs[r], sort_keys=True) != before:
-        objs[r]["metadata"]["resourceVersion"] = bump()
-        st["writes"].append("patch " + r)
-        if r.startswith("deployment/"):
-            st["rolls"][a[2]] = st["rolls"].get(a[2], 0) + 1
-    save()
-else:
-    die("an unexpected call")
-PY
+KP="$PWD/scripts/lib/identity-standin.py"
 
 new_cluster() { # FILE DOMAIN: the stack applied, nothing identity-related yet
   python3 - "$1" "$2" <<'PY'
@@ -329,20 +215,23 @@ json.dump({"rv": 100, "writes": [], "rolls": {},
           open(sys.argv[1], "w"), indent=1)
 PY
 }
-# settle STATE KEYFILE: the block as the deploy runs it; prints what it printed and rc=
-settle() {
-  ( env -i PATH="$PATH" HOME="$HOME" K_STATE="$1" K_CALLS="$1.calls" GEN="$GEN" MINT="$MINT" KP="$scratch/k.py" KF="$2" bash -c '
+# run STATE CODE: the library sourced as a deploy sources it, k_ to the stand-in; prints what it printed and rc=
+run() {
+  ( env -i PATH="$PATH" HOME="$HOME" K_STATE="$1" K_CALLS="$1.calls" KP="$KP" ROOT="$PWD" \
+      ${AGENT_KEYS+AGENT_KEYS="$AGENT_KEYS"} bash -c '
       set -euo pipefail
       say() { printf ">> %s\n" "$*"; }
       die() { printf "die: %s\n" "$*"; exit 1; }
       k_() { python3 "$KP" "$*"; }
-      eval "$GEN"; eval "$MINT"
-      identity_mint_settle "$KF"
-      printf "minted=%s\n" "$IDM_MINTED"
-      identity_mint_note "$KF" >"$K_STATE.note"' 2>&1
+      . "$ROOT/lib/identity-mint.sh"
+      '"$2" 2>&1
     printf 'rc=%s\n' "$?" )
 }
+# settle STATE KEYDIR: the mint as the deploy runs it
+settle() { run "$1" 'identity_mint_settle "'"$2"'"; printf "minted=%s\n" "$IDM_MINTED"; identity_mint_note "'"$2"'" >"$K_STATE.note"'; }
+guard() { run "$1" 'identity_mint_guard'; }
 rc_of() { sed -n 's/^rc=//p' <<<"$1" | tail -1; }
+# q evaluates an expression this gate itself writes over the stand-in's own state file, never outside input.
 q() { python3 -c 'import base64,json,sys;s=json.load(open(sys.argv[1]));o=s["objects"];print(eval(sys.argv[2]))' "$@"; }
 data_of() { q "$1" "base64.b64decode(o['$2']['data']['$3']).decode() if '$2' in o else ''"; }
 mode_of() { if stat -c %a "$1" >/dev/null 2>&1; then stat -c %a "$1"; else stat -f %Lp "$1"; fi; }
@@ -372,47 +261,37 @@ secret_in() { # STATE TEXT: 0 when TEXT holds any secret of the cluster's identi
   done
   return 1
 }
+FIXED="felyx drills broker costcrew drills-broker broker-caller"
 
 if [ "$mint_ok" = 1 ]; then
-  S="$scratch/c1.json"; KF="$scratch/agent-key"
+  S="$scratch/c1.json"; KD="$scratch/agent-keys"
   new_cluster "$S" acme.example
-  out="$(settle "$S" "$KF")"
+  out="$(AGENT_KEYS=support-bot settle "$S" "$KD")"
   if [ "$(rc_of "$out")" != 0 ]; then
     fail "an empty cluster was refused by the mint: $(grep '^die' <<<"$out")"
   else
     spec="$(data_of "$S" secret/gateway-client-keys client_keys)"
     felyx="$(data_of "$S" secret/felyx-client-key client_key)"
-    fs="$(tr ',' '\n' <<<"$spec" | grep ':felyx$')"; as="$(tr ',' '\n' <<<"$spec" | grep ':agents$')"
-    [[ "$spec" =~ ^[A-Za-z0-9]{40}:felyx,[A-Za-z0-9]{40}:agents,[A-Za-z0-9]{40}:drills,[A-Za-z0-9]{40}:broker,[A-Za-z0-9]{40}:costcrew,[A-Za-z0-9]{40}:drills-broker,[A-Za-z0-9]{40}:broker-caller$ ]] || fail "the minted Secret does not hold <40>:felyx,<40>:agents,<40>:drills,<40>:broker,<40>:costcrew,<40>:drills-broker,<40>:broker-caller"
-    ds="$(tr ',' '\n' <<<"$spec" | grep ':drills$')"
-    bk="$(tr ',' '\n' <<<"$spec" | grep ':broker$')"
-    cc="$(tr ',' '\n' <<<"$spec" | grep ':costcrew$')"
-    db="$(tr ',' '\n' <<<"$spec" | grep ':drills-broker$')"
-    bc="$(tr ',' '\n' <<<"$spec" | grep ':broker-caller$')"
-    for o in "$fs" "$as" "$ds" "$bk" "$cc"; do
-      [ "${db%:*}" != "${o%:*}" ] && [ "${bc%:*}" != "${o%:*}" ] || fail "drills-broker or broker-caller came out the same secret as another key"
-    done
-    [ "${db%:*}" != "${bc%:*}" ] || fail "drills-broker and broker-caller came out the same secret"
-    [ "$(data_of "$S" secret/drills-broker-key broker_key)" = "${db%:drills-broker}" ] \
+    sec() { tr ',' '\n' <<<"$spec" | sed -n "s/:$1\$//p"; }
+    [[ "$spec" =~ ^[A-Za-z0-9]{40}:felyx,[A-Za-z0-9]{40}:drills,[A-Za-z0-9]{40}:broker,[A-Za-z0-9]{40}:costcrew,[A-Za-z0-9]{40}:drills-broker,[A-Za-z0-9]{40}:broker-caller,[A-Za-z0-9]{40}:agent-support-bot$ ]] \
+      || fail "the minted Secret does not hold <40>:felyx,<40>:drills,<40>:broker,<40>:costcrew,<40>:drills-broker,<40>:broker-caller,<40>:agent-support-bot"
+    [ "$(tr ',' '\n' <<<"$spec" | sed 's/:.*//' | sort -u | wc -l | tr -d ' ')" = 7 ] || fail "two minted keys came out the same secret"
+    [ "$(data_of "$S" secret/drills-broker-key broker_key)" = "$(sec drills-broker)" ] \
       || fail "drills-broker-key does not hold the key gateway-client-keys names drills-broker, so the broker drills would be refused at the gateway's tool-call check"
-    [ "$ds" != "$fs" ] && [ "$ds" != "$as" ] && [ "$ds" != "$bk" ] && [ "$ds" != "$cc" ] || fail "the drills and another key came out the same secret"
-    [ "$bk" != "$fs" ] && [ "$bk" != "$as" ] && [ "$bk" != "$cc" ] || fail "the broker and another key came out the same secret"
-    [ "$cc" != "$fs" ] && [ "$cc" != "$as" ] || fail "the CostCrew crew and another key came out the same secret"
-    [ "$(data_of "$S" secret/drills-client-key client_key)" = "${ds%:drills}" ] \
+    [ "$(data_of "$S" secret/drills-client-key client_key)" = "$(sec drills)" ] \
       || fail "drills-client-key does not hold the key gateway-client-keys binds to the drills, so a drill would be refused 401"
-    [ "$(data_of "$S" secret/broker-taint-key client_key)" = "${bk%:broker}" ] \
+    [ "$(data_of "$S" secret/broker-taint-key client_key)" = "$(sec broker)" ] \
       || fail "broker-taint-key does not hold the key gateway-client-keys binds to the broker, so the broker's taint check would be refused 401"
-    [ "$(data_of "$S" secret/costcrew-client-key client_key)" = "${cc%:costcrew}" ] \
+    [ "$(data_of "$S" secret/costcrew-client-key client_key)" = "$(sec costcrew)" ] \
       || fail "costcrew-client-key does not hold the key gateway-client-keys binds to the CostCrew crew, so the crew would be refused 401"
-    [ "${fs%:felyx}" = "$felyx" ] || fail "felyx-client-key does not hold the key gateway-client-keys binds to felyx, so the console's copilot would be refused"
-    [ "${fs%:felyx}" != "${as%:agents}" ] || fail "Felyx and the agents were given the same secret"
+    [ "$(sec felyx)" = "$felyx" ] || fail "felyx-client-key does not hold the key gateway-client-keys binds to felyx, so the console's copilot would be refused"
     [ "$(q "$S" "o['secret/gateway-client-keys']['metadata'].get('labels',{}).get('taipanbox.dev/identity')")" = minted ] \
       || fail "the minted Secret is not labelled taipanbox.dev/identity=minted, so a re-run cannot tell it from the operator's"
-    if [ -f "$KF" ]; then
-      [ "$(mode_of "$KF")" = 600 ] || fail "the agents' key file is mode $(mode_of "$KF"), not 600: another account could read it"
-      [ "$(cat "$KF")" = "${as%:agents}" ] || fail "the agents' key file does not hold exactly the key bound to agents"
+    if [ -f "$KD/support-bot" ]; then
+      [ "$(mode_of "$KD/support-bot")" = 600 ] || fail "the agent's key file is mode $(mode_of "$KD/support-bot"), not 600: another account could read it"
+      [ "$(cat "$KD/support-bot")" = "$(sec agent-support-bot)" ] || fail "the agent's key file does not hold exactly the key bound to agent-support-bot"
     else
-      fail "the mint wrote no agents' key file for the operator to hand out"
+      fail "the mint wrote no key file for the agent it was asked to key"
     fi
     q "$S" "o['configmap/gateway-identity-map']['data']['identity.json']" >"$scratch/map.json" 2>/dev/null || : >"$scratch/map.json"
     python3 - "$scratch/map.json" acme.example <<'PY' || problems=$((problems + 1))
@@ -424,33 +303,30 @@ except Exception as e:
 td = sys.argv[2]; felyx_id = "agent://%s/genaryx/felyx" % td
 units = {u.get("id") for u in m.get("units", [])}
 keys = {k.get("key_id"): k for k in m.get("keys", [])}
+want = {"felyx": ("console", ["agent://%s/genaryx/felyx" % td]),
+        "drills": ("drills", ["agent://mockryx.local/*"]),
+        "broker": ("broker", ["agent://%s/agents/*" % td]),
+        "costcrew": ("costcrew", ["agent://%s/costcrew/*" % td]),
+        "drills-broker": ("drills", ["agent://mockryx.local/*"]),
+        "broker-caller": ("broker", ["agent://%s/typed-broker" % td]),
+        "agent-support-bot": ("agents", ["agent://%s/agents/support-bot" % td])}
 bad = []
-if set(keys) != {"felyx", "agents", "drills", "broker", "costcrew", "drills-broker", "broker-caller"}:
-    bad.append("the minted map binds key ids %s, not felyx, agents, drills, broker, costcrew, drills-broker and broker-caller" % sorted(keys))
-elif (keys["drills-broker"].get("agents") or []) != ["agent://mockryx.local/*"] or keys["drills-broker"].get("unit") != "drills":
-    bad.append("the minted map binds drills-broker to %s in unit %s, not agent://mockryx.local/* in unit drills" % (keys["drills-broker"].get("agents"), keys["drills-broker"].get("unit")))
-elif (keys["broker-caller"].get("agents") or []) != ["agent://%s/typed-broker" % td] or keys["broker-caller"].get("unit") != "broker":
-    bad.append("the minted map binds broker-caller to %s in unit %s, not exactly agent://%s/typed-broker in unit broker" % (keys["broker-caller"].get("agents"), keys["broker-caller"].get("unit"), td))
-elif (keys["drills"].get("agents") or []) != ["agent://mockryx.local/*"] or keys["drills"].get("unit") != "drills":
-    bad.append("the minted map binds the drills' key to %s in unit %s, not agent://mockryx.local/* in unit drills" % (keys["drills"].get("agents"), keys["drills"].get("unit")))
-elif (keys["broker"].get("agents") or []) != ["agent://%s/*" % td] or keys["broker"].get("unit") != "broker":
-    bad.append("the minted map binds the broker's key to %s in unit %s, not exactly agent://%s/* in unit broker" % (keys["broker"].get("agents"), keys["broker"].get("unit"), td))
-elif (keys["costcrew"].get("agents") or []) != ["agent://%s/costcrew/*" % td] or keys["costcrew"].get("unit") != "costcrew":
-    bad.append("the minted map binds the CostCrew crew's key to %s in unit %s, not exactly agent://%s/costcrew/* in unit costcrew" % (keys["costcrew"].get("agents"), keys["costcrew"].get("unit"), td))
-else:
-    if keys["felyx"].get("agents") != [felyx_id]:
-        bad.append("the minted map binds felyx to %s, not exactly [%s]" % (keys["felyx"].get("agents"), felyx_id))
-    pats = keys["agents"].get("agents") or []
-    if pats != ["agent://%s/agents/*" % td]:
-        bad.append("the minted map binds the agents' key to %s, not [agent://%s/agents/*]" % (pats, td))
-    for p in pats:
-        if p == "*" or p == felyx_id or (p.endswith("*") and felyx_id.startswith(p[:-1])):
-            bad.append("the agents' key may speak as Felyx: its pattern %s matches %s" % (p, felyx_id))
-    for k in keys.values():
-        if k.get("unit") not in units:
-            bad.append("the minted map binds %s to unit %r, which it does not declare" % (k.get("key_id"), k.get("unit")))
-if any("budget_usd_month" in u for u in m.get("units", [])) or m.get("prefixes"):
-    bad.append("the minted map carries a budget or prefixes[]: it binds and attributes, and a budget is the operator's")
+if set(keys) != set(want):
+    bad.append("the minted map binds key ids %s, not %s" % (sorted(keys), sorted(want)))
+for kid, (unit, agents) in want.items():
+    k = keys.get(kid, {})
+    if k.get("unit") != unit or (k.get("agents") or []) != agents:
+        bad.append("the minted map binds %s to %s in unit %s, not %s in unit %s" % (kid, k.get("agents"), k.get("unit"), agents, unit))
+for k in keys.values():
+    if k.get("unit") not in units:
+        bad.append("the minted map binds %s to unit %r, which it does not declare" % (k.get("key_id"), k.get("unit")))
+    if k.get("key_id") != "felyx":
+        for p in k.get("agents") or []:
+            if p == "*" or p == felyx_id or (p.endswith("*") and felyx_id.startswith(p[:-1])):
+                bad.append("%s may speak as Felyx: its pattern %s matches %s" % (k.get("key_id"), p, felyx_id))
+for u in m.get("units", []):
+    if not isinstance(u.get("budget_usd_month"), (int, float)) or u.get("budget_usd_month") <= 0:
+        bad.append("the minted map leaves unit %s with no monthly budget (CLAUDE.md invariant 102)" % u.get("id"))
 for b in bad:
     print("FAIL: " + b)
 sys.exit(1 if bad else 0)
@@ -466,111 +342,101 @@ PY
     [ "$(rolls "$S" genaryx-console)" = 1 ] || fail "the console was rolled $(rolls "$S" genaryx-console) time(s) on a first mint, not once, so it keeps an empty Felyx key"
     if secret_in "$S" "$(cat "$S.calls")"; then fail "a minted secret was on a kubectl command line"; fi
     if secret_in "$S" "$out$(cat "$S.note")"; then fail "a minted secret appears in what the mint printed"; fi
-    grep -qF "$KF" "$S.note" || fail "the closing note does not name the agents' key file, so the operator learns of the change from refused calls"
-    grep -qF 'agent://acme.example/agents/' "$S.note" || fail "the closing note does not say which agent ids the key may speak as"
+    grep -qF "$KD/support-bot" "$S.note" || fail "the closing note does not name the agent's key file, so the operator learns of it from refused calls"
+    grep -qF 'agent://acme.example/agents/support-bot' "$S.note" || fail "the closing note does not say which agent id the key speaks as"
     grep -qF 'x-fuse-key' "$S.note" && grep -qF 'x-fuse-agent-id' "$S.note" || fail "the closing note does not name x-fuse-key and x-fuse-agent-id"
 
     # A re-run writes nothing, rolls nothing and keeps the file.
-    w="$(nwrites "$S")"; cp "$KF" "$KF.before"
-    out="$(settle "$S" "$KF")"
+    w="$(nwrites "$S")"; cp "$KD/support-bot" "$scratch/kf.before"
+    out="$(settle "$S" "$KD")"
     [ "$(rc_of "$out")" = 0 ] || fail "a re-run of a minted cluster was refused: $(grep '^die' <<<"$out")"
     [ "$(nwrites "$S")" = "$w" ] || fail "a re-run of a minted cluster wrote to it, so it rewrites what it was asked to keep"
-    cmp -s "$KF" "$KF.before" || fail "a re-run changed the agents' key file, so every agent holding the old key would be refused"
+    cmp -s "$KD/support-bot" "$scratch/kf.before" || fail "a re-run changed the agent's key file, so the agent holding the old key would be refused"
     [ "$(data_of "$S" secret/gateway-client-keys client_keys)" = "$spec" ] || fail "a re-run minted a new secret over the kept one"
 
-    # A deleted key file and a deleted felyx-client-key come back with the same secret.
-    rm -f "$KF"; drop "$S" secret/felyx-client-key; drop "$S" secret/drills-client-key; drop "$S" secret/broker-taint-key; drop "$S" secret/costcrew-client-key; drop "$S" secret/drills-broker-key
-    out="$(settle "$S" "$KF")"
-    [ "$(cat "$KF" 2>/dev/null)" = "${as%:agents}" ] || fail "a deleted agents' key file did not come back with the same key"
+    # A deleted key file and deleted per-key Secrets come back with the same secret.
+    rm -f "$KD/support-bot"; for s in felyx-client-key drills-client-key broker-taint-key costcrew-client-key drills-broker-key; do drop "$S" "secret/$s"; done
+    out="$(settle "$S" "$KD")"
+    [ "$(cat "$KD/support-bot" 2>/dev/null)" = "$(sec agent-support-bot)" ] || fail "a deleted agent key file did not come back with the same key"
     [ "$(data_of "$S" secret/felyx-client-key client_key)" = "$felyx" ] || fail "a deleted felyx-client-key did not come back with the key the Secret binds to felyx"
     [ "$(rolls "$S" genaryx-console)" = 2 ] || fail "a new felyx-client-key did not roll the console"
-    [ "$(data_of "$S" secret/drills-client-key client_key)" = "${ds%:drills}" ] || fail "a deleted drills-client-key did not come back with the key the Secret binds to the drills"
-    [ "$(data_of "$S" secret/broker-taint-key client_key)" = "${bk%:broker}" ] || fail "a deleted broker-taint-key did not come back with the key the Secret binds to the broker"
-    [ "$(data_of "$S" secret/costcrew-client-key client_key)" = "${cc%:costcrew}" ] || fail "a deleted costcrew-client-key did not come back with the key the Secret binds to the CostCrew crew"
-    [ "$(data_of "$S" secret/drills-broker-key broker_key)" = "${db%:drills-broker}" ] || fail "a deleted drills-broker-key did not come back with the key the Secret names drills-broker"
+    [ "$(data_of "$S" secret/drills-client-key client_key)" = "$(sec drills)" ] || fail "a deleted drills-client-key did not come back with the key the Secret binds to the drills"
+    [ "$(data_of "$S" secret/broker-taint-key client_key)" = "$(sec broker)" ] || fail "a deleted broker-taint-key did not come back with the key the Secret binds to the broker"
+    [ "$(data_of "$S" secret/costcrew-client-key client_key)" = "$(sec costcrew)" ] || fail "a deleted costcrew-client-key did not come back with the key the Secret binds to the CostCrew crew"
+    [ "$(data_of "$S" secret/drills-broker-key broker_key)" = "$(sec drills-broker)" ] || fail "a deleted drills-broker-key did not come back with the key the Secret names drills-broker"
 
     # A moved trust domain rewrites the map alone and rolls the gateway.
     setdomain "$S" other.example
-    out="$(settle "$S" "$KF")"
+    out="$(settle "$S" "$KD")"
     grep -qF '"agent://other.example/genaryx/felyx"' <<<"$(q "$S" "o['configmap/gateway-identity-map']['data']['identity.json']")" \
       || fail "a moved trust domain did not rebind the minted map"
     [ "$(data_of "$S" secret/gateway-client-keys client_keys)" = "$spec" ] || fail "a moved trust domain rewrote the minted secrets"
     [ "$(rolls "$S" tokenfuse-gateway)" = 2 ] || fail "a rebound map did not roll the gateway, so it keeps the map it read at start"
   fi
 
-  # The operator's own Secret: nothing written, no key file.
-  S="$scratch/c2.json"; KF2="$scratch/agent-key-2"
+  # The operator's own Secret: nothing of it written, no key file.
+  S="$scratch/c2.json"; KD2="$scratch/agent-keys-2"
   new_cluster "$S" acme.example
   put_keys "$S" "gate-operator-key-aaaaaaaaaaaaa:treasury" ""
-  out="$(settle "$S" "$KF2")"
-  [ "$(rc_of "$out")" = 0 ] && [ "$(nwrites "$S")" = 0 ] && [ ! -e "$KF2" ] \
-    || fail "a cluster holding the operator's own keys was refused or written to by the mint: $(grep '^die' <<<"$out")"
+  out="$(settle "$S" "$KD2")"
+  [ "$(rc_of "$out")" = 0 ] && [ ! -e "$KD2" ] && [ -z "$(q "$S" '[w for w in s["writes"] if "gateway-client-keys" in w or "gateway-identity-map" in w]' | tr -d '[]')" ] \
+    || fail "a cluster holding the operator's own keys was refused or its keys or map written by the mint: $(grep '^die' <<<"$out")"
   grep -qx 'minted=0' <<<"$out" || fail "a cluster holding the operator's own keys reports minted keys"
 
   refused() { # LABEL NEEDLE STATE
     local out
-    out="$(settle "$3" "$scratch/agent-key-r")"
+    out="$(settle "$3" "$scratch/agent-keys-r")"
     if [ "$(rc_of "$out")" = 0 ]; then
       fail "$1 was accepted"
     elif ! grep -qF -- "$2" <<<"$out"; then
       fail "$1 was refused, but not saying: $2 ($(grep '^die' <<<"$out"))"
     fi
     [ "$(nwrites "$3")" = 0 ] || fail "$1 was refused after the cluster was written to"
-    rm -f "$scratch/agent-key-r"
+    rm -rf "$scratch/agent-keys-r"
   }
   S="$scratch/c3.json"; new_cluster "$S" acme.example
   put "$S" configmap/gateway-identity-map '{"kind":"ConfigMap","metadata":{"name":"gateway-identity-map","resourceVersion":"8"},"data":{"identity.json":"{}","map_path":"/etc/tokenfuse/identity/identity.json"}}'
   refused "a map with no client keys" "has no client keys" "$S"
   S="$scratch/c4.json"; new_cluster "$S" acme.example
-  put_keys "$S" "gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-bbbbbbbbbbbbbbbbbbbbbbbb:agents,gate-cccccccccccccccccccccccc:extra" minted
+  put_keys "$S" "gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-cccccccccccccccccccccccc:extra" minted
   refused "a minted Secret edited by hand" "edited by hand" "$S"
   S="$scratch/c5.json"; new_cluster "$S" 'a b'
   refused "a trust domain that is not a name" "not a name" "$S"
 
-  # A cluster minted before the drills key: the two keys it holds are kept byte for byte,
-  # the drills get their own, and the spec is patched on stdin, never rewritten.
+  # A cluster minted before the drills key, its operator retiring the shared agents key with
+  # AGENT_KEYS=none (invariant 102): Felyx's key is kept byte for byte, the others are added.
   S="$scratch/c6.json"; new_cluster "$S" acme.example
   put_keys "$S" "gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-bbbbbbbbbbbbbbbbbbbbbbbb:agents" minted
-  out="$(settle "$S" "$scratch/agent-key-m")"
+  out="$(AGENT_KEYS=none settle "$S" "$scratch/agent-keys-m")"
   if [ "$(rc_of "$out")" != 0 ]; then
     fail "a minted cluster from before the drills key was refused by the mint: $(grep '^die' <<<"$out")"
   else
     m="$(data_of "$S" secret/gateway-client-keys client_keys)"
-    [[ "$m" == gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-bbbbbbbbbbbbbbbbbbbbbbbb:agents,*:drills,*:broker,*:costcrew,*:drills-broker,*:broker-caller ]] \
-      || fail "the migration changed the Felyx or the agents key, so both would be refused 401: $m"
-    [[ "$m" =~ ,[A-Za-z0-9]{40}:drills,[A-Za-z0-9]{40}:broker,[A-Za-z0-9]{40}:costcrew,[A-Za-z0-9]{40}:drills-broker,[A-Za-z0-9]{40}:broker-caller$ ]] || fail "the migration did not add 40-character drills, broker, CostCrew, drills-broker and broker-caller keys"
+    [[ "$m" =~ ^gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,[A-Za-z0-9]{40}:drills,[A-Za-z0-9]{40}:broker,[A-Za-z0-9]{40}:costcrew,[A-Za-z0-9]{40}:drills-broker,[A-Za-z0-9]{40}:broker-caller$ ]] \
+      || fail "the migration changed the Felyx key or did not add 40-character drills, broker, CostCrew, drills-broker and broker-caller keys: $(tr ',' '\n' <<<"$m" | sed 's/^.*://' | tr '\n' ' ')"
   fi
 
-  # A cluster minted before invariant 85 whose typed door already admits callers: the five keys it
-  # holds are kept byte for byte, broker-caller and drills-broker take the secrets the broker's door
-  # Secret already holds, so nothing that holds them is refused, and drills-broker-key is made.
+  # A cluster minted before invariant 85 whose typed door already admits callers: the keys it
+  # holds are kept byte for byte, broker-caller takes the secret the broker's door Secret already
+  # holds, so nothing that holds it is refused, and drills-broker-key is made.
   S="$scratch/c7.json"; new_cluster "$S" acme.example
   put_keys "$S" "gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-bbbbbbbbbbbbbbbbbbbbbbbb:agents,gate-cccccccccccccccccccccccc:drills,gate-dddddddddddddddddddddddd:broker,gate-eeeeeeeeeeeeeeeeeeeeeeee:costcrew" minted
   put "$S" secret/tokenfuse-mcp-broker-keys "{\"kind\":\"Secret\",\"metadata\":{\"name\":\"tokenfuse-mcp-broker-keys\",\"resourceVersion\":\"7\"},\"data\":{\"TOKENFUSE_MCP_KEYS\":\"$(printf 'gate-kept-caller-ffffffffffffffff:broker-caller' | base64 | tr -d '\n')\"}}"
-  out="$(settle "$S" "$scratch/agent-key-7")"
+  out="$(AGENT_KEYS=none settle "$S" "$scratch/agent-keys-7")"
   if [ "$(rc_of "$out")" != 0 ]; then
     fail "a minted cluster with a typed door from before invariant 85 was refused by the mint: $(grep '^die' <<<"$out")"
   else
     m="$(data_of "$S" secret/gateway-client-keys client_keys)"
-    [[ "$m" == gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-bbbbbbbbbbbbbbbbbbbbbbbb:agents,gate-cccccccccccccccccccccccc:drills,gate-dddddddddddddddddddddddd:broker,gate-eeeeeeeeeeeeeeeeeeeeeeee:costcrew,*:drills-broker,gate-kept-caller-ffffffffffffffff:broker-caller ]] \
-      || fail "the migration did not keep the five keys and take broker-caller from the broker's door Secret, so every caller of the typed door would be refused at the gateway's tool-call check"
-    db="$(tr ',' '\n' <<<"$m" | grep ':drills-broker$')"
-    [ -n "${db%:drills-broker}" ] && [ "$(data_of "$S" secret/drills-broker-key broker_key)" = "${db%:drills-broker}" ] \
+    [[ "$m" == gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-cccccccccccccccccccccccc:drills,gate-dddddddddddddddddddddddd:broker,gate-eeeeeeeeeeeeeeeeeeeeeeee:costcrew,*:drills-broker,gate-kept-caller-ffffffffffffffff:broker-caller ]] \
+      || fail "the migration did not keep the keys and take broker-caller from the broker's door Secret, so every caller of the typed door would be refused at the gateway's tool-call check"
+    db="$(tr ',' '\n' <<<"$m" | sed -n 's/:drills-broker$//p')"
+    [ -n "$db" ] && [ "$(data_of "$S" secret/drills-broker-key broker_key)" = "$db" ] \
       || fail "the migration made no drills-broker-key holding the gateway's drills-broker"
     if secret_in "$S" "$(cat "$S.calls")$out"; then fail "a key was on a kubectl command line or printed by the migration"; fi
   fi
 
   # The guard, before the first apply: the operator's own keys without the two the gateway's list
   # names stop the run with what to add and write nothing; with them, a minted Secret, or none, it passes.
-  guard() { # STATE: identity_mint_guard on the stand-in; prints what it printed and rc=
-    ( env -i PATH="$PATH" HOME="$HOME" K_STATE="$1" K_CALLS="$1.calls" GEN="$GEN" MINT="$MINT" KP="$scratch/k.py" bash -c '
-        set -euo pipefail
-        die() { printf "die: %s\n" "$*"; exit 1; }
-        k_() { python3 "$KP" "$*"; }
-        eval "$GEN"; eval "$MINT"
-        identity_mint_guard' 2>&1
-      printf 'rc=%s\n' "$?" )
-  }
   S="$scratch/g1.json"; new_cluster "$S" acme.example
   put_keys "$S" "gate-operator-key-aaaaaaaaaaaaa:treasury,gate-operator-key-bbbbbbbbbbbbb:drills-broker" ""
   out="$(guard "$S")"
@@ -585,7 +451,7 @@ PY
     S="$scratch/g-$state.json"; new_cluster "$S" acme.example
     case "$state" in
       operator-both) put_keys "$S" "gate-operator-key-aaaaaaaaaaaaa:drills-broker,gate-operator-key-bbbbbbbbbbbbb:broker-caller" "" ;;
-      minted) put_keys "$S" "gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-bbbbbbbbbbbbbbbbbbbbbbbb:agents" minted ;;
+      minted) put_keys "$S" "gate-aaaaaaaaaaaaaaaaaaaaaaaa:felyx,gate-cccccccccccccccccccccccc:drills" minted ;;
     esac
     out="$(guard "$S")"
     [ "$(rc_of "$out")" = 0 ] || fail "the guard stopped a run it has no reason to stop ($state): $(grep '^die' <<<"$out")"
@@ -619,12 +485,12 @@ for f in $launchers; do
   # The bracket keeps this line from reading as a deploy script to deploy-flags-agree.sh.
   apply="$(line_of '^k_ "apply -k /root/stack-k8s/manifest[s]"$')"
   td="$(line_of 'patch cm stack-wiring --type merge')"
-  call="$(line_of '^identity_mint_settle "\$ROOT/agent-key"$')"
+  call="$(line_of '^identity_mint_settle "\$ROOT/agent-keys"$')"
   wait_="$(line_of '^say "waiting for rollouts"$')"
-  noteln="$(line_of '^identity_mint_note "\$ROOT/agent-key"$')"
+  noteln="$(line_of '^identity_mint_note "\$ROOT/agent-keys"$')"
   done_="$(line_of 'Done\.')"
   if [ -z "$src" ] || [ -z "$call" ] || [ -z "$noteln" ]; then
-    fail "$f does not source lib/identity-mint.sh, call identity_mint_settle \"\$ROOT/agent-key\" and print identity_mint_note, so a cluster it deploys has a gateway that waits for keys nobody makes"
+    fail "$f does not source lib/identity-mint.sh, call identity_mint_settle \"\$ROOT/agent-keys\" and print identity_mint_note, so a cluster it deploys has a gateway that waits for keys nobody makes"
     continue
   fi
   if [ -z "$apply" ] || [ -z "$td" ] || [ -z "$wait_" ] || [ -z "$done_" ]; then
@@ -635,11 +501,12 @@ for f in $launchers; do
     || fail "$f calls the mint at line $call, not after its apply ($apply) and its trust-domain patch ($td) and before it waits for rollouts ($wait_): the keys would be bound to the wrong domain, or made after the wait gave up"
   [ "$noteln" -gt "$done_" ] || fail "$f prints the mint's note at line $noteln, before its closing report (line $done_)"
 done
-if ! grep -q '^identity_mint_settle "\$KEYFILE"$' identity/mint.sh 2>/dev/null; then
+if ! grep -q '^identity_mint_settle "\$KEYDIR"$' identity/mint.sh 2>/dev/null; then
   fail "identity/mint.sh does not run the mint, so a cluster applied by hand has no way to its keys"
 fi
-grep -qx 'agent-key' .gitignore || fail ".gitignore does not cover agent-key, the file a deploy writes the agents' key to"
-grep -q '"agent-key"' scripts/no-operator-files-tracked.sh || fail "scripts/no-operator-files-tracked.sh does not refuse a tracked agent-key"
+grep -qx 'agent-keys/' .gitignore || fail ".gitignore does not cover agent-keys/, where a deploy writes each agent's key"
+grep -qx 'agent-key' .gitignore || fail ".gitignore no longer covers agent-key, the file an earlier deploy wrote the shared agents key to"
+grep -q '"agent-keys"' scripts/no-operator-files-tracked.sh || fail "scripts/no-operator-files-tracked.sh does not refuse a tracked file under agent-keys/"
 
 if [ "$problems" -gt 0 ]; then
   echo
@@ -647,6 +514,6 @@ if [ "$problems" -gt 0 ]; then
   exit 1
 fi
 echo "OK: every gateway requires gateway-client-keys and runs strict, the console reads Felyx's own key, and a"
-echo "    deploy given no files mints the seven keys, binds each to its own ids, keeps them on a re-run, rebinds"
-echo "    the map alone when the trust domain moves, leaves the operator's keys alone, writes the agents' key"
-echo "    to a 0600 file and names it, and the pinned gateway image reads the pair."
+echo "    deploy mints the six process keys and one key per agent it is given, binds each to its own ids, keeps them"
+echo "    on a re-run, rebinds the map alone when the trust domain moves, leaves the operator's keys alone, writes"
+echo "    each agent's key to a 0600 file and names it, and the pinned gateway image reads the pair."

@@ -132,6 +132,7 @@ step "VOUCHRYX_ISSUER is unique per site and is the doors' issuer (invariant 99)
 step "the launcher never accepts a peer setting the pinned vouchryx refuses (invariant 99)" "./scripts/vouchryx-reads-what-the-launcher-writes.sh"
 step "the Bedrock door is opt-in and hardened like the first gateway (invariant 100)" "./scripts/bedrock-door-is-hardened.sh"
 step "an agent Job is one run through an in-cluster door, with no provider key (invariant 101)" "./scripts/agent-job-is-one-run.sh"
+step "a key speaks for one agent, every key has a rate and every unit a budget (invariant 102)" "./scripts/keys-speak-for-one-agent.sh"
 step "the teeth shards cover every case once" "./scripts/teeth-shards-cover-every-case.sh"
 
 echo

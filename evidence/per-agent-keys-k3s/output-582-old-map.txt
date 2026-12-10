@@ -1,0 +1,17 @@
+   main be990b6 minted: {"units":[{"id":"console","name":"Felyx, the console copilot"},{"id":"agents","name":"The operator agents"},{"id":"drills","name":"The scheduled drills"},{"id":"broker","name":"The MCP broker"},{"id":"costcrew","name":"The CostCrew crew"}],"keys":[{"key_id":"felyx","unit":"console","agents":["agent://site-a.example/genaryx/felyx"]},{"key_id":"agents","unit":"agents","agents":["agent://site-a.example/agents/*"]},{"key_id":"drills","unit":"drills","agents":["agent://mockryx.local/*"]},{"key_id":"broker","unit":"broker","agents":["agent://site-a.example/*"]},{"key_id":"costcrew","unit":"costcrew","agents":["agent://site-a.example/costcrew/*"]},{"key_id":"drills-broker","unit":"drills","agents":["agent://mockryx.local/*"]},{"key_id":"broker-caller","unit":"broker","agents":["agent://site-a.example/typed-broker"]}]}
+ok   main's map binds one key, agents, to every agent under agents/, with no shared mark
+   #582 |    tokenfuse: WARNING ************************************************
+   #582 |    tokenfuse: WARNING the provider key comes from the caller: this gateway forwards the caller's own provider credential upstream and holds none of its own, so an agent holding a provider key can call the provider around this gateway; set TOKENFUSE_UPSTREAM_KEY_FILE to hold the key here
+   #582 |    tokenfuse: WARNING ************************************************
+   #582 |    tokenfuse: TOKENFUSE_IDENTITY_MAP: TOKENFUSE_IDENTITY_MAP is set but invalid: keys[].key_id "agents" names every agent under "agent://site-a.example/agents/", so whoever holds the key can speak as any of those agents and spend under its identity and budget; bind it to exactly one literal agent id (one key per agent), or add "shared": true to the entry if one key for many agents is intended (invariant 159); refusing to start rather than run with the identity map silently off
+   #582 | die: the pinned gateway (docker.io/library/tokenfuse-582:test) refuses this identity map (its own words are above), so it was not put in force and nothing was applied. Bind each key to exactly one agent, or mark a key that speaks for many agents "shared": true where that is intended, and deploy again (CLAUDE.md invariant 102).
+   #582 | rc=1
+ok   the gateway of tokenfuse #582 refuses main's map at the preflight, in its own words, so a deploy over it stops before anything is applied
+   pinned |    identity map: the pinned gateway (ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71) loads it
+   pinned | rc=0
+ok   the pinned gateway (ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71) loads main's map, which is why main's deploys went green over it
+   #582 new |    identity map: the pinned gateway (docker.io/library/tokenfuse-582:test) loads it
+   #582 new | rc=0
+ok   the gateway of tokenfuse #582 loads the map this tree mints
+
+RUN_EXIT=0

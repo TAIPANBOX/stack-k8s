@@ -80,6 +80,13 @@ spec:
             - name: TOKENFUSE_IDENTITY_MAP
               valueFrom: { configMapKeyRef: { name: gateway-bedrock-identity-map, key: map_path } }
             - { name: TOKENFUSE_IDENTITY_STRICT, value: "enforce" }
+            # The per-key limits, the first gateway's figures from the same ConfigMap (CLAUDE.md invariant 102).
+            - name: TOKENFUSE_KEY_RPS
+              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: key_rps } }
+            - name: TOKENFUSE_KEY_BURST
+              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: key_burst } }
+            - name: TOKENFUSE_KEY_CONCURRENCY
+              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: key_concurrency } }
             - { name: TOKENFUSE_PROFILE, value: "governed" }
             - { name: TOKENFUSE_AGENT_TOKENS, value: "require" }
             # The site's one issuer (CLAUDE.md invariant 99), the audience, the revocation list and vouchryx's key set,

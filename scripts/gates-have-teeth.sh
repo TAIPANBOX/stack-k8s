@@ -1437,7 +1437,7 @@ run_case "static-keys-are-named: the operator's list is read optionally" fail \
 	"$(py 'edit("manifests/10-planes.yaml", "              valueFrom: { configMapKeyRef: { name: gateway-static-keys, key: operator_key_ids } }", "              valueFrom: { configMapKeyRef: { name: gateway-static-keys, key: operator_key_ids, optional: true } }")')" \
 	"OPERATOR_STATIC_KEY_IDS is optional"
 
-TEETH_EDIT_34="$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller,stranger\" }")')"
+TEETH_EDIT_34="$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller,stranger\" }")')"
 run_case "static-keys-are-named: an id that the stack does not mint joins the list" fail \
 	"$SKY" \
 	"$TEETH_EDIT_34" \
@@ -1448,17 +1448,27 @@ run_case "static-keys-are-named: a listed id loses its reason" fail \
 	"$(py 'edit("manifests/10-planes.yaml", "            # static key drills: the scheduled mockryx drills, which cannot sign a DPoP proof.\n", "")')" \
 	"has no \`# static key drills: <reason>\` line"
 
-TEETH_EDIT_35="$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,agents,drills,costcrew,drills-broker,broker-caller\" }")')"
+TEETH_EDIT_35="$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,drills,costcrew,drills-broker,broker-caller\" }")')"
 run_case "static-keys-are-named: a minted key is dropped from the list without a written reason" fail \
 	"$SKY" \
 	"$TEETH_EDIT_35" \
 	"has no \`# not static-listed: broker: <reason>\` line"
 
-TEETH_EDIT_36="$(py 'edit("manifests/10-planes.yaml", "value: \"$(STACK_STATIC_KEY_IDS)$(OPERATOR_STATIC_KEY_IDS)\" }", "value: \"felyx,agents,drills,costcrew,broker\" }")')"
+TEETH_EDIT_36="$(py 'edit("manifests/10-planes.yaml", "value: \"$(STACK_STATIC_KEY_IDS)$(MINTED_AGENT_KEY_IDS)$(OPERATOR_STATIC_KEY_IDS)\" }", "value: \"felyx,drills,costcrew,broker\" }")')"
 run_case "static-keys-are-named: the list is written as a literal instead of the two parts" fail \
 	"$SKY" \
 	"$TEETH_EDIT_36" \
 	"TOKENFUSE_AGENT_TOKENS_STATIC_KEYS must be"
+
+run_case "static-keys-are-named: the shared agents key comes back on the stack's list" fail \
+	"$SKY" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller\" }")')" \
+	"is the shared key retired by invariant 102"
+
+run_case "static-keys-are-named: the minted agents' list is read optionally" fail \
+	"$SKY" \
+	"$(py 'edit("manifests/10-planes.yaml", "              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: agent_key_ids } }", "              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: agent_key_ids, optional: true } }")')" \
+	"MINTED_AGENT_KEY_IDS is not read, not optional"
 
 TEETH_EDIT_37="$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "{ name: TOKENFUSE_MCP_AGENT_TOKENS_STATIC_KEYS, value: \"broker-caller,drills-broker\" }", "{ name: TOKENFUSE_MCP_AGENT_TOKENS_STATIC_KEYS, value: \"broker-caller,drills-broker,agents\" }")')"
 run_case "static-keys-are-named: the broker admits an id outside its own key list" fail \
@@ -2561,6 +2571,16 @@ run_case "identity-files: the gateway loses its identity map setting" fail \
 	"$(py 'edit("manifests/10-planes.yaml", "            - name: TOKENFUSE_IDENTITY_MAP\n              valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-map, key: map_path, optional: true \x7d \x7d\n", "")')" \
 	"sets no TOKENFUSE_IDENTITY_MAP"
 
+# Invariant 102: the MCP broker reads the gateway's map, read only, and never the keys.
+run_case "identity-files: the MCP broker is handed the gateway's client keys" fail \
+	'IDENTITY_SECTIONS=A ./scripts/identity-files-are-checked.sh' \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "              valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-map, key: map_path, optional: true \x7d \x7d\n", "              valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-map, key: map_path, optional: true \x7d \x7d\n            - name: TOKENFUSE_CLIENT_KEYS\n              valueFrom: \x7b secretKeyRef: \x7b name: gateway-client-keys, key: client_keys \x7d \x7d\n")')" \
+	"names gateway-client-keys or gateway-identity-map"
+run_case "identity-files: the MCP broker mounts the gateway's map writable" fail \
+	'IDENTITY_SECTIONS=A ./scripts/identity-files-are-checked.sh' \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: identity, mountPath: /etc/tokenfuse/identity, readOnly: true \x7d\n", "            - \x7b name: identity, mountPath: /etc/tokenfuse/identity \x7d\n")')" \
+	"mounts gateway-identity-map writable"
+
 # Invariant 50 turned this case around: the keys are required, so an optional reference is the fault.
 run_case "identity-files: the client keys become optional" fail \
 	'IDENTITY_SECTIONS=A ./scripts/identity-files-are-checked.sh' \
@@ -3338,7 +3358,7 @@ run_case "teeth-shards-cover-every-case: the CI matrix leaves the last shard out
 	"does not run every shard"
 
 # ---- metered-doors-require-keys (CLAUDE.md invariant 50): the gateway requires its client keys,
-# runs strict, and a deploy given no files mints Felyx's key and the agents' key. The mint is run
+# runs strict, and a deploy given no files mints Felyx's key, the processes' keys and one key per agent. The mint is run
 # against a stand-in cluster; one case reaches the pinned gateway image through identity/up.sh.
 run_case "metered-doors-require-keys: the gateway's client keys become optional" fail \
 	'./scripts/metered-doors-require-keys.sh' \
@@ -3361,25 +3381,25 @@ run_case "metered-doors-require-keys: the console loses Felyx's key" fail \
 	"$(py 'edit("manifests/20-console.yaml", "            - name: GENARYX_COPILOT_FUSE_KEY\n              valueFrom: \x7b secretKeyRef: \x7b name: felyx-client-key, key: client_key, optional: true \x7d \x7d\n", "")')" \
 	"does not read GENARYX_COPILOT_FUSE_KEY from felyx-client-key"
 
-TEETH_EDIT_163="$(py 'edit("lib/identity-mint.sh", "      agents=\"$(gen 40)\" || die \"could not mint the agents\x27 client key\"\n", "      agents=\"$felyx\"\n")')"
-run_case "metered-doors-require-keys: the deploy stops minting the agents' key" fail \
+TEETH_EDIT_163="$(py 'edit("lib/identity-mint.sh", "    if [ -z \"$v\" ]; then v=\"$(gen 40)\" || die \"could not mint the key for agent $n\"; fi\n", "    if [ -z \"$v\" ]; then v=\"$felyx\"; fi\n")')"
+run_case "metered-doors-require-keys: the deploy stops minting an agent's own key" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_163" \
 	"an empty cluster was refused by the mint"
 
-TEETH_EDIT_164="$(py 'edit("lib/identity-mint.sh", "      fi\n      ;;\n    *)\n      case \"$have\" in\n", "      fi\n      agents=\"$(gen 40)\"\n      ;;\n    *)\n      case \"$have\" in\n")')"
-run_case "metered-doors-require-keys: a re-run writes a new agents' key" fail \
+TEETH_EDIT_164="$(py 'edit("lib/identity-mint.sh", "    v=\"$(identity_mint_entry \"$spec\" \"agent-$n\")\"\n    if [ -z \"$v\" ]", "    v=\"\"\n    if [ -z \"$v\" ]")')"
+run_case "metered-doors-require-keys: a re-run writes a new key for an agent" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_164" \
-	"a re-run changed the agents' key file"
+	"a re-run changed the agent's key file"
 
-TEETH_EDIT_165="$(py 'edit("lib/identity-mint.sh", "\"agents\":[\"agent://%s/agents/*\"]", "\"agents\":[\"agent://%s/*\"]")')"
-run_case "metered-doors-require-keys: the agents' key may speak as Felyx" fail \
+TEETH_EDIT_165="$(py 'edit("lib/identity-mint.sh", "\"agents\":[\"agent://%s/agents/*\"]\x7d,\x7b\"key_id\":\"costcrew\"", "\"agents\":[\"agent://%s/*\"]\x7d,\x7b\"key_id\":\"costcrew\"")')"
+run_case "metered-doors-require-keys: the broker's key may speak as Felyx" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_165" \
 	"may speak as Felyx"
 
-TEETH_EDIT_166="$(py 'edit("lib/identity-mint.sh", "  chmod 0600 \"$keyfile\" || die", "  chmod 0644 \"$keyfile\" || die")')"
+TEETH_EDIT_166="$(py 'edit("lib/identity-mint.sh", "      chmod 0600 \"$keydir/$n\" || die", "      chmod 0644 \"$keydir/$n\" || die")')"
 run_case "metered-doors-require-keys: the agent key file is readable by others" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_166" \
@@ -3389,7 +3409,7 @@ TEETH_EDIT_167="$(py 'edit("lib/identity-mint.sh", "      if [ \"$label\" != min
 run_case "metered-doors-require-keys: the operator's own keys are minted over" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_167" \
-	"holding the operator's own keys was refused or written"
+	"holding the operator's own keys was refused or its keys or map written"
 
 TEETH_EDIT_168="$(py 'edit("lib/identity-mint.sh", "          die \"ConfigMap $IDM_CM holds an identity map", "          : \"ConfigMap $IDM_CM holds an identity map")')"
 run_case "metered-doors-require-keys: a map with no keys is accepted" fail \
@@ -3397,31 +3417,31 @@ run_case "metered-doors-require-keys: a map with no keys is accepted" fail \
 	"$TEETH_EDIT_168" \
 	"a map with no client keys was accepted"
 
-TEETH_EDIT_169="$(py 'edit("lib/identity-mint.sh", "        | k_ \"-n $IDM_NS create -f -\" >/dev/null \\\n        || die \"could not create Secret $IDM_SECRET\"", "        >/dev/null; k_ \"-n $IDM_NS create secret generic $IDM_SECRET --from-literal=$IDM_SECRET_KEY=$felyx:felyx,$agents:agents\" >/dev/null \\\n        || die \"could not create Secret $IDM_SECRET\"")')"
+TEETH_EDIT_169="$(py 'edit("lib/identity-mint.sh", "        | k_ \"-n $IDM_NS create -f -\" >/dev/null \\\n        || die \"could not create Secret $IDM_SECRET\"", "        >/dev/null; k_ \"-n $IDM_NS create secret generic $IDM_SECRET --from-literal=$IDM_SECRET_KEY=$newspec\" >/dev/null \\\n        || die \"could not create Secret $IDM_SECRET\"")')"
 run_case "metered-doors-require-keys: a minted secret rides the kubectl command line" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_169" \
 	"on a kubectl command line"
 
-TEETH_EDIT_170="$(py 'edit("lib/identity-mint.sh", "the secret in %s (it is not printed here)\\n\x27 \"$1\"", "%s, the secret in %s\\n\x27 \"$(cat \"$1\")\" \"$1\"")')"
-run_case "metered-doors-require-keys: the closing note prints the agents' key" fail \
+TEETH_EDIT_170="$(py 'edit("lib/identity-mint.sh", "x-fuse-key in %s/%s (it is not printed here)\\n\x27 \"$IDM_DOMAIN\" \"$n\" \"$1\" \"$n\"", "x-fuse-key %s\\n\x27 \"$IDM_DOMAIN\" \"$n\" \"$(cat \"$1/$n\")\"")')"
+run_case "metered-doors-require-keys: the closing note prints an agent's key" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_170" \
 	"appears in what the mint printed"
 
-TEETH_EDIT_171="$(py 'edit("lib/identity-mint.sh", "the secret in %s (it is not printed here)\\n\x27 \"$1\"", "the secret in %s (it is not printed here)\\n\x27 \"the file\"")')"
+TEETH_EDIT_171="$(py 'edit("lib/identity-mint.sh", "x-fuse-key in %s/%s (it is not printed here)\\n\x27 \"$IDM_DOMAIN\" \"$n\" \"$1\" \"$n\"", "x-fuse-key in %s/%s (it is not printed here)\\n\x27 \"$IDM_DOMAIN\" \"$n\" \"the\" \"file\"")')"
 run_case "metered-doors-require-keys: the closing note stops naming the key file" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_171" \
-	"does not name the agents' key file"
+	"does not name the agent's key file"
 
-TEETH_EDIT_172="$(py 'edit("cloud/aws/deploy-aws.sh", "identity_mint_settle \"$ROOT/agent-key\"\n", "")')"
+TEETH_EDIT_172="$(py 'edit("cloud/aws/deploy-aws.sh", "identity_mint_settle \"$ROOT/agent-keys\"\n", "")')"
 run_case "metered-doors-require-keys: a deploy script stops minting" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_172" \
 	"cloud/aws/deploy-aws.sh does not source lib/identity-mint.sh"
 
-TEETH_EDIT_173="$(py 'edit("lib/identity-mint.sh", "\x7b\"key_id\":\"agents\",\"unit\":\"agents\"", "\x7b\"key_id\":\"agent\",\"unit\":\"agents\"")')"
+TEETH_EDIT_173="$(py 'edit("lib/identity-mint.sh", "\x7b\"key_id\":\"broker-caller\",\"unit\":\"broker\"", "\x7b\"key_id\":\"broker-callr\",\"unit\":\"broker\"")')"
 run_case "metered-doors-require-keys: the minted map binds a key id nobody minted" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$TEETH_EDIT_173" \
@@ -3442,7 +3462,7 @@ run_case "metered-doors-require-keys: the mint block is gone" fail \
 run_case "metered-doors-require-keys: the CostCrew crew's key is bound to every agent id, not its analysts" fail \
 	'./scripts/metered-doors-require-keys.sh' \
 	"$(py 'edit("lib/identity-mint.sh", "agent://%s/costcrew/*", "agent://%s/*")')" \
-	"binds the CostCrew crew's key to"
+	"the minted map binds costcrew to"
 
 run_case "metered-doors-require-keys: a comment in the mint library is reworded" pass \
 	'./scripts/metered-doors-require-keys.sh' \
@@ -5655,11 +5675,11 @@ run_case "browser-keeps-its-sandbox: a comment naming the switch" pass \
 BDP=./scripts/broker-drills-pass.sh
 run_case "broker-drills-pass: drills-broker leaves the gateway's list" fail \
 	"$BDP" \
-	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,agents,drills,costcrew,broker,broker-caller\" }")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,drills,costcrew,broker,broker-caller\" }")')" \
 	"does not name drills-broker: the broker asks the gateway"
 run_case "broker-drills-pass: broker-caller leaves the gateway's list (the typed door refused at the tool-call check)" fail \
 	"$BDP" \
-	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,agents,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,agents,drills,costcrew,broker,drills-broker\" }")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"felyx,drills,costcrew,broker,drills-broker,broker-caller\" }", "value: \"felyx,drills,costcrew,broker,drills-broker\" }")')" \
 	"does not name broker-caller: the broker asks the gateway"
 run_case "broker-drills-pass: the broker stops admitting drills-broker" fail \
 	"$BDP" \
@@ -5777,8 +5797,116 @@ run_case "metered-doors-require-keys: the guard lets the operator's keys through
 	"the guard let a run go on"
 run_case "metered-doors-require-keys: drills-broker-key is not made" fail \
 	'./scripts/metered-doors-require-keys.sh' \
-	"$(py 'edit("lib/identity-mint.sh", "        \"$IDM_DBROKER_SECRET\" \"$IDM_NS\" \"$IDM_LABEL\" \"$IDM_DBROKER_KEY\" \"$dbroker\" \\\n        | k_ \"-n $IDM_NS create -f -\" >/dev/null \\\n", "        \"$IDM_DBROKER_SECRET\" \"$IDM_NS\" \"$IDM_LABEL\" \"$IDM_DBROKER_KEY\" \"$dbroker\" \\\n        | cat >/dev/null \\\n")')" \
+	"$(py 'edit("lib/identity-mint.sh", "  idm_key_secret \"$IDM_DBROKER_SECRET\" \"$IDM_DBROKER_KEY\" \"$dbroker\" ", "  : idm_key_secret \"$IDM_DBROKER_SECRET\" \"$IDM_DBROKER_KEY\" \"$dbroker\" ")')" \
 	"drills-broker-key does not hold"
+
+# ---- keys-speak-for-one-agent (CLAUDE.md invariant 102): a minted key speaks for the one agent it names, a
+# shared key is one of four process keys and narrowed, every unit has a monthly budget, every key a rate, each
+# a setting checked before the install, and the pinned gateway reads a map before it is put in force.
+KSO=./scripts/keys-speak-for-one-agent.sh
+run_case "keys-speak-for-one-agent: an agent's own key speaks for every agent under agents/" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "\\\"agents\\\":[\\\"agent://$d/agents/$n\\\"]}", "\\\"agents\\\":[\\\"agent://$d/agents/*\\\"]}")')" \
+	"may speak for more than one agent"
+run_case "keys-speak-for-one-agent: the rule lets a key outside the four be marked shared" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    elif kid not in shared_ok:\n", "    elif False:\n")')" \
+	"accepts a shared mark on felyx"
+run_case "keys-speak-for-one-agent: the broker's key speaks for every agent of the domain again" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "\"agents\":[\"agent://%s/agents/*\"]\x7d,\x7b\"key_id\":\"costcrew\"", "\"agents\":[\"agent://%s/*\"]\x7d,\x7b\"key_id\":\"costcrew\"")')" \
+	"not exactly ['agent://acme.example/agents/*'] marked shared"
+run_case "keys-speak-for-one-agent: the CostCrew key loses its shared mark" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "\x7b\"key_id\":\"costcrew\",\"unit\":\"costcrew\",\"shared\":true,", "\x7b\"key_id\":\"costcrew\",\"unit\":\"costcrew\",")')" \
+	"refuses the map the library mints"
+run_case "keys-speak-for-one-agent: a unit loses its monthly budget" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "\x7b\"id\":\"drills\",\"name\":\"The scheduled drills\",\"budget_usd_month\":%s\x7d", "\x7b\"id\":\"drills\",\"name\":\"The scheduled drills\",\"x\":%s\x7d")')" \
+	"has no monthly budget"
+run_case "keys-speak-for-one-agent: the rule stops asking for budgets" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "        bad.append(\"unit %r has no monthly budget\" % u.get(\"id\"))\n", "        pass\n")')" \
+	"accepts a unit with no monthly budget"
+run_case "keys-speak-for-one-agent: the map loses the prefix that keeps an agent token's unit" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "\"prefixes\":[\x7b\"match\":\"agent://%s/agents/*\",\"unit\":\"agents\"\x7d,", "\"prefixes\":[\x7b\"match\":\"agent://%s/agents/*\",\"unit\":\"console\"\x7d,")')" \
+	"unit_contradicts_map"
+run_case "keys-speak-for-one-agent: the gateway's rate becomes optional" fail \
+	"$KSO" \
+	"$(py 'edit("manifests/10-planes.yaml", "valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-settings, key: key_rps \x7d \x7d", "valueFrom: \x7b configMapKeyRef: \x7b name: gateway-identity-settings, key: key_rps, optional: true \x7d \x7d")')" \
+	"reads TOKENFUSE_KEY_RPS optionally"
+run_case "keys-speak-for-one-agent: the Bedrock door loses its burst" fail \
+	"$KSO" \
+	"$(py 'edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "            - name: TOKENFUSE_KEY_BURST\n", "            - name: TOKENFUSE_KEY_BURSTS\n")')" \
+	"sets TOKENFUSE_KEY_BURST 0 time(s)"
+run_case "keys-speak-for-one-agent: the default rate is dropped" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "IDM_DEFAULT_RPS=2\n", "IDM_DEFAULT_RPS=1000000\n")')" \
+	"the default per-key limits are"
+run_case "keys-speak-for-one-agent: a rate of zero is taken" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "idm_rps_ok()  \x7b idm_num_in \"$1\" 0.001 1000000", "idm_rps_ok()  \x7b idm_num_in \"$1\" 0 1000000")')" \
+	"KEY_RPS=0 was not refused by name"
+run_case "keys-speak-for-one-agent: a budget for a unit nobody mints is taken" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    case \" $IDM_UNITS \" in *\" $u \"*) ;; *) die \"UNIT_BUDGETS names unit", "    case \" $IDM_UNITS \" in *) ;; *) die \"UNIT_BUDGETS names unit")')" \
+	"UNIT_BUDGETS=ghost=1 was not refused by name"
+run_case "keys-speak-for-one-agent: a deploy checks the settings after it installs" fail \
+	"$KSO" \
+	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "identity_settings_check\n", "")')" \
+	"cloud/gcp/deploy-gcp.sh never calls identity_settings_check"
+run_case "keys-speak-for-one-agent: the shared agents key is retired with no AGENT_KEYS" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    if [ -n \"$(identity_mint_entry \"$spec\" agents)\" ] && [ -z \"$\x7bAGENT_KEYS+x\x7d\" ]; then\n", "    if false; then\n")')" \
+	"the guard let a deploy over the shared agents key go on"
+run_case "keys-speak-for-one-agent: a dropped agent stays on the gateway's list" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  idm_settings_settle \"$names\"\n", "  idm_settings_settle \"$names $kept_names\"\n")')" \
+	"the gateway would still admit a dropped agent"
+run_case "keys-speak-for-one-agent: the map is put in force without the pinned gateway reading it" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  [ \"$IDM_PREFLIGHT_DONE\" = 1 ] || identity_map_preflight \"$want\"\n", "  :\n")')" \
+	"the pinned gateway was asked about 0 map(s)"
+run_case "keys-speak-for-one-agent: a refusal by the pinned gateway does not stop the mint" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    refused)\n      printf", "    refused) IDM_PREFLIGHT_DONE=1; return 0 ;;\n    never)\n      printf")')" \
+	"the mint went on when the pinned gateway refused its map"
+run_case "keys-speak-for-one-agent: the preflight runs another image than the gateway's" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "\"image\": img, \"imagePullPolicy\"", "\"image\": \"busybox\", \"imagePullPolicy\"")')" \
+	"not the gateway image manifests/10-planes.yaml pins"
+run_case "keys-speak-for-one-agent: the preflight is given the real keys" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    s=\"$(gen 40)\" || die \"could not make a throwaway key for the preflight\"\n", "    s=\"$(identity_mint_entry \"${newspec:-}\" \"$id\")\"; [ -n \"$s\" ] || s=\"$(gen 40)\"\n")')" \
+	"the preflight pod was given a real client key"
+run_case "keys-speak-for-one-agent: the operator's own map is not asked about before the first apply" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "      [ -z \"$map\" ] || identity_map_preflight \"$map\" ;;", "      [ -z \"$map\" ] || : ;;")')" \
+	"the guard did not ask the pinned gateway about the operator's own map"
+run_case "keys-speak-for-one-agent: the MCP broker is not handed the map" fail \
+	"$KSO" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - name: TOKENFUSE_IDENTITY_MAP\n", "            - name: TOKENFUSE_IDENTITY_MAPS\n")')" \
+	"is not handed the gateway's identity map"
+run_case "keys-speak-for-one-agent: the Bedrock door's key speaks for every agent again" fail \
+	"$KSO" \
+	"$(py 'edit("lib/bedrock-door.sh", "\"agents\":[\"agent://%s/bedrock-door/no-agent\"]", "\"agents\":[\"agent://%s/agents/*\"]")')" \
+	"the Bedrock door's map breaks the rule"
+run_case "keys-speak-for-one-agent: verify.sh stops asking for the per-key limits" fail \
+	"$KSO" \
+	"$(py 'edit("verify.sh", "    ok \"per-key limits: ", "    note \"per-key limits: ")')" \
+	"verify.sh does not check the cluster for 'ok \"per-key limits: '"
+run_case "keys-speak-for-one-agent: security-tests.sh stops probing a key speaking as another agent" fail \
+	"$KSO" \
+	"$(py 'edit("security-tests.sh", "    ok \"a key speaking as another agent is refused", "    note \"a key speaking as another agent is refused")')" \
+	"security-tests.sh does not probe 'ok \"a key speaking as another agent is refused"
+run_case "keys-speak-for-one-agent: the library is gone" fail \
+	"$KSO" \
+	"$(py 'import os; os.remove("lib/identity-mint.sh")')" \
+	"measured NOTHING"
+run_case "keys-speak-for-one-agent: a comment in the library is reworded" pass \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "# The key ids that may carry \"shared\": true, and nothing else", "# The key ids that may carry \"shared\": true and nothing else")')"
 
 # ---- supply-chain hygiene (2026-11-11): CLAUDE.md invariants 86, 87 and 88 ------------------------
 #
@@ -6487,11 +6615,11 @@ run_case "bedrock-door: the bus owner stops making the door's folder" fail \
 	"does not make focus/gateway-bedrock"
 run_case "bedrock-door: the door's map admits a peer site's agents" fail \
 	"$BRD" \
-	"$(py 'edit("lib/bedrock-door.sh", ",\"prefixes\":[\x7b\"match\":\"agent://peer.%s/*\",\"unit\":\"agents\"\x7d]\x7d\x27 \"$1\" \"$1\"", "\x7d\x27 \"$1\"")')" \
+	"$(py 'edit("lib/bedrock-door.sh", ",\x7b\"match\":\"agent://peer.%s/*\",\"unit\":\"agents\"\x7d]\x7d\x27 \"$2\" \"$1\" \"$1\" \"$1\"", "]\x7d\x27 \"$2\" \"$1\" \"$1\"")')" \
 	"a peer site's agent token is admitted to the Bedrock door"
 run_case "bedrock-door: a replaced key does not restart the door" fail \
 	"$BRD" \
-	"$(py 'edit("lib/bedrock-door.sh", "  if [ \"$old_sha\" != \"$key_sha\" ]; then\n", "  if false; then\n")')" \
+	"$(py 'edit("lib/bedrock-door.sh", "  if [ \"$old_sha\" != \"$key_sha\" ] || [ \"$old_set\" != \"$set_sha\" ]; then\n", "  if [ \"$old_set\" != \"$set_sha\" ]; then\n")')" \
 	"a replaced Bedrock key does not move"
 run_case "bedrock-door: the door's manifest is taken away (measured nothing)" fail \
 	"$BRD" \

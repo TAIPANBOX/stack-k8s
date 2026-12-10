@@ -5022,3 +5022,28 @@ restarted nothing, and a hard deadline on a vouchryx still starting); they are h
 Run on a live k3s cluster by `.github/workflows/vouchryx-federation.yml` (`evidence/vouchryx-federation-k3s/`, 2026-12-10): with
 the library from before the fix, a deploy over a key set with no kid ended green while vouchryx refused to start on it, which
 is this entry's whole shape; with the fixed library the same deploy fails, nothing is written, and the vouchryx pod keeps running.
+
+## 172. Every key the launcher minted could speak for many agents, and nothing bounded what one leaked key could spend
+
+**Ours, and fixed.** The cluster runs of 2026-12-10 (finding K1) read the identity map `lib/identity-mint.sh` wrote and the
+gateway's settings, and found three gaps that every gate here passed. The `agents` key spoke for every id under
+`agent://<td>/agents/*`, so one agent's leaked key could act as any other agent and take its policy and its budget; the
+`broker` key spoke for every id under `agent://<td>/*`. No unit of the map had `budget_usd_month`, so a unit's spend had no
+monthly bound, and the gateway ran with no `TOKENFUSE_KEY_RPS`, so a key could call as fast as the upstream answered. The run id
+is the caller's, so a new run id per call stepped round the per-run ceiling too. With fifty keys leaked, that was a spend of
+about USD 2,540 an hour at the measured price, bounded by nothing a deploy set. TokenFuse #582 (its invariant 159) closes the
+gateway half: a key that names more than one agent and is not marked `"shared": true` stops the gateway at start, so the map
+this launcher minted would have stopped every gateway the day that release was pinned.
+
+**Resolved by** invariant 102: one key per agent named in `AGENT_KEYS`, bound to exactly that agent; four process keys marked
+shared and narrowed (the broker's key to `agents/*` alone); a monthly budget on every minted unit and a per-key rate, burst and
+concurrency on the gateway and the Bedrock door, each a setting checked before the install and kept; and the pinned gateway
+loading every map in a one-shot pod before it is put in force, which also makes the launcher work on the current pin and on the
+release that carries #582. The shared `agents` key is retired only when the operator says which agents replace it, because a
+deploy that took it away unasked would refuse every agent that holds it. Red first on `be990b6`:
+`evidence/per-agent-keys-k3s/gate-red-on-be990b6.txt`. Run on a live k3s cluster by `.github/workflows/per-agent-keys.yml`
+(`evidence/per-agent-keys-k3s/`): a key naming another agent refused 403 `identity_mismatch`, a burst refused 429
+`rate_limited`, the unit at its budget refused 402 `unit_budget_exceeded` whatever run id a call named; the same run deploying
+main from before this change goes red on each, and the gateway of TokenFuse #582 refuses the map main minted at the preflight.
+What stays open is upstream: TokenFuse does not assign a run id or bind one to a key, so the run id is still the caller's, and
+the unit budget and the key's rate are what bound a caller that names a new one per call.

@@ -1,0 +1,207 @@
+
+== objects, derived from /home/runner/work/_temp/old's manifests/
+Namespace agent-stack
+PersistentVolumeClaim stack-events
+ConfigMap stack-wiring
+ConfigMap bus-owner
+Job bus-owner
+PersistentVolumeClaim vouchryx-state
+Deployment vouchryx
+Service vouchryx
+NetworkPolicy vouchryx-ingress
+NetworkPolicy gateway-egress-vouchryx
+NetworkPolicy console-egress-vouchryx
+NetworkPolicy wardryx-egress-vouchryx
+NetworkPolicy broker-egress-vouchryx
+NetworkPolicy allow-dns
+Secret stack-keys
+Deployment tokenfuse-gateway
+Service tokenfuse-gateway
+Deployment genaryx-console
+ok   the gateway runs ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71
+ok   the bus owner made the bus
+
+== 1. a fresh deploy: AGENT_KEYS=alpha,beta, KEY_RPS=1, KEY_BURST=2, UNIT_BUDGETS=agents=0.003
+-- deploy: fresh
+   |    created Secret vouchryx-keys (signing.pem, revoke_key); neither value is printed
+   |    created ConfigMap vouchryx-agents with one enrolled agent (agent://site-a.example/agents/operator); its enrolment key is in /tmp/tmp.mbBfjRtGdq/agent-enrol-key (0600, not printed)
+   |    created ConfigMap vouchryx-workload with no workload issuer (agent-tokens/up.sh writes the cluster's own)
+   |    vouchryx issuer: http://vouchryx:4310
+   |    vouchryx is up on the registry written: 1 agent(s), 0 workload issuer(s)
+   |    created ConfigMap gateway-static-keys with an empty operator list (the stack's own keys are on the list in 10-planes.yaml)
+   |    client keys: minted for Felyx and for your agents, in Secret gateway-client-keys (never printed)
+   |    identity map: felyx bound to agent://site-a.example/genaryx/felyx, agents to agent://site-a.example/agents/*
+   | 
+   | Client keys are ON, minted by this deploy because identity/up.sh was given no files.
+   | Your agents now need a key: every call to the gateway carries
+   | 
+   |     x-fuse-key       the secret in /tmp/tmp.mbBfjRtGdq/agent-key (it is not printed here)
+   |     x-fuse-agent-id  an id under agent://site-a.example/agents/, such as agent://site-a.example/agents/support-bot
+   |     x-fuse-run-id    its run, as before
+   | 
+   | A call with no key, or one the gateway does not hold, is refused 401, and the key
+   | speaking as an id outside agents/ is refused 403 identity_mismatch. To read it
+   | again on another machine: kubectl -n agent-stack get secret gateway-client-keys -o jsonpath='{.data.client_keys}' | base64 --decode
+   | (the entry ending :agents). To give each agent its own key and unit, run
+   | identity/up.sh with a keys file and an identity map, both together.
+   exit 0
+ok   the fresh deploy ends green
+FAIL the deploy did not say the pinned gateway loaded the map first
+ok   the gateway and the stand-in console are running on the minted keys
+NAME                                 READY   STATUS        RESTARTS   AGE   IP           NODE            NOMINATED NODE   READINESS GATES
+bus-owner-rvlw5                      0/1     Completed     0          35s   10.42.0.20   runnervm5g69j   <none>           <none>
+genaryx-console-77889f5474-dh8v2     1/1     Running       0          13s   10.42.0.22   runnervm5g69j   <none>           <none>
+tokenfuse-gateway-5fc5565846-tqnnr   1/1     Running       0          13s   10.42.0.23   runnervm5g69j   <none>           <none>
+tokenfuse-gateway-7789bbf7d-l7rnr    1/1     Terminating   0          35s   10.42.0.19   runnervm5g69j   <none>           <none>
+vouchryx-65d8d9874b-hvz22            1/1     Running       0          35s   10.42.0.21   runnervm5g69j   <none>           <none>
+   gateway | client auth: ON (7 key(s)); metered calls must send the `x-fuse-key` header
+   gateway | identity map: ON (5 unit(s), 7 key binding(s)); strict=Enforce
+   gateway | [2m2026-12-10T17:33:08.133074Z[0m [32m INFO[0m [2mtokenfuse[0m[2m:[0m tokenfuse gateway listening [3maddr[0m[2m=[0m0.0.0.0:4100
+   key ids the cluster holds: felyx agents drills broker costcrew drills-broker broker-caller
+FAIL the cluster holds the shared agents key, which may speak for every agent under agents/
+   map | {
+   map |     "units": [
+   map |         {
+   map |             "id": "console",
+   map |             "name": "Felyx, the console copilot"
+   map |         },
+   map |         {
+   map |             "id": "agents",
+   map |             "name": "The operator agents"
+   map |         },
+   map |         {
+   map |             "id": "drills",
+   map |             "name": "The scheduled drills"
+   map |         },
+   map |         {
+   map |             "id": "broker",
+   map |             "name": "The MCP broker"
+   map |         },
+   map |         {
+   map |             "id": "costcrew",
+   map |             "name": "The CostCrew crew"
+   map |         }
+   map |     ],
+   map |     "keys": [
+   map |         {
+   map |             "key_id": "felyx",
+   map |             "unit": "console",
+   map |             "agents": [
+   map |                 "agent://site-a.example/genaryx/felyx"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "agents",
+   map |             "unit": "agents",
+   map |             "agents": [
+   map |                 "agent://site-a.example/agents/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "drills",
+   map |             "unit": "drills",
+   map |             "agents": [
+   map |                 "agent://mockryx.local/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "broker",
+   map |             "unit": "broker",
+   map |             "agents": [
+   map |                 "agent://site-a.example/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "costcrew",
+   map |             "unit": "costcrew",
+   map |             "agents": [
+   map |                 "agent://site-a.example/costcrew/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "drills-broker",
+   map |             "unit": "drills",
+   map |             "agents": [
+   map |                 "agent://mockryx.local/*"
+   map |             ]
+   map |         },
+   map |         {
+   map |             "key_id": "broker-caller",
+   map |             "unit": "broker",
+   map |             "agents": [
+   map |                 "agent://site-a.example/typed-broker"
+   map |             ]
+   map |         }
+   map |     ]
+   map | }
+ok   a port-forward reaches the gateway's Service
+
+== 2. a key speaks for its own agent
+   alpha's key as alpha: 200 -
+ok   alpha's own key is admitted for alpha, under agent tokens required (on the list through the minted settings)
+   alpha's key as beta: 200 -
+FAIL alpha's key naming beta was not refused 403 identity_mismatch: 200 - (a foreign agent id must be refused)
+   alpha's key as Felyx: 403 identity_mismatch
+ok   alpha's key naming Felyx is refused 403 identity_mismatch
+
+== 3. a burst over the per-key rate, with zero spend
+   beta as alpha: 200 -
+   beta as alpha: 200 -
+   beta as alpha: 200 -
+   beta as alpha: 200 -
+   beta as alpha: 200 -
+   beta as alpha: 200 -
+   beta as alpha: 200 -
+   beta as alpha: 200 -
+FAIL 8 calls in quick succession on beta's key were not held to the per-key rate: 0 answered 429 rate_limited, 0 answered 403
+   alpha's key as alpha, during beta's burst: 200 -
+ok   the rate is per key: alpha's key is not held back by beta's burst
+
+== 4. the agents unit at its monthly budget, whatever run id a call names
+   alpha, a new run id per call: 40 calls, 40 answered 200, then: 200 -
+FAIL the agents unit was not held to its monthly budget:      40 200 -;
+   beta's own key, its own run id, same unit: 200 -
+FAIL beta was not refused at the agents unit's budget: 200 -
+
+== 5. a re-run writes nothing and restarts nothing
+-- deploy: again, unchanged
+   |    vouchryx-keys present: the signing key and the revoke key are kept
+   |    ConfigMap vouchryx-agents present: the agent registry is kept
+   |    vouchryx issuer: http://vouchryx:4310
+   |    vouchryx is up on the registry written: 1 agent(s), 0 workload issuer(s)
+   |    ConfigMap gateway-static-keys present: the operator's static-key list is kept
+   | 
+   | Client keys are ON, minted by this deploy because identity/up.sh was given no files.
+   | Your agents now need a key: every call to the gateway carries
+   | 
+   |     x-fuse-key       the secret in /tmp/tmp.mbBfjRtGdq/agent-key (it is not printed here)
+   |     x-fuse-agent-id  an id under agent://site-a.example/agents/, such as agent://site-a.example/agents/support-bot
+   |     x-fuse-run-id    its run, as before
+   | 
+   | A call with no key, or one the gateway does not hold, is refused 401, and the key
+   | speaking as an id outside agents/ is refused 403 identity_mismatch. To read it
+   | again on another machine: kubectl -n agent-stack get secret gateway-client-keys -o jsonpath='{.data.client_keys}' | base64 --decode
+   | (the entry ending :agents). To give each agent its own key and unit, run
+   | identity/up.sh with a keys file and an identity map, both together.
+   exit 0
+ok   the re-run ends green
+ok   the gateway pod is the same one: nothing changed, nothing restarted
+
+== 6. verify.sh's and security-tests.sh's own blocks, against this cluster
+FAIL verify.sh or security-tests.sh has no block to run
+   verify-block | -- client keys and the identity map
+   verify-block | check ok   the gateway runs the identity map ConfigMap gateway-identity-map holds
+   verify-block | check ok   the gateway runs the client keys Secret gateway-client-keys holds
+   verify-block |   nokey 401 unauthorized
+   verify-block |   badkey 401 unauthorized
+   verify-block | check ok   the gateway refuses a call with no client key (401)
+   verify-block | check ok   the gateway refuses a call with an unknown client key (401)
+ok   verify-block: every check passed
+FAIL sec-block: nothing to run
+FAIL verify.sh did not confirm the per-key limits the gateway runs
+FAIL verify.sh did not confirm each key speaks for one agent
+FAIL verify.sh did not confirm a monthly budget on every unit
+FAIL security-tests.sh did not see a key speaking as another agent refused
+FAIL security-tests.sh did not see a burst refused over the per-key rate
+
+RUN_EXIT=1

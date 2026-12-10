@@ -12,9 +12,13 @@
 #
 # The door's client keys and identity map are its own (a unit's month counter lives in one gateway process,
 # tokenfuse docs/20): this settle mints one key, `agents`, in Secret gateway-bedrock-client-keys, and a map
-# that binds agent://<trust domain>/agents/* in unit `agents`, the unit vouchryx enrols the operator's agent
-# in, and names a peer site's namespace there too, so a peer agent's token (unit peer) is refused. Under agent tokens required and no static-key list, the key only anchors the map: the door admits an
-# agent's token alone. A kept key is never rewritten; the map is rebuilt from the trust domain on every run.
+# whose prefixes put agent://<trust domain>/agents/* in unit `agents`, the unit vouchryx enrols the operator's
+# agent in, with the monthly budget UNIT_BUDGETS gives `bedrock` (lib/identity-mint.sh, CLAUDE.md invariant 102),
+# and a peer site's namespace there too, so a peer agent's token (unit peer) is refused. Under agent tokens
+# required and no static-key list, the key only anchors the map and the door admits an agent's token alone, so
+# its entry names exactly one id no agent has (tokenfuse invariant 159: a key entry speaks for one agent). A
+# kept key is never rewritten; the map is rebuilt from the trust domain and the budget on every run. The
+# per-key limits are the first gateway's, from ConfigMap gateway-identity-settings.
 #
 # The callers define die, say and k_ (kubectl, local or on the node, reading stdin). note is defined here
 # when the caller has none.
@@ -23,6 +27,8 @@ if ! declare -F note >/dev/null; then note() { printf '   %s\n' "$*"; }; fi
 # The one secret generator (CLAUDE.md invariant 41), sourced here so a caller cannot reach the mint without it.
 BRD_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
 . "$BRD_ROOT/lib/gen.sh" || return 1
+# The units' budgets and their defaults (CLAUDE.md invariant 102) live in the client keys' library.
+if ! declare -F idm_budget_of >/dev/null; then . "$BRD_ROOT/lib/identity-mint.sh" || return 1; fi
 
 BRD_NS=agent-stack
 BRD_MANIFEST=manifests/61-tokenfuse-gateway-bedrock.yaml
@@ -54,8 +60,19 @@ bedrock_door_check() {
 # their namespace in unit agents, and tokenfuse refuses an agent token whose unit is not one the map names for
 # its subject (403 unit_contradicts_map). The prefix gives no unkeyed caller anything: the door requires a
 # credential on every call. Letting peer agents onto the door is a decision of its own.
+# DOMAIN BUDGET: BUDGET is the unit's monthly budget in US dollars.
 bedrock_door_map() {
-  printf '{"units":[{"id":"agents","name":"The operator agents on the Bedrock door"}],"keys":[{"key_id":"agents","unit":"agents","agents":["agent://%s/agents/*"]}],"prefixes":[{"match":"agent://peer.%s/*","unit":"agents"}]}' "$1" "$1"
+  printf '{"units":[{"id":"agents","name":"The operator agents on the Bedrock door","budget_usd_month":%s}],"keys":[{"key_id":"agents","unit":"agents","agents":["agent://%s/bedrock-door/no-agent"]}],"prefixes":[{"match":"agent://%s/agents/*","unit":"agents"},{"match":"agent://peer.%s/*","unit":"agents"}]}' "$2" "$1" "$1" "$1"
+}
+
+# The door's monthly budget: UNIT_BUDGETS' bedrock as lib/identity-mint.sh resolved it in this run, else the
+# one ConfigMap gateway-identity-settings keeps, else the default there.
+bedrock_door_budget() {
+  local kept v
+  if [ -n "${IDM_BUDGETS:-}" ] && v="$(idm_budget_of "$IDM_BUDGETS" bedrock)"; then printf '%s' "$v"; return 0; fi
+  kept="$(k_ "-n $BRD_NS get configmap gateway-identity-settings --ignore-not-found -o jsonpath='{.data.unit_budgets}'")"     || die "could not read ConfigMap gateway-identity-settings for the Bedrock door's budget"
+  if v="$(idm_budget_of "$kept" bedrock)"; then printf '%s' "$v"; return 0; fi
+  idm_budget_of "$IDM_DEFAULT_BUDGETS" bedrock
 }
 
 bedrock_door_sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
@@ -109,7 +126,7 @@ bedrock_door_identity_settle() {
       secret=""
       note "Bedrock door: client key minted (never printed); it only anchors the map, agents call with their tokens" ;;
   esac
-  map="$(bedrock_door_map "$domain")"
+  map="$(bedrock_door_map "$domain" "$(bedrock_door_budget)")" || die "could not build the Bedrock door's map"
   case "$have" in
     *"configmap/$BRD_MAP_CM"*)
       [ "$(k_ "-n $BRD_NS get configmap $BRD_MAP_CM -o jsonpath='{.data.identity\.json}'")" = "$map" ] || BRD_MAP_CHANGED=1 ;;
@@ -119,7 +136,7 @@ bedrock_door_identity_settle() {
     "$BRD_MAP_CM" "$BRD_NS" "$(printf '%s' "$map" | bedrock_door_sha)" "$esc" "$BRD_MAP_DIR" \
     | k_ "-n $BRD_NS apply -f -" >/dev/null \
     || die "could not write ConfigMap $BRD_MAP_CM"
-  note "Bedrock door: map binds agent://$domain/agents/* in unit agents; a peer site's agents are refused"
+  note "Bedrock door: map puts agent://$domain/agents/* in unit agents (its own monthly budget); a peer site's agents are refused"
 }
 
 # ROOT: after the kustomization. On: the key, the identity, the manifest, then the run's own ceiling,
@@ -142,17 +159,21 @@ bedrock_door_settle() {
   # The door reads its key file and its map once, at start. The key's sha256 (of the Secret's data, never the
   # key in the clear, never an argument) is an annotation on the pod template: a replaced key moves it, which
   # rolls the door; `apply` leaves an annotation the manifest does not name alone.
-  local data key_sha old_sha
+  local data key_sha old_sha set_sha old_set
   data="$(k_ "-n $BRD_NS get secret $BRD_KEY_SECRET -o jsonpath='{.data.bedrock_key}'")" \
     || die "could not read Secret $BRD_KEY_SECRET to see whether the key changed"
   [ -n "$data" ] || die "Secret $BRD_KEY_SECRET holds no bedrock_key"
   key_sha="$(printf '%s' "$data" | bedrock_door_sha)"
   data=""
+  # The per-key limits it reads from gateway-identity-settings, by the same token.
+  set_sha="$(k_ "-n $BRD_NS get configmap gateway-identity-settings -o jsonpath='{.data.key_rps} {.data.key_burst} {.data.key_concurrency}'" | bedrock_door_sha)" \
+    || die "could not read ConfigMap gateway-identity-settings for the Bedrock door's limits"
   old_sha="$(k_ "-n $BRD_NS get deployment $BRD_DEPLOY -o jsonpath='{.spec.template.metadata.annotations.taipanbox\.dev/bedrock-key-sha256}'")" || old_sha=""
-  if [ "$old_sha" != "$key_sha" ]; then
-    k_ "-n $BRD_NS patch deployment $BRD_DEPLOY -p '{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"taipanbox.dev/bedrock-key-sha256\":\"$key_sha\"}}}}}'" >/dev/null \
-      || die "could not roll the Bedrock door onto its key"
-    [ -z "$old_sha" ] || note "Bedrock key: the Secret holds a new key, the door restarted onto it"
+  old_set="$(k_ "-n $BRD_NS get deployment $BRD_DEPLOY -o jsonpath='{.spec.template.metadata.annotations.taipanbox\.dev/identity-settings-sha256}'")" || old_set=""
+  if [ "$old_sha" != "$key_sha" ] || [ "$old_set" != "$set_sha" ]; then
+    k_ "-n $BRD_NS patch deployment $BRD_DEPLOY -p '{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"taipanbox.dev/bedrock-key-sha256\":\"$key_sha\",\"taipanbox.dev/identity-settings-sha256\":\"$set_sha\"}}}}}'" >/dev/null \
+      || die "could not roll the Bedrock door onto its key and limits"
+    [ -z "$old_sha" ] || [ "$old_sha" = "$key_sha" ] || note "Bedrock key: the Secret holds a new key, the door restarted onto it"
   elif [ "$BRD_MAP_CHANGED" = 1 ]; then
     k_ "-n $BRD_NS rollout restart deployment/$BRD_DEPLOY" >/dev/null || die "could not restart the Bedrock door onto its new map"
   fi
