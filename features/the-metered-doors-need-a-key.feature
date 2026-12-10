@@ -8,8 +8,9 @@ Feature: the gateway needs a key, and a deploy mints one when nobody gave it any
   The gateway is the door every metered call goes through. Without client keys it admits anything
   the network lets in, and the agent id on a call is whatever the caller wrote, so one agent can
   speak as another. So the gateway does not start without its keys, its identity map is strict,
-  and a deploy that was given no files mints a key for the console's copilot and one for the
-  operator's agents, each bound to its own agent ids, and never rewrites either.
+  and a deploy that was given no files mints a key for the console's copilot, one for each agent it
+  is told about, and the stack's own process keys, each bound to its own agent ids, and never
+  rewrites one.
 
   Scenario: the gateway's keys become optional
     Given the gateway reads its client keys from a Secret that is not optional
@@ -32,16 +33,16 @@ Feature: the gateway needs a key, and a deploy mints one when nobody gave it any
 
   Scenario: a deploy that was given no files mints the keys
     Given a cluster with no client keys and no map
-    When the mint stops making the agents' key, or a deploy script stops calling the mint
+    When the mint stops making an agent's own key, or a deploy script stops calling the mint
     Then metered-doors-require-keys.sh fails
-    # -> gates-have-teeth.sh "metered-doors-require-keys: the deploy stops minting the agents' key"
+    # -> gates-have-teeth.sh "metered-doors-require-keys: the deploy stops minting an agent's own key"
     # -> gates-have-teeth.sh "metered-doors-require-keys: a deploy script stops minting"
 
   Scenario: a re-run never rewrites a minted key
     Given a cluster whose keys a deploy minted
-    When a re-run writes a new agents' key
+    When a re-run writes a new key for an agent
     Then metered-doors-require-keys.sh fails, because every agent holding the old key would be refused
-    # -> gates-have-teeth.sh "metered-doors-require-keys: a re-run writes a new agents' key"
+    # -> gates-have-teeth.sh "metered-doors-require-keys: a re-run writes a new key for an agent"
 
   Scenario: the operator's own keys are left alone
     Given a cluster whose keys the operator wrote with identity/up.sh
@@ -49,19 +50,19 @@ Feature: the gateway needs a key, and a deploy mints one when nobody gave it any
     Then metered-doors-require-keys.sh fails
     # -> gates-have-teeth.sh "metered-doors-require-keys: the operator's own keys are minted over"
 
-  Scenario: the agents' key cannot speak as the console's copilot
-    Given the map binds the agents' key to the agents namespace
+  Scenario: the broker's key cannot speak as the console's copilot
+    Given the map binds the broker's shared key to the agents namespace alone
     When it is bound to every id in the trust domain
     Then metered-doors-require-keys.sh fails
-    # -> gates-have-teeth.sh "metered-doors-require-keys: the agents' key may speak as Felyx"
+    # -> gates-have-teeth.sh "metered-doors-require-keys: the broker's key may speak as Felyx"
 
-  Scenario: the agents' key is the operator's alone
-    Given the deploy writes the agents' key to a file on the operator's machine and says where
+  Scenario: an agent's key is the operator's alone
+    Given the deploy writes each agent's key to a file on the operator's machine and says where
     When the file is readable by other accounts, the key rides a kubectl command line, the note prints the key, or the note stops naming the file
     Then metered-doors-require-keys.sh fails
     # -> gates-have-teeth.sh "metered-doors-require-keys: the agent key file is readable by others"
     # -> gates-have-teeth.sh "metered-doors-require-keys: a minted secret rides the kubectl command line"
-    # -> gates-have-teeth.sh "metered-doors-require-keys: the closing note prints the agents' key"
+    # -> gates-have-teeth.sh "metered-doors-require-keys: the closing note prints an agent's key"
     # -> gates-have-teeth.sh "metered-doors-require-keys: the closing note stops naming the key file"
 
   Scenario: a map with no keys is refused

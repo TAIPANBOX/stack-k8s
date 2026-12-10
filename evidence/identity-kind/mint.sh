@@ -2,6 +2,10 @@
 # identity/mint.sh against a real API server, from empty. Local only: a kind
 # cluster on this machine's Docker, nothing billed anywhere. CLAUDE.md invariant 50.
 #
+# A record of invariant 50 as it stood on 2026-10-17: two minted keys, one of them the shared
+# `agents` key. Invariant 102 retired that key and added per-key limits and unit budgets; the run
+# that holds today's shape is evidence/per-agent-keys-k3s/run.sh.
+#
 #   ./evidence/identity-kind/mint.sh            # creates kind cluster stack-k8s-mint, deletes it after
 #   KEEP=1 ./evidence/identity-kind/mint.sh     # leaves the cluster up
 #

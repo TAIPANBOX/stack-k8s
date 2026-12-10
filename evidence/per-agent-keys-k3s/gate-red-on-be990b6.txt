@@ -1,0 +1,102 @@
+FAIL: A: manifests/10-planes.yaml sets TOKENFUSE_KEY_RPS 0 time(s) from a ConfigMap, not once: a key with no rate limit is how one leaked key spent USD 51 an hour
+FAIL: A: manifests/10-planes.yaml sets TOKENFUSE_KEY_BURST 0 time(s) from a ConfigMap, not once: a key with no rate limit is how one leaked key spent USD 51 an hour
+FAIL: A: manifests/10-planes.yaml sets TOKENFUSE_KEY_CONCURRENCY 0 time(s) from a ConfigMap, not once: a key with no rate limit is how one leaked key spent USD 51 an hour
+FAIL: A: manifests/61-tokenfuse-gateway-bedrock.yaml sets TOKENFUSE_KEY_RPS 0 time(s) from a ConfigMap, not once: a key with no rate limit is how one leaked key spent USD 51 an hour
+FAIL: A: manifests/61-tokenfuse-gateway-bedrock.yaml sets TOKENFUSE_KEY_BURST 0 time(s) from a ConfigMap, not once: a key with no rate limit is how one leaked key spent USD 51 an hour
+FAIL: A: manifests/61-tokenfuse-gateway-bedrock.yaml sets TOKENFUSE_KEY_CONCURRENCY 0 time(s) from a ConfigMap, not once: a key with no rate limit is how one leaked key spent USD 51 an hour
+FAIL: A: manifests/10-planes.yaml: the gateway's static-key list is '$(STACK_STATIC_KEY_IDS)$(OPERATOR_STATIC_KEY_IDS)', not $(STACK_STATIC_KEY_IDS)$(MINTED_AGENT_KEY_IDS)$(OPERATOR_STATIC_KEY_IDS)
+FAIL: A: manifests/10-planes.yaml does not read MINTED_AGENT_KEY_IDS, not optional, from gateway-identity-settings/agent_key_ids
+FAIL: A: manifests/10-planes.yaml: STACK_STATIC_KEY_IDS still admits the shared `agents` key ('felyx,agents,drills,costcrew,broker,drills-broker,broker-caller')
+FAIL: A: manifests/52-tokenfuse-mcp-broker.yaml is not handed the gateway's identity map (tokenfuse invariant 159 reads it at the broker too)
+FAIL: A: manifests/52-tokenfuse-mcp-broker.yaml does not mount the gateway's identity map at /etc/tokenfuse/identity
+FAIL: A: manifests/52-tokenfuse-mcp-broker.yaml does not hold the broker's key binding at strict=enforce
+FAIL: A: deploy.sh never calls identity_settings_check, so a bad AGENT_KEYS, KEY_RPS or UNIT_BUDGETS is found after the install
+FAIL: A: deploy.sh does not mint into "$ROOT/agent-keys" (identity_mint_settle), one file per agent
+FAIL: A: cloud/gcp/deploy-gcp.sh never calls identity_settings_check, so a bad AGENT_KEYS, KEY_RPS or UNIT_BUDGETS is found after the install
+FAIL: A: cloud/gcp/deploy-gcp.sh does not mint into "$ROOT/agent-keys" (identity_mint_settle), one file per agent
+FAIL: A: cloud/aws/deploy-aws.sh never calls identity_settings_check, so a bad AGENT_KEYS, KEY_RPS or UNIT_BUDGETS is found after the install
+FAIL: A: cloud/aws/deploy-aws.sh does not mint into "$ROOT/agent-keys" (identity_mint_settle), one file per agent
+FAIL: A: .gitignore does not cover agent-keys/, where a deploy writes each agent's key
+FAIL: A: scripts/no-operator-files-tracked.sh does not refuse a tracked file under agent-keys/
+FAIL: A: verify.sh does not check the cluster for 'per-key limits'
+FAIL: A: verify.sh does not check the cluster for 'speaks for one agent'
+FAIL: A: verify.sh does not check the cluster for 'monthly budget'
+FAIL: A: security-tests.sh does not probe 'a key speaking as another agent' on the live gateway
+FAIL: A: security-tests.sh does not probe 'over the per-key rate' on the live gateway
+FAIL: B: the minted map is not JSON: Expecting value: line 1 column 1 (char 0)
+FAIL: B: identity_map_rule refuses the map the library mints: bash: line 7: identity_map_rule: command not found
+FAIL: C: the minted Secret holds the key ids 'felyx agents drills broker costcrew drills-broker broker-caller ', not felyx drills broker costcrew drills-broker broker-caller agent-support-bot agent-recon
+FAIL: C: a minted secret is not 40 letters and digits
+FAIL: C: no key file $SCRATCH/agent-keys/support-bot for agent support-bot
+FAIL: C: no key file $SCRATCH/agent-keys/recon for agent recon
+FAIL: C: the agent-keys directory is mode 600, not 700
+FAIL: C: gateway-identity-settings lists the agent keys '', not ,agent-support-bot,agent-recon, so the gateway would not admit them
+FAIL: C: the default per-key limits are '  ', not 2 10 8 (calls a second, burst, in flight)
+FAIL: C: the map written to the cluster breaks the rule: bash: line 7: identity_map_rule: command not found
+FAIL: C: the written map does not bind agent-recon to exactly agent://acme.example/agents/recon
+FAIL: C: the written map still binds the shared agents key
+FAIL: C: the pinned gateway was asked about 0 map(s) on a fresh mint, not once
+FAIL: C: the map the pinned gateway read is not the map that was written
+FAIL: C: no preflight pod was created
+FAIL: C: the gateway's pod template carries no identity-settings sha256, so a changed limit would restart nothing
+FAIL: C: the closing note does not name each agent's key file and id
+cp: $SCRATCH/agent-keys/recon: Not a directory
+FAIL: C: a re-run changed an agent's key file
+FAIL: C: the gateway would still admit a dropped agent's key (agent_key_ids )
+FAIL: C: KEY_RPS was not kept for the next deploy
+FAIL: C: the budgets kept are '', not the ones set over two runs with the rest at their defaults
+FAIL: C: the map does not carry UNIT_BUDGETS' agents=7
+FAIL: C: KEY_RPS=0 was not refused by name: 
+FAIL: C: KEY_RPS=0 was refused after something was written
+FAIL: C: KEY_RPS=abc was not refused by name: 
+FAIL: C: KEY_RPS=abc was refused after something was written
+FAIL: C: KEY_RPS=1e3 was not refused by name: 
+FAIL: C: KEY_RPS=1e3 was refused after something was written
+FAIL: C: KEY_BURST=0.5 was not refused by name: 
+FAIL: C: KEY_BURST=0.5 was refused after something was written
+FAIL: C: KEY_CONCURRENCY=1.5 was not refused by name: 
+FAIL: C: KEY_CONCURRENCY=1.5 was refused after something was written
+FAIL: C: UNIT_BUDGETS=agents=-1 was not refused by name: 
+FAIL: C: UNIT_BUDGETS=agents=-1 was refused after something was written
+FAIL: C: UNIT_BUDGETS=agents=007 was not refused by name: 
+FAIL: C: UNIT_BUDGETS=agents=007 was refused after something was written
+FAIL: C: UNIT_BUDGETS=ghost=1 was not refused by name: 
+FAIL: C: UNIT_BUDGETS=ghost=1 was refused after something was written
+FAIL: C: UNIT_BUDGETS=agents=1,agents=2 was not refused by name: 
+FAIL: C: UNIT_BUDGETS=agents=1,agents=2 was refused after something was written
+FAIL: C: AGENT_KEYS=Bad was not refused by name: 
+FAIL: C: AGENT_KEYS=Bad was refused after something was written
+FAIL: C: AGENT_KEYS=a,a was not refused by name: 
+FAIL: C: AGENT_KEYS=a,a was refused after something was written
+FAIL: C: AGENT_KEYS=-a was not refused by name: 
+FAIL: C: AGENT_KEYS=-a was refused after something was written
+FAIL: C: AGENT_KEYS= was not refused by name: 
+FAIL: C: AGENT_KEYS= was refused after something was written
+FAIL: C: identity_settings_check, which the launchers run before installing, takes KEY_RPS=0
+FAIL: C: the guard let a deploy over the shared agents key go on with no AGENT_KEYS: rc=0
+FAIL: C: identity/mint.sh's path (the settle alone) retired the shared agents key with no AGENT_KEYS
+FAIL: C: retiring the agents key did not keep every other key byte for byte: felyx agents drills broker costcrew drills-broker broker-caller 
+FAIL: C: retiring the shared agents key was not said
+FAIL: C: the mint went on when the pinned gateway refused its map
+FAIL: C: the gateway's own words were not shown when it refused the map
+FAIL: C: the keys or the map were written although the pinned gateway refused the map
+FAIL: C: the mint went on when the preflight said nothing (nopull)
+FAIL: C: the mint went on when the preflight said nothing (silent)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import base64,json,sys;s=json.load(open(sys.argv[1]));o=s["objects"];print(eval(sys.argv[2]))
+                                                                               ~~~~^^^^^^^^^^^^^
+  File "<string>", line 1, in <module>
+    import base64,json,sys;s=json.load(open(sys.argv[1]));o=s["objects"];print(eval(sys.argv[2]))
+                               ^^^^^^^^^^^^^^^^^^^
+KeyError: 'preflight_maps'
+FAIL: C: the guard did not ask the pinned gateway about the operator's own map
+FAIL: C: the guard let a deploy go on although the pinned gateway refuses the operator's map
+FAIL: C: the per-key limits are not set on a cluster on the operator's keys
+FAIL: D: the Bedrock door's map breaks the rule: bash: line 7: identity_map_rule: command not found
+FAIL: D: the Bedrock door's map carries no monthly budget
+FAIL: D: the Bedrock door's key still speaks for every agent under agents/
+FAIL: D: the Bedrock door's map no longer puts the operator's agents in unit agents
+FAIL: D: the Bedrock door's budget is 'bash: line 7: bedrock_door_budget: command not found', not UNIT_BUDGETS' bedrock as this run resolved it
+
+91 way(s) a key speaks for more agents than it names, or spends without a bound. See CLAUDE.md invariant 102.

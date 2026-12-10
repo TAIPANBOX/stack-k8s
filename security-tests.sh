@@ -663,6 +663,62 @@ case "$pdp_out" in
     note "deny-probe inconclusive, read it by hand: $(printf '%s' "$pdp_out" | grep DENYPROBE || echo none)" ;;
 esac
 
+head_ "11d. a key speaks for its own agent, and is held to its rate"
+# CLAUDE.md invariant 102. The console holds one client key, Felyx's, bound to exactly
+# agent://<td>/genaryx/felyx. a key speaking as another agent is refused 403
+# identity_mismatch; a burst over the per-key rate is refused 429 rate_limited. The gateway
+# answers both before any upstream (its per-key limiter runs before identity, identity before
+# the provider), so nothing here spends. The burst holds Felyx's key back for a few seconds.
+gw_host=tokenfuse-gateway
+[ "$CONSOLE_NS" = "$NS" ] || gw_host="tokenfuse-gateway.$NS"
+sec_td="$(kc get configmap stack-wiring -o jsonpath='{.data.TRAILRYX_TRUST_DOMAIN}' 2>/dev/null)"
+sec_burst="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_burst}' 2>/dev/null)"
+case "$sec_burst" in ""|*[!0-9.]*) sec_burst=10 ;; esac
+sec_n="$(awk -v b="$sec_burst" 'BEGIN { n = int(b) + 8; if (n > 200) n = 200; print n }')"
+sec_out="$(cat <<PY | inpod
+import json, os, urllib.request, urllib.error
+key = os.environ.get('GENARYX_COPILOT_FUSE_KEY', '')
+def ask(i):
+    h = {'content-type': 'application/json', 'x-fuse-key': key, 'x-fuse-run-id': 'security-tests-11d-%d' % i,
+         'x-fuse-agent-id': 'agent://$sec_td/agents/security-probe'}
+    body = b'{"model":"probe","max_tokens":1,"messages":[{"role":"user","content":"probe"}]}'
+    try:
+        r = urllib.request.urlopen(urllib.request.Request('http://$gw_host:4100/v1/messages', data=body, headers=h), timeout=10)
+        return r.status, ''
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b'{}').get('error', {}).get('type', '')
+        except Exception:
+            return e.code, ''
+    except Exception:
+        return 0, ''
+if not key:
+    print('nokey')
+else:
+    for i in range($sec_n):
+        print('%d %s' % ask(i))
+PY
+)"
+if [ -z "$sec_td" ] || [ -z "$sec_out" ]; then
+  note "could not ask the gateway from the console (no trust domain or no answer); skipping the key and rate probes"
+elif [ "$sec_out" = nokey ]; then
+  note "the console holds no client key (felyx-client-key), so the key and rate probes have nothing to send"
+else
+  first="$(head -n 1 <<<"$sec_out")"
+  if [ "$first" = "403 identity_mismatch" ]; then
+    ok "a key speaking as another agent is refused (403 identity_mismatch), before any upstream"
+  else
+    bad "a key speaking as another agent was not refused 403 identity_mismatch: got '$first' (CLAUDE.md invariant 102)"
+  fi
+  n429="$(grep -c '^429 rate_limited$' <<<"$sec_out")"
+  nother="$(grep -vc '^403 identity_mismatch$\|^429 rate_limited$' <<<"$sec_out")"
+  if [ "$n429" -gt 0 ] && [ "$nother" = 0 ]; then
+    ok "a burst of $sec_n calls over the per-key rate: $n429 refused 429 rate_limited, the rest 403, none reached a provider"
+  else
+    bad "a burst of $sec_n calls with one key was not held to the per-key rate: $n429 answered 429 rate_limited, $nother neither 429 nor 403 (CLAUDE.md invariant 102)"
+  fi
+fi
+
 head_ "11c. a plane writes only its own stream, and only the bus owner changes a name on the bus"
 # CLAUDE.md invariant 89, GAPS G3.16, GOTCHAS 164. The probe takes costcrew's identity (uid and group
 # 10003, the bus group 10001) and mounts the bus as every plane does, subPath streams, READ-WRITE: the

@@ -561,6 +561,8 @@ jobs:
         run: ./scripts/bedrock-door-is-hardened.sh
       - name: an agent run as a Job is one run and calls a model only through a door in the cluster (invariant 101)
         run: ./scripts/agent-job-is-one-run.sh
+      - name: a key speaks for one agent, every key has a rate and every unit a budget (invariant 102)
+        run: ./scripts/keys-speak-for-one-agent.sh
 
       # Invariant 49. The teeth run below is split into six shards, and a case
       # that falls in no shard, or in two, changes no exit code. This lists the

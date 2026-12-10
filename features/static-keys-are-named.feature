@@ -43,3 +43,10 @@ Feature: a static client key is admitted only from the named allow-lists
     When the gate reads the manifest
     Then it passes
     # -> gates-have-teeth.sh "static-keys-are-named: a comment naming the list is not a fault"
+
+  Scenario: the key that spoke for every agent stays off the list, and each agent's own key is on it
+    Given the gateway's list is the stack's keys, then the agent keys a deploy minted, then the operator's
+    When the shared agents key comes back on the stack's list, or the minted agents' list is read optionally
+    Then the gate refuses it
+    # -> gates-have-teeth.sh "static-keys-are-named: the shared agents key comes back on the stack's list"
+    # -> gates-have-teeth.sh "static-keys-are-named: the minted agents' list is read optionally"

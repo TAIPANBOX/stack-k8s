@@ -286,17 +286,34 @@ spec:
             # The stack's own static-key allow-list. Each id has the reason it cannot sign a DPoP proof and so keeps
             # its key. scripts/static-keys-are-named.sh reads these lines.
             # static key felyx: the console's copilot (Felyx), which holds its key in felyx-client-key and does not sign.
-            # static key agents: the operator's own agents (Claude Code and similar), as they stood before this release. Move each to an agent token and remove it from the list.
+            # not static-listed: agents: the shared key for every operator agent is retired (CLAUDE.md invariant 102); each agent's own key, agent-<name>, is on MINTED_AGENT_KEY_IDS below.
             # static key drills: the scheduled mockryx drills, which cannot sign a DPoP proof.
             # static key costcrew: the CostCrew analysts' calls through this gateway (costcrew v0.10.0), which do not sign.
             # static key broker: the MCP broker's own key, which it presents for its tool-call check against this gateway.
             # static key drills-broker: the drills' key for the MCP broker, which the broker relays here for the tool-call check of each drill (tokenfuse invariant 118). mockryx does not sign. CLAUDE.md invariant 85.
             # static key broker-caller: the typed door's caller key, which the broker relays here for the tool-call check of each call through that door (tokenfuse invariant 118). It does not sign. CLAUDE.md invariant 85.
-            - { name: STACK_STATIC_KEY_IDS, value: "felyx,agents,drills,costcrew,broker,drills-broker,broker-caller" }
+            - { name: STACK_STATIC_KEY_IDS, value: "felyx,drills,costcrew,broker,drills-broker,broker-caller" }
+            # One key per operator agent the deploy minted (agent-<name>, each bound to exactly that agent), from the
+            # ConfigMap gateway-identity-settings that lib/identity-mint.sh writes on every deploy (CLAUDE.md invariant 102).
+            # ",agent-a,agent-b", or empty when AGENT_KEYS names none.
+            - name: MINTED_AGENT_KEY_IDS
+              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: agent_key_ids } }
             # The operator's own additions, from the ConfigMap gateway-static-keys (lib/static-keys.sh). Empty by default.
             - name: OPERATOR_STATIC_KEY_IDS
               valueFrom: { configMapKeyRef: { name: gateway-static-keys, key: operator_key_ids } }
-            - { name: TOKENFUSE_AGENT_TOKENS_STATIC_KEYS, value: "$(STACK_STATIC_KEY_IDS)$(OPERATOR_STATIC_KEY_IDS)" }
+            - { name: TOKENFUSE_AGENT_TOKENS_STATIC_KEYS, value: "$(STACK_STATIC_KEY_IDS)$(MINTED_AGENT_KEY_IDS)$(OPERATOR_STATIC_KEY_IDS)" }
+            # Per-key limits on the LLM door (CLAUDE.md invariant 102): each principal the door verified (a client key or an
+            # agent token) is held to a rate, a burst and a number of calls in flight, and answered 429 over any of them
+            # before anything is reserved or forwarded. Unset, tokenfuse limits nothing, so one leaked key could call as
+            # fast as the upstream answers (measured 2026-12-10: about USD 51 an hour per key at one call a second). The
+            # figures are KEY_RPS, KEY_BURST and KEY_CONCURRENCY at deploy time, kept in ConfigMap gateway-identity-settings
+            # (defaults 2, 10, 8); never optional, so a gateway without them waits instead of starting unlimited.
+            - name: TOKENFUSE_KEY_RPS
+              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: key_rps } }
+            - name: TOKENFUSE_KEY_BURST
+              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: key_burst } }
+            - name: TOKENFUSE_KEY_CONCURRENCY
+              valueFrom: { configMapKeyRef: { name: gateway-identity-settings, key: key_concurrency } }
             # The delegation verifier (invariant 54): the issuer, the one audience, vouchryx's revocation list (fails closed,
             # at most 60 s old), and the key set the init container above fetched from vouchryx.
             # The site's one issuer (CLAUDE.md invariant 99): VOUCHRYX_ISSUER in ConfigMap vouchryx-federation, which

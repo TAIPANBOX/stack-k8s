@@ -199,6 +199,7 @@ KEYDATA = base64.b64encode(KEY.encode()).decode()
 KEYSHA = hashlib.sha256(KEYDATA.encode()).hexdigest()
 NEWDATA = base64.b64encode(b"BedrockKeyFixtureReplaced0123456789ZZ").decode()
 NEWSHA = hashlib.sha256(NEWDATA.encode()).hexdigest()
+SETSHA = hashlib.sha256(b"2 10 8").hexdigest()
 def run(verb, envs, state):
     with tempfile.TemporaryDirectory() as t:
         keyf = os.path.join(t, "bedrock.key")
@@ -216,7 +217,10 @@ k_() {{
   esac
   case "$*" in
     *"get secret gateway-bedrock-upstream-key -o jsonpath="*) printf '%s' "${{KEYDATA:-{KEYDATA}}}" ;;
+    *"get deployment tokenfuse-gateway-bedrock -o jsonpath="*"identity-settings-sha256"*) printf '%s' "${{OLD_SET_SHA:-}}" ;;
     *"get deployment tokenfuse-gateway-bedrock -o jsonpath="*) printf '%s' "${{OLD_KEY_SHA:-}}" ;;
+    *"get configmap gateway-identity-settings"*"unit_budgets"*) printf '%s' "${{BUDGETS:-}}" ;;
+    *"get configmap gateway-identity-settings"*"key_rps"*) printf '%s' "${{LIMITS:-2 10 8}}" ;;
     *"get secret gateway-bedrock-upstream-key"*) [ "${{HAVE_KEY:-0}}" = 1 ] && echo secret/gateway-bedrock-upstream-key ;;
     *"get secret/gateway-bedrock-client-keys"*)
       [ "${{HAVE_CLIENT:-0}}" = 1 ] && echo secret/gateway-bedrock-client-keys
@@ -265,13 +269,15 @@ if f'"bedrock_key":"{KEY}"' not in stdin:
     fail("on with a key file, Secret gateway-bedrock-upstream-key was not made from it on stdin")
 if not re.search(r'"client_keys":"[A-Za-z0-9]{40}:agents"', stdin):
     fail("on a cluster with no door keys, the settle does not mint the door's client key `agents`")
-if '\\"agents\\":[\\"agent://acme.example/agents/*\\"]' not in stdin or '\\"unit\\":\\"agents\\"' not in stdin:
+if '{\\"match\\":\\"agent://acme.example/agents/*\\",\\"unit\\":\\"agents\\"}' not in stdin:
     fail("the door's map does not bind agent://<trust domain>/agents/* in unit agents")
+if '\\"budget_usd_month\\":100' not in stdin:
+    fail("the door's map does not carry the bedrock unit's default monthly budget, 100 (CLAUDE.md invariant 102)")
 if "name: tokenfuse-gateway-bedrock" not in stdin:
     fail("on, the settle does not apply the door's manifest")
 # peer agents (unit peer, agent://peer.<td>/..., invariant 99) are kept out of the door: tokenfuse refuses an
 # agent token whose unit is not one the map names for its subject (agenttoken.rs, contradiction)
-m = subprocess.run(["bash", "-c", f". ./{LIB}; bedrock_door_map acme.example"], capture_output=True, text=True).stdout
+m = subprocess.run(["bash", "-c", f". ./{LIB}; bedrock_door_map acme.example 100"], capture_output=True, text=True).stdout
 try:
     mp = json.loads(m)
 except Exception:
@@ -292,6 +298,9 @@ if any(matches(p, "agent://peer.acme.example/edge") for k in mp.get("keys", []) 
     fail("a key of the door's map may speak as a peer agent")
 if "agents" not in units_naming("agent://acme.example/agents/operator"):
     fail("the door's map no longer names the operator's agent in unit agents")
+for k in mp.get("keys", []):
+    if k.get("shared") or len(k.get("agents") or []) != 1 or "*" in (k.get("agents") or ["*"])[0]:
+        fail(f"the door's key {k.get('key_id')!r} speaks for {k.get('agents')}, not one literal agent (tokenfuse invariant 159)")
 for u in [k.get("unit") for k in mp.get("keys", [])] + [p.get("unit") for p in mp.get("prefixes", [])]:
     if u not in declared:
         fail(f"the door's map names unit {u!r}, which it does not declare")
@@ -300,7 +309,7 @@ for want in ("TOKENFUSE_MAX_RUN_BUDGET_USD=2.50", "TOKENFUSE_FIREWALL=shadow", "
         fail(f"the run's {want.split('=')[0]} is not moved onto the door, so `apply` leaves it at the manifest's value")
 rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1", "BEDROCK_KEY_FILE": "@KEYFILE"},
                             {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": KEYSHA,
-                             "OLD_MAP": m})
+                             "OLD_SET_SHA": SETSHA, "OLD_MAP": m})
 leaked(out, calls, "a re-run")
 if rc != 0 or " create -f -" in calls:
     fail("a re-run with both Secrets does not keep them")
@@ -308,7 +317,8 @@ if "rollout restart" in calls or "patch deployment" in calls:
     fail("a re-run with the same map and the same key restarts the door")
 # a replaced key: the door reads its key file once, at start, so a new key restarts it, by an annotation
 rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1"},
-                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": KEYSHA, "KEYDATA": NEWDATA, "OLD_MAP": m})
+                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": KEYSHA, "KEYDATA": NEWDATA,
+                             "OLD_SET_SHA": SETSHA, "OLD_MAP": m})
 leaked(out, calls, "a replaced key")
 if not re.search(r"patch deployment tokenfuse-gateway-bedrock .*taipanbox\.dev/bedrock-key-sha256.*" + NEWSHA, calls):
     fail("a replaced Bedrock key does not move the door's taipanbox.dev/bedrock-key-sha256 annotation, so the door keeps the old key")
@@ -320,9 +330,21 @@ if calls.count("rollout restart deployment/tokenfuse-gateway-bedrock") + calls.c
     fail("a new map and a new key annotation in one run restart the door more than once")
 rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1"},
                             {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_MAP": "{}", "TD": "other.example",
-                             "OLD_KEY_SHA": KEYSHA})
+                             "OLD_KEY_SHA": KEYSHA, "OLD_SET_SHA": SETSHA})
 if "rollout restart deployment/tokenfuse-gateway-bedrock" not in calls:
     fail("a new map (the trust domain moved) does not restart the door, which reads its map once")
+# changed per-key limits: the door reads them at start, so they restart it, by an annotation (invariant 102)
+rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1"},
+                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": KEYSHA, "OLD_SET_SHA": SETSHA,
+                             "LIMITS": "5 10 8", "OLD_MAP": m})
+if not re.search(r"patch deployment tokenfuse-gateway-bedrock .*taipanbox\.dev/identity-settings-sha256.*" + hashlib.sha256(b"5 10 8").hexdigest(), calls):
+    fail("changed per-key limits do not move the door's taipanbox.dev/identity-settings-sha256 annotation, so the door keeps the old limits")
+# a budget set for bedrock reaches the door's map
+rc, out, calls, stdin = run("bedrock_door_settle \"$PWD\"", {"WITH_BEDROCK": "1"},
+                            {"HAVE_KEY": "1", "HAVE_CLIENT": "1", "HAVE_MAP": "1", "OLD_KEY_SHA": KEYSHA, "OLD_SET_SHA": SETSHA,
+                             "BUDGETS": "console=50,agents=100,peer=50,drills=10,broker=25,costcrew=50,bedrock=7", "OLD_MAP": m})
+if '\\"budget_usd_month\\":7' not in stdin or "rollout restart deployment/tokenfuse-gateway-bedrock" not in calls:
+    fail("the bedrock budget kept in gateway-identity-settings does not reach the door's map, or the door is not restarted onto it")
 rc, out, calls, stdin = run("bedrock_door_check", {"BEDROCK_KEY_FILE": "@KEYFILE"}, {})
 leaked(out, calls, "the check")
 if rc == 0:

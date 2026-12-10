@@ -1,0 +1,162 @@
+# The client keys the launcher mints, its per-key limits and its unit budgets, against the gateway on a real
+# cluster (CLAUDE.md invariant 102).
+#
+# k3s is installed on the runner, at the version install.sh pins, from the install script checked against the hash
+# lib/verified-fetch.sh pins for it. evidence/per-agent-keys-k3s/run.sh then deploys the gateway as manifests/10
+# ships it, on tokenfuse's stub with no provider behind it, through the launchers' own libraries, and shows on the
+# wire: an agent's own key admitted, the same key naming another agent refused 403, a burst over the per-key rate
+# refused 429, the unit at its monthly budget refused 402 whatever run id a call names, and verify.sh's and
+# security-tests.sh's own blocks passing. Public repository, GitHub's standard runners: nothing is billed.
+#
+# Two more runs, each on an empty cluster: main from before invariant 102 has to go red where its shared key spoke
+# for every agent and nothing held a rate or a budget; and the gateway of tokenfuse #582 (its invariant 159, which
+# refuses a map whose key speaks for more than one agent unless it is marked shared) is built from the commit named
+# below and has to load the map this tree mints, and refuse, at the preflight, the map main minted.
+#
+# Not a gate, and in neither caller: it starts a cluster and builds and pulls images, so it runs when what it
+# measures changes, and by hand. The gate that holds the text is scripts/keys-speak-for-one-agent.sh.
+name: per-agent-keys
+
+on:
+  pull_request:
+    paths:
+      - lib/identity-mint.sh
+      - lib/static-keys.sh
+      - lib/bedrock-door.sh
+      - manifests/10-planes.yaml
+      - manifests/52-tokenfuse-mcp-broker.yaml
+      - verify.sh
+      - security-tests.sh
+      - evidence/per-agent-keys-k3s/**
+      - .github/workflows/per-agent-keys.yml
+  push:
+    branches: [main]
+    paths:
+      - lib/identity-mint.sh
+      - lib/static-keys.sh
+      - lib/bedrock-door.sh
+      - manifests/10-planes.yaml
+      - manifests/52-tokenfuse-mcp-broker.yaml
+      - verify.sh
+      - security-tests.sh
+      - evidence/per-agent-keys-k3s/**
+      - .github/workflows/per-agent-keys.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new commit in a pull request cancels that pull request's older run; a run on
+# main or a tag gets a group of its own and is never cancelled (estate-gates C30).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # main at its last commit before invariant 102: one shared agents key, no per-key rate, no unit budgets.
+  OLD_REF: be990b6
+  # tokenfuse #582, the head this tree's map was checked against (CLAUDE.md invariant 68: a full SHA).
+  TOKENFUSE_582_SHA: 9ef5754b06b3d1202939bf992740383dbcc4e518
+
+jobs:
+  live:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: k3s on this runner, the version install.sh pins, from the verified install script
+        run: ./evidence/per-agent-keys-k3s/k3s-up.sh
+
+      - name: the minted keys, the rate and the budget, against the pinned gateway
+        run: |
+          set -o pipefail
+          ./evidence/per-agent-keys-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output.txt"
+
+      # The control: the same run on a second empty cluster, deploying main as it stood before invariant 102.
+      # It has to go red where one key spoke for every agent and nothing held a rate or a budget.
+      - name: the same run with main from before invariant 102, which has to go red
+        run: |
+          set -uo pipefail
+          kubectl delete namespace agent-stack --wait=true --timeout=300s
+          mkdir -p "$RUNNER_TEMP/old"
+          git archive "$OLD_REF" | tar -x -C "$RUNNER_TEMP/old"
+          rc=0
+          TREE="$RUNNER_TEMP/old" ./evidence/per-agent-keys-k3s/run.sh >"$RUNNER_TEMP/output-old-tree.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/output-old-tree.txt"
+          [ "$rc" -eq 1 ] || { echo "the control ended $rc, not 1 (red): it did not run, or the checks cannot fail"; exit 1; }
+          for want in "RUN_EXIT=1" "FAIL alpha's key naming beta was not refused 403 identity_mismatch" \
+                      "FAIL 8 calls in quick succession on beta's key were not held to the per-key rate" \
+                      "FAIL the agents unit was not held to its monthly budget" \
+                      "FAIL the cluster holds the shared agents key"; do
+            grep -qF -- "$want" "$RUNNER_TEMP/output-old-tree.txt" || { echo "the control did not print: $want"; exit 1; }
+          done
+          echo "the control went red where main at $OLD_REF let one key speak for every agent and held no rate or budget"
+
+      - name: what the cluster held, when the run failed
+        if: failure()
+        run: |
+          kubectl -n agent-stack get pods,configmaps -o wide || true
+          kubectl -n agent-stack describe deployment tokenfuse-gateway | tail -40 || true
+          kubectl -n agent-stack logs deployment/tokenfuse-gateway -c gateway --tail=60 || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: per-agent-keys-k3s-output
+          path: |
+            ${{ runner.temp }}/output.txt
+            ${{ runner.temp }}/output-old-tree.txt
+          if-no-files-found: ignore
+
+  against-582:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: TAIPANBOX/tokenfuse
+          ref: ${{ env.TOKENFUSE_582_SHA }}
+          path: tokenfuse-582
+          persist-credentials: false
+
+      - name: the gateway of tokenfuse #582, built from its commit on this runner
+        run: |
+          set -euo pipefail
+          docker build -t tokenfuse-582:test tokenfuse-582
+          docker save tokenfuse-582:test -o "$RUNNER_TEMP/tokenfuse-582.tar"
+
+      - name: k3s on this runner, the version install.sh pins, from the verified install script
+        run: |
+          ./evidence/per-agent-keys-k3s/k3s-up.sh
+          sudo k3s ctr -n k8s.io images import "$RUNNER_TEMP/tokenfuse-582.tar"
+
+      - name: the map this tree mints, loaded by the gateway of tokenfuse #582
+        run: |
+          set -o pipefail
+          IDM_GATEWAY_IMAGE=docker.io/library/tokenfuse-582:test ./evidence/per-agent-keys-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output-582.txt"
+
+      # The control: main's map, one key for every agent under agents/ and not marked shared, is refused by the
+      # #582 gateway at the preflight, before anything is put in force. main has no preflight, so its own mint
+      # is run first and the map it wrote is then put to this tree's preflight.
+      - name: main's map, refused by the gateway of tokenfuse #582 at this tree's preflight
+        run: ./evidence/per-agent-keys-k3s/old-map-refused.sh docker.io/library/tokenfuse-582:test 2>&1 | tee "$RUNNER_TEMP/output-582-old-map.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: per-agent-keys-582-output
+          path: |
+            ${{ runner.temp }}/output-582.txt
+            ${{ runner.temp }}/output-582-old-map.txt
+          if-no-files-found: ignore

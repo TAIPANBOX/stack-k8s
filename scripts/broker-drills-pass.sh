@@ -164,7 +164,7 @@ for needle, why in (
     (":drills-broker", "mint the drills-broker gateway key"),
     (":broker-caller", "mint the broker-caller gateway key"),
     ("IDM_DBROKER_SECRET=drills-broker-key", "keep the drills' broker key in the Secret drills-broker-key"),
-    ('"key_id":"drills-broker","unit":"drills","agents":["agent://mockryx.local/*"]', "bind drills-broker to agent://mockryx.local/* in unit drills"),
+    ('"key_id":"drills-broker","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]', "bind drills-broker, marked shared, to agent://mockryx.local/* in unit drills"),
     ('"key_id":"broker-caller","unit":"broker","agents":["agent://%s/typed-broker"]', "bind broker-caller to exactly agent://<td>/typed-broker in unit broker"),
     ("identity_mint_guard()", "define the guard that stops a run on the operator's keys before the first apply"),
 ):
@@ -434,7 +434,7 @@ def run_case(label, gw_drop=(), wrong_key=False, overlay=True, mcp_stub=False):
        "chown 0:10001 /v && chmod 2775 /v && : >/v/wardryx.ndjson && chown 65532:10001 /v/wardryx.ndjson && chmod 0640 /v/wardryx.ndjson")
 
     admin, pep = key(), key()
-    gkeys = {i: key() for i in ("felyx", "agents", "drills", "broker", "costcrew", "drills-broker", "broker-caller")}
+    gkeys = {i: key() for i in ("felyx", "drills", "broker", "costcrew", "drills-broker", "broker-caller")}
     spec = ",".join(f"{v}:{k}" for k, v in gkeys.items() if k not in gw_drop)
     # The broker's door Secret, as typed/mode.sh door-secrets mints it from the gateway's keys.
     full = ",".join(f"{v}:{k}" for k, v in gkeys.items())
@@ -476,7 +476,7 @@ def run_case(label, gw_drop=(), wrong_key=False, overlay=True, mcp_stub=False):
         raise RuntimeError(f"wardryx or the stand-in never answered: {last_words(c)} / {last_words(c2)}")
 
     jwks = writefile(f"{label}-jwks.json", JWKS)
-    imap = sh("bash", "-c", 'k_() { :; }; die() { exit 1; }; . lib/identity-mint.sh; identity_mint_map acme.example').stdout
+    imap = sh("bash", "-c", 'k_() { :; }; die() { exit 1; }; . lib/identity-mint.sh; identity_mint_map acme.example "" "$IDM_DEFAULT_BUDGETS"').stdout
     imapf = writefile(f"{label}-identity.json", imap)
     upk = writefile(f"{label}-upstream", "sk-gate-not-a-key")
     taint = writefile(f"{label}-taint", gkeys["broker"])
