@@ -96,7 +96,7 @@ spec:
           volumeMounts: [{ name: delegation-state, mountPath: /var/lib/stack/delegation }]
       containers:
         - name: vouchryx
-          image: ghcr.io/taipanbox/vouchryx:v0.10.0@sha256:6bbd5dd135f203b45b955db0ca58c54cb10f64666e33798a6e869d170858cb5f
+          image: ghcr.io/taipanbox/vouchryx:v0.11.0@sha256:b55adca31d67d76e9899508cd12701af360fbbf425f640f5f06314e630c6e74b
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/vouchryx"]
           env:

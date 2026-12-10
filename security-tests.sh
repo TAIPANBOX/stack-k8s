@@ -674,7 +674,15 @@ gw_host=tokenfuse-gateway
 sec_td="$(kc get configmap stack-wiring -o jsonpath='{.data.TRAILRYX_TRUST_DOMAIN}' 2>/dev/null)"
 sec_burst="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_burst}' 2>/dev/null)"
 case "$sec_burst" in ""|*[!0-9.]*) sec_burst=10 ;; esac
-sec_n="$(awk -v b="$sec_burst" 'BEGIN { n = int(b) + 8; if (n > 200) n = 200; print n }')"
+sec_rps="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_rps}' 2>/dev/null)"
+case "$sec_rps" in ""|*[!0-9.]*) sec_rps=2 ;; esac
+# The bucket can be emptied by a burst of at most 200 calls when it holds at most 192 and refills slowly;
+# with more than that, or a rate over 50 a second, the rate probe is not run and the answer is a note.
+sec_rate_probe="$(awk -v b="$sec_burst" -v r="$sec_rps" 'BEGIN { print (b + 8 <= 200 && r <= 50) ? 1 : 0 }')"
+sec_n="$(awk -v b="$sec_burst" -v p="$sec_rate_probe" 'BEGIN { print (p == 1) ? int(b) + 8 : 1 }')"
+# Without an identity map nothing binds the key to an agent: the first call would not be refused by the
+# gateway and would go on to the provider, which spends. The probe is not sent.
+sec_map="$(kc get configmap gateway-identity-map -o name 2>/dev/null)"
 sec_out="$(cat <<PY | inpod
 import json, os, urllib.request, urllib.error
 key = os.environ.get('GENARYX_COPILOT_FUSE_KEY', '')
@@ -699,7 +707,10 @@ else:
         print('%d %s' % ask(i))
 PY
 )"
-if [ -z "$sec_td" ] || [ -z "$sec_out" ]; then
+if [ -z "$sec_map" ]; then
+  note "no identity map (gateway-identity-map): the keys are not bound to agents here, so the key and rate probes are not sent (they would reach the provider)"
+  sec_out=""
+elif [ -z "$sec_td" ] || [ -z "$sec_out" ]; then
   note "could not ask the gateway from the console (no trust domain or no answer); skipping the key and rate probes"
 elif [ "$sec_out" = nokey ]; then
   note "the console holds no client key (felyx-client-key), so the key and rate probes have nothing to send"
@@ -707,12 +718,16 @@ else
   first="$(head -n 1 <<<"$sec_out")"
   if [ "$first" = "403 identity_mismatch" ]; then
     ok "a key speaking as another agent is refused (403 identity_mismatch), before any upstream"
+  elif [ "$first" = "429 rate_limited" ]; then
+    note "the console's key bucket was already empty (429 rate_limited), so the identity probe was not answered; run this again in a few seconds"
   else
     bad "a key speaking as another agent was not refused 403 identity_mismatch: got '$first' (CLAUDE.md invariant 102)"
   fi
   n429="$(grep -c '^429 rate_limited$' <<<"$sec_out")"
   nother="$(grep -vc '^403 identity_mismatch$\|^429 rate_limited$' <<<"$sec_out")"
-  if [ "$n429" -gt 0 ] && [ "$nother" = 0 ]; then
+  if [ "$sec_rate_probe" != 1 ]; then
+    note "per-key rate $sec_rps a second with a burst of $sec_burst is more than a burst of 200 calls can empty: the rate probe was not run"
+  elif [ "$n429" -gt 0 ] && [ "$nother" = 0 ]; then
     ok "a burst of $sec_n calls over the per-key rate: $n429 refused 429 rate_limited, the rest 403, none reached a provider"
   else
     bad "a burst of $sec_n calls with one key was not held to the per-key rate: $n429 answered 429 rate_limited, $nother neither 429 nor 403 (CLAUDE.md invariant 102)"

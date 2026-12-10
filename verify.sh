@@ -439,9 +439,7 @@ head_ "each key speaks for one agent, per-key limits, a monthly budget per unit"
 # gateway-identity-settings, and the settings' digest on the pod template says the running
 # gateway read the values the ConfigMap holds now. Nothing here spends: the calls that prove the
 # refusals are security-tests.sh section 11d, which the gateway answers before any upstream.
-id_set_on=0
 if kc get configmap gateway-identity-settings -o name >/dev/null 2>&1; then
-  id_set_on=1
   id_rps="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_rps}')"
   id_burst="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_burst}')"
   id_conc="$(kc get configmap gateway-identity-settings -o jsonpath='{.data.key_concurrency}')"
@@ -480,7 +478,7 @@ m = json.loads(base64.b64decode('$id_map_b64'))
 shared_ok = {'drills', 'drills-broker', 'broker', 'costcrew'}
 for k in m.get('keys', []):
     a = k.get('agents') or []
-    one = len(a) == 1 and '*' not in a[0]
+    one = len(a) == 1 and isinstance(a[0], str) and '*' not in a[0] and a[0].startswith('agent://')
     if k.get('key_id') == 'agents':
         print('retired', k.get('key_id'))
     elif one and not k.get('shared'):
@@ -491,7 +489,7 @@ for k in m.get('keys', []):
         print('many', k.get('key_id'))
 for u in m.get('units', []):
     b = u.get('budget_usd_month')
-    print('budget' if isinstance(b, (int, float)) and b > 0 else 'nobudget', u.get('id'))
+    print('budget' if not isinstance(b, bool) and isinstance(b, (int, float)) and b > 0 else 'nobudget', u.get('id'))
 ")"
   id_many="$(awk '$1 == "many" || $1 == "retired" { printf "%s ", $2 }' <<<"$id_rule")"
   id_nob="$(awk '$1 == "nobudget" { printf "%s ", $2 }' <<<"$id_rule")"

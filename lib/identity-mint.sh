@@ -25,16 +25,18 @@
 #   broker         the MCP broker's own key for its tool-call check when it relays an agent
 #                  token: agent://<td>/agents/* (the operator's agents, whose tokens it
 #                  relays; never a peer site's), unit `broker`, SHARED; also in broker-taint-key
-#   drills-broker  the drills' key for the MCP broker, agent://mockryx.local/*, unit `drills`,
+#   drills-broker  the drills' key for the MCP broker, agent://mockryx.local/* and
+#                  agent://ungranted.invalid/rehearsal/* (the id the tool-hold drill sends,
+#                  which no grant names, CLAUDE.md invariant 85), unit `drills`,
 #                  SHARED; also in the Secret drills-broker-key
 #   broker-caller  the typed door's caller key, bound to exactly agent://<td>/typed-broker,
 #                  in unit `broker`; the broker's door Secret holds the same entry
 #
 # "Shared" is tokenfuse's `"shared": true` (its invariant 159): an entry that may speak as
 # more than one agent loads only with it. Only those four carry it, each a process that
-# speaks for many agents and none of them an agent. tokenfuse v1.29.0 ignores the field
-# (its map reader takes unknown fields), so the same map loads on the pin and on the
-# release that requires it. Two prefixes name the units agent tokens carry: agent://<td>/agents/*
+# speaks for many agents and none of them an agent. tokenfuse v1.29.0 and earlier ignore the
+# field (their map reader takes unknown fields) and v1.30.0, the pin, requires it, so the
+# same map loads on both. Two prefixes name the units agent tokens carry: agent://<td>/agents/*
 # in `agents`, which the broker's pattern also matches (tokenfuse refuses an agent token whose
 # unit is not one the map names for its subject, unit_contradicts_map, and without the prefix
 # the broker's unit would be the only one), and agent://peer.<td>/* in `peer`, so a peer
@@ -66,7 +68,7 @@
 # The limits apply on the operator's own keys too; the budgets live in the minted map only
 # (an operator's own map carries its own).
 #
-# A run id is the caller's, in tokenfuse v1.29.0: nothing assigns one and the map cannot
+# A run id is the caller's, in tokenfuse v1.30.0: nothing assigns one and the map cannot
 # bind one. A fresh run id per call escapes the per-run ceiling (invariant 28) and not the
 # unit's monthly budget, which is the bound this file adds for every unit it mints; run
 # ownership (tokenfuse invariant 120) keeps another key out of a run.
@@ -147,7 +149,6 @@ IDM_MAX_AGENTS=64
 IDM_MINTED=0       # 1 when the gateway runs keys this settle minted or kept as minted
 IDM_DOMAIN=""      # the trust domain the minted map names
 IDM_AGENTS=""      # the agent names the minted keys speak for, space separated
-IDM_KEYDIR=""      # where their key files are
 IDM_PREFLIGHT_DONE=0
 IDM_RPS="" IDM_BURST="" IDM_CONCURRENCY="" IDM_BUDGETS=""
 
@@ -273,7 +274,7 @@ identity_mint_map() {
   for n in $2; do
     keys="$keys,{\"key_id\":\"agent-$n\",\"unit\":\"agents\",\"agents\":[\"agent://$d/agents/$n\"]}"
   done
-  printf '{"units":[{"id":"console","name":"Felyx, the console copilot","budget_usd_month":%s},{"id":"agents","name":"The operator agents","budget_usd_month":%s},{"id":"peer","name":"A peer site agents","budget_usd_month":%s},{"id":"drills","name":"The scheduled drills","budget_usd_month":%s},{"id":"broker","name":"The MCP broker","budget_usd_month":%s},{"id":"costcrew","name":"The CostCrew crew","budget_usd_month":%s}],"keys":[{"key_id":"felyx","unit":"console","agents":["agent://%s/genaryx/felyx"]},{"key_id":"drills","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]},{"key_id":"broker","unit":"broker","shared":true,"agents":["agent://%s/agents/*"]},{"key_id":"costcrew","unit":"costcrew","shared":true,"agents":["agent://%s/costcrew/*"]},{"key_id":"drills-broker","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]},{"key_id":"broker-caller","unit":"broker","agents":["agent://%s/typed-broker"]}%s],"prefixes":[{"match":"agent://%s/agents/*","unit":"agents"},{"match":"agent://peer.%s/*","unit":"peer"}]}' \
+  printf '{"units":[{"id":"console","name":"Felyx, the console copilot","budget_usd_month":%s},{"id":"agents","name":"The operator agents","budget_usd_month":%s},{"id":"peer","name":"A peer site agents","budget_usd_month":%s},{"id":"drills","name":"The scheduled drills","budget_usd_month":%s},{"id":"broker","name":"The MCP broker","budget_usd_month":%s},{"id":"costcrew","name":"The CostCrew crew","budget_usd_month":%s}],"keys":[{"key_id":"felyx","unit":"console","agents":["agent://%s/genaryx/felyx"]},{"key_id":"drills","unit":"drills","shared":true,"agents":["agent://mockryx.local/*"]},{"key_id":"broker","unit":"broker","shared":true,"agents":["agent://%s/agents/*"]},{"key_id":"costcrew","unit":"costcrew","shared":true,"agents":["agent://%s/costcrew/*"]},{"key_id":"drills-broker","unit":"drills","shared":true,"agents":["agent://mockryx.local/*","agent://ungranted.invalid/rehearsal/*"]},{"key_id":"broker-caller","unit":"broker","agents":["agent://%s/typed-broker"]}%s],"prefixes":[{"match":"agent://%s/agents/*","unit":"agents"},{"match":"agent://peer.%s/*","unit":"peer"}]}' \
     "$(idm_budget_of "$b" console)" "$(idm_budget_of "$b" agents)" "$(idm_budget_of "$b" peer)" \
     "$(idm_budget_of "$b" drills)" "$(idm_budget_of "$b" broker)" "$(idm_budget_of "$b" costcrew)" \
     "$d" "$d" "$d" "$d" "$keys" "$d" "$d"
@@ -294,7 +295,7 @@ except Exception as e:
 bad = []
 for k in m.get("keys", []):
     kid, agents, shared = k.get("key_id"), k.get("agents"), k.get("shared") is True
-    one = isinstance(agents, list) and len(agents) == 1 and isinstance(agents[0], str) and "*" not in agents[0]
+    one = isinstance(agents, list) and len(agents) == 1 and isinstance(agents[0], str) and "*" not in agents[0] and agents[0].startswith("agent://") and len(agents[0]) > len("agent://")
     if one and not shared:
         continue
     if not shared:
@@ -304,7 +305,8 @@ for k in m.get("keys", []):
     elif not agents or any((not isinstance(a, str)) or a in ("*", "agent://*") for a in agents):
         bad.append("key %r is shared and names no narrower pattern than every agent (%r)" % (kid, agents))
 for u in m.get("units", []):
-    if not isinstance(u.get("budget_usd_month"), (int, float)) or u.get("budget_usd_month") <= 0:
+    b = u.get("budget_usd_month")
+    if isinstance(b, bool) or not isinstance(b, (int, float)) or b <= 0:
         bad.append("unit %r has no monthly budget" % u.get("id"))
 for b in bad:
     print(b)
@@ -488,9 +490,21 @@ identity_mint_guard() {
   for id in drills-broker broker-caller; do
     [ -n "$(identity_mint_entry "$spec" "$id")" ] || missing="$missing $id"
   done
+  # A key of the operator's own called `agents` was on the stack's static list until this release; it no
+  # longer is (invariant 102), so an agent holding it would be refused 401 agent_token_required with no
+  # word. The operator names it on their own list, or gives each agent its own key.
+  if [ -n "$(identity_mint_entry "$spec" agents)" ]; then
+    names="$(k_ "-n $IDM_NS get configmap gateway-static-keys -o jsonpath='{.data.operator_key_ids}'" 2>/dev/null || true)"
+    case ",$names," in
+      *,agents,*|*", agents,"*) ;;
+      *)
+        spec=""
+        die "Secret $IDM_SECRET holds your own key 'agents'. This release no longer admits it as a static key on its own (CLAUDE.md invariant 102), so the agents that hold it would be refused 401 agent_token_required, and nothing was applied. Keep admitting it: add agents to operator_key_ids in ConfigMap gateway-static-keys (the command is in the header of lib/static-keys.sh), and a key that speaks for many agents also needs \"shared\": true in your identity map under tokenfuse v1.30.0 and later; or give each agent its own key with its own id and bind it to that one agent, and deploy again." ;;
+    esac
+  fi
   spec=""
   if [ -n "$missing" ]; then
-    die "Secret $IDM_SECRET holds your own client keys (identity/up.sh), and none for:$missing. This release's gateway admits both as static keys (CLAUDE.md invariant 85), and a gateway whose static-key list names a key it does not hold refuses to start, so nothing was applied. Add each as a line '<secret>:<id>' to your keys file, bind it in your identity map (drills-broker to agent://mockryx.local/* in unit drills, broker-caller to agent://<trust domain>/typed-broker in unit broker), run identity/up.sh with both files, and deploy again. broker-caller's secret is the one your typed door already holds, when it has one. docs/releases/v1.9.0.md, Upgrade item 1, has the commands."
+    die "Secret $IDM_SECRET holds your own client keys (identity/up.sh), and none for:$missing. This release's gateway admits both as static keys (CLAUDE.md invariant 85), and a gateway whose static-key list names a key it does not hold refuses to start, so nothing was applied. Add each as a line '<secret>:<id>' to your keys file, bind it in your identity map (drills-broker to agent://mockryx.local/* and agent://ungranted.invalid/rehearsal/* in unit drills, with \"shared\": true, because one drill process speaks for many ids; broker-caller to exactly agent://<trust domain>/typed-broker in unit broker), run identity/up.sh with both files, and deploy again. broker-caller's secret is the one your typed door already holds, when it has one. docs/releases/v1.9.0.md, Upgrade item 1, has the commands."
   fi
   case "$have" in
     *"configmap/$IDM_CM"*)
@@ -557,7 +571,6 @@ identity_mint_settle() {
   esac
   IDM_DOMAIN="$domain"
   IDM_MINTED=0
-  IDM_KEYDIR="$keydir"
   identity_settings_resolve "$have"
 
   case "$have" in
@@ -566,6 +579,7 @@ identity_mint_settle() {
         || die "could not read the labels of Secret $IDM_SECRET"
       if [ "$label" != minted ]; then
         note "client keys: Secret $IDM_SECRET is the operator's (identity/up.sh), left as it is"
+        [ -z "${AGENT_KEYS+x}" ] || note "AGENT_KEYS is not used on the operator's own keys: identity/up.sh writes those, and its keys file names each agent's key"
         idm_settings_settle ""
         rv="$(k_ "-n $IDM_NS get secret $IDM_SECRET -o jsonpath='{.metadata.resourceVersion}'")" || die "could not read the version of Secret $IDM_SECRET"
         sha=off
@@ -661,7 +675,7 @@ identity_mint_settle() {
           || die "could not update the keys in Secret $IDM_SECRET"
         note "client keys: Secret $IDM_SECRET brought to the keys this release mints (never printed)"
         [ -z "$retired" ] || note "client keys: the shared 'agents' key is retired; an agent that still sends it is refused 401"
-        [ -z "$dropped" ] || note "client keys: no longer minted for: $dropped (AGENT_KEYS); a call with those keys is refused 401"
+        [ -z "$dropped" ] || note "client keys: no longer minted for: $dropped (AGENT_KEYS); a call with those keys is refused 401, and their files under $keydir are left for you to delete"
       fi ;;
     *)
       printf '{"apiVersion":"v1","kind":"Secret","type":"Opaque","metadata":{"name":"%s","namespace":"%s","labels":{"app.kubernetes.io/part-of":"agent-stack","%s":"minted"}},"stringData":{"%s":"%s"}}\n' \

@@ -779,7 +779,7 @@ run_case "gateway-cache-is-off: a subcommand sidecar is not a gateway container"
 # matching container from every manifest kustomization.yaml includes.
 run_case "gateway-cache-is-off: no gateway container left to judge" fail \
 	'./scripts/gateway-cache-is-off.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the"
 
 # The gateway's declassify key (invariant 27). POST /v1/fuse/declassify lifts a
@@ -839,7 +839,7 @@ run_case "declassify-is-keyed: an installer never gives an existing Secret the k
 # Each must say it measured nothing, never OK.
 run_case "declassify-is-keyed: no gateway container left to judge" fail \
 	'./scripts/declassify-is-keyed.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the declassify key"
 
 run_case "declassify-is-keyed: no installer left to read" fail \
@@ -1808,7 +1808,7 @@ run_case "typed-mode-is-honest: a launcher stops forwarding --typed-training" fa
 
 run_case "typed-mode-is-honest: the typryx pin goes back before the wardryx-proxy" fail \
 	'./scripts/typed-mode-is-honest.sh' \
-	"$(py 'edit("manifests/51-typryx.yaml", "image: ghcr.io/taipanbox/typryx:v0.6.1", "image: ghcr.io/taipanbox/typryx:v0.3.0")')" \
+	"$(py 'edit("manifests/51-typryx.yaml", "image: ghcr.io/taipanbox/typryx:v0.7.0", "image: ghcr.io/taipanbox/typryx:v0.3.0")')" \
 	"older than v0.4.0"
 
 run_case "typed-mode-is-honest: a document names a second typryx tag" fail \
@@ -1818,8 +1818,8 @@ run_case "typed-mode-is-honest: a document names a second typryx tag" fail \
 
 run_case "typed-mode-is-honest: the typryx image is no longer named" fail \
 	'./scripts/typed-mode-is-honest.sh' \
-	"$(py 'edit("manifests/51-typryx.yaml", "image: ghcr.io/taipanbox/typryx:v0.6.1", "image: example.invalid/typ:v0.4.0")
-edit("manifests/56-typryx-wardryx-proxy.yaml", "image: ghcr.io/taipanbox/typryx:v0.6.1", "image: example.invalid/typ:v0.4.0")')" \
+	"$(py 'edit("manifests/51-typryx.yaml", "image: ghcr.io/taipanbox/typryx:v0.7.0", "image: example.invalid/typ:v0.4.0")
+edit("manifests/56-typryx-wardryx-proxy.yaml", "image: ghcr.io/taipanbox/typryx:v0.7.0", "image: example.invalid/typ:v0.4.0")')" \
 	"measured nothing about the typryx pin"
 
 run_case "typed-mode-is-honest: a comment in the training section changes" pass \
@@ -1898,8 +1898,8 @@ run_case "run-budget-ceiling-is-set: a comment next to the ceiling changes" pass
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "# The operator\x27s ceiling on a run\x27s budget (tokenfuse v1.5.0,", "# The operator\x27s ceiling on the budget of a run (tokenfuse v1.5.0,")')"
 
-TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
-edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
+TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
 run_case "run-budget-ceiling-is-set: no gateway container left to judge" fail \
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$TEETH_EDIT_68" \
@@ -2042,7 +2042,7 @@ run_case "typed-mode-is-honest: a launcher stops forwarding --typed-risk-signal"
 
 run_case "typed-mode-is-honest: the proxy runs another typryx tag than typryx" fail \
 	'./scripts/typed-mode-is-honest.sh' \
-	"$(py 'edit("manifests/56-typryx-wardryx-proxy.yaml", "image: ghcr.io/taipanbox/typryx:v0.6.1", "image: ghcr.io/taipanbox/typryx:v0.3.0")')" \
+	"$(py 'edit("manifests/56-typryx-wardryx-proxy.yaml", "image: ghcr.io/taipanbox/typryx:v0.7.0", "image: ghcr.io/taipanbox/typryx:v0.3.0")')" \
 	"different tags"
 
 TEETH_EDIT_83="$(py 'edit("manifests/56-typryx-wardryx-proxy.yaml", "args: [\"wardryx-proxy\"]", "args: [\"serve\"]")')"
@@ -3532,7 +3532,7 @@ run_case "broker-blocks-raw-secrets: the broker cannot reach wardryx" fail \
 
 run_case "broker-blocks-raw-secrets: the broker image cannot be pulled" fail \
 	'./scripts/broker-blocks-raw-secrets.sh' \
-	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6abc52ccb8bdc0daf513dbbc4ac20931ac0839bdd6e0a2f7557e6cb71\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c8883588ce6ec93b8ea3686e4412abc3c52c031289030aaa9622b05a3fa\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
 	"could not pull ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag"
 
 run_case "broker-blocks-raw-secrets: no broker left to judge" fail \
@@ -4255,7 +4255,7 @@ run_case "keyryx-release-pins: the witness is left on keyryx v0.1.5" fail \
 	"is not the release pin"
 run_case "keyryx-release-pins: the record seal is left on trailryx-node v1.4.0" fail \
 	'./scripts/keyryx-release-pins.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "trailryx-node:v1.7.0@sha256:a9b7", "trailryx-node:v1.4.0@sha256:a9b7")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "trailryx-node:v1.8.0@sha256:e4b4", "trailryx-node:v1.4.0@sha256:a9b7")')" \
 	"is not the release pin"
 run_case "keyryx-release-pins: one keyryx digest is not the tag's" fail \
 	'./scripts/keyryx-release-pins.sh' \
@@ -4419,7 +4419,7 @@ run_case "tokenfuse-door-origins: the gateway is left on tokenfuse v1.22.0" fail
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the control plane digest is not the release pin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "61d95eeb6c82eaf7e3585e769f15c803f9ed1ae729fe4478d1229db37f81f773", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "feb30de02d9728bf835279b67da66f9df39e3edbc2a4e4d8bb4cea12123c6f1e", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the gateway's list names the broker's origin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
@@ -4576,7 +4576,7 @@ d = json.load(open("images/console-engines.json")); d["lag"]["wardryx"] = "no re
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c6", "ghcr.io/taipanbox/tokenfuse:v1.29.0@sha256:3a3cf0c5")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c88", "ghcr.io/taipanbox/tokenfuse:v1.30.0@sha256:93fe7c87")')" \
 	"name 2 references for ghcr.io/taipanbox/tokenfuse"
 run_case "console-engines: one console reference moves alone" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -5808,6 +5808,66 @@ run_case "keys-speak-for-one-agent: an agent's own key speaks for every agent un
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "\\\"agents\\\":[\\\"agent://$d/agents/$n\\\"]}", "\\\"agents\\\":[\\\"agent://$d/agents/*\\\"]}")')" \
 	"may speak for more than one agent"
+run_case "keys-speak-for-one-agent: the rule takes any literal as one agent" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", " and agents[0].startswith(\"agent://\") and len(agents[0]) > len(\"agent://\")", "")')" \
+	"a literal that is not an agent id"
+run_case "keys-speak-for-one-agent: the rule takes true as a budget" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    if isinstance(b, bool) or not isinstance(b, (int, float)) or b <= 0:", "    if not isinstance(b, (int, float)) or b <= 0:")')" \
+	"true as a monthly budget"
+run_case "keys-speak-for-one-agent: the guard on a minted cluster stops running the pinned gateway's preflight" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    identity_map_preflight \"$(identity_mint_map \"$domain\" \"$names\" \"$IDM_BUDGETS\")\"\n    return 0", "    return 0")')" \
+	"no preflight before the first apply"
+run_case "keys-speak-for-one-agent: a changed limit no longer rolls the gateway" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "if [ \"$t\" != \"$1 $2 $IDM_SETTINGS_SHA\" ]; then", "if [ \"${t% *}\" != \"$1 $2\" ]; then")')" \
+	"did not roll the gateway exactly once"
+run_case "keys-speak-for-one-agent: a changed map no longer rolls the MCP broker" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    if [ \"$t\" != \"$1\" ]; then\n      k_ \"-n $IDM_NS patch deployment tokenfuse-mcp-broker", "    if false; then\n      k_ \"-n $IDM_NS patch deployment tokenfuse-mcp-broker")')" \
+	"MCP broker exactly once"
+run_case "keys-speak-for-one-agent: two keys with one secret are accepted" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "[ \"$dup\" = 0 ] ||", "true ||")')" \
+	"share one secret"
+run_case "keys-speak-for-one-agent: a hand-edited key_rps of 0 is accepted" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "idm_rps_ok \"$IDM_RPS\" && idm_burst_ok", "true && idm_burst_ok")')" \
+	"kept key_rps of 0"
+run_case "keys-speak-for-one-agent: the most agents is a hundred thousand" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "IDM_MAX_AGENTS=64", "IDM_MAX_AGENTS=100000")')" \
+	"65 agents was not refused"
+run_case "keys-speak-for-one-agent: the operator's own agents key is dropped in silence" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  if [ -n \"$(identity_mint_entry \"$spec\" agents)\" ]; then\n    names=", "  if false; then\n    names=")')" \
+	"would be refused 401 with no word"
+run_case "keys-speak-for-one-agent: identity/up.sh leaves the minted agent key ids on the list" fail \
+	"$KSO" \
+	"$(py 'edit("identity/up.sh", "\"data\":{\"agent_key_ids\":\"\"}", "\"data\":{\"agent_key_ids\":\"x\"}")')" \
+	"does not empty agent_key_ids"
+run_case "keys-speak-for-one-agent: the rate verdict of security-tests 11d is always ok" fail \
+	"$KSO" \
+	"$(py 'edit("security-tests.sh", "  elif [ \"$n429\" -gt 0 ] && [ \"$nother\" = 0 ]; then\n    ok \"a burst", "  elif true; then\n    ok \"a burst")')" \
+	"rate verdict"
+run_case "keys-speak-for-one-agent: security-tests 11d sends the probe with no identity map" fail \
+	"$KSO" \
+	"$(py 'edit("security-tests.sh", "if [ -z \"$sec_map\" ]; then", "if false; then")')" \
+	"with no identity map"
+run_case "keys-speak-for-one-agent: verify.sh stops failing a minted unit with no budget" fail \
+	"$KSO" \
+	"$(py 'edit("verify.sh", "  if [ -n \"$id_nob\" ] && [ \"$id_minted\" = 1 ]; then\n    bad \"a unit the deploy minted", "  if false; then\n    bad \"a unit the deploy minted")')" \
+	"monthly budget"
+run_case "keys-speak-for-one-agent: verify.sh takes true for a budget" fail \
+	"$KSO" \
+	"$(py 'edit("verify.sh", "not isinstance(b, bool) and ", "")')" \
+	"from one with none, or from true"
+run_case "keys-speak-for-one-agent: drills-broker loses the id the tool-hold drill sends" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", ",\"agent://ungranted.invalid/rehearsal/*\"]}", "]}")')" \
+	"ungranted"
 run_case "keys-speak-for-one-agent: the rule lets a key outside the four be marked shared" fail \
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "    elif kid not in shared_ok:\n", "    elif False:\n")')" \
