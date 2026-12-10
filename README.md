@@ -1104,6 +1104,13 @@ The revocation store lives on its own volume (`vouchryx-state`), so a revocation
 A revocation is one call to vouchryx's `/v1/revoke`, with the bearer in the `revoke_key` of the
 `vouchryx-keys` Secret. The Secret is read there, and never printed by these scripts.
 
+Taking an agent out of the registry (`agent-tokens/up.sh` with a registry that no longer names it) ends the
+tokens it holds once vouchryx restarts, which `up.sh` does: from vouchryx v0.11.0 the start compares the
+registry with the record it keeps beside the revocation store (`revocations.ndjson.enrolled` on the same
+volume) and revokes every agent the record names and the registry does not. The first start of v0.11.0 has
+no record yet, so an agent removed in the same deploy as the upgrade to it keeps its tokens until they
+expire: revoke it with `/v1/revoke` as above.
+
 **Reachable from the gateway, the MCP broker, wardryx, the console and the agent pods only.** The
 NetworkPolicies in `manifests/54-delegation.yaml` and `manifests/58-agent-tokens-network.yaml` admit port
 4310 from those and nothing else.
