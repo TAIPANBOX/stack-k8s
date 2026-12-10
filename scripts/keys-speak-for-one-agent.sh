@@ -179,6 +179,10 @@ out="$(rule '{"units":[{"id":"broker","budget_usd_month":1}],"keys":[{"key_id":"
   && fail "B: identity_map_rule accepts a shared key that names every agent"
 out="$(rule '{"units":[{"id":"agents"}],"keys":[{"key_id":"agent-a","unit":"agents","agents":["agent://a/agents/a"]}]}')" \
   && fail "B: identity_map_rule accepts a unit with no monthly budget"
+out="$(rule '{"units":[{"id":"agents","budget_usd_month":1}],"keys":[{"key_id":"agent-a","unit":"agents","agents":["everyone"]}]}')" \
+  && fail "B: identity_map_rule accepts a key bound to a literal that is not an agent id"
+out="$(rule '{"units":[{"id":"agents","budget_usd_month":true}],"keys":[{"key_id":"agent-a","unit":"agents","agents":["agent://a/agents/a"]}]}')" \
+  && fail "B: identity_map_rule accepts true as a monthly budget"
 
 # ---- C. the library against a stand-in cluster -------------------------------------------------
 new_cluster() { # FILE DOMAIN: the stack applied, nothing identity-related yet

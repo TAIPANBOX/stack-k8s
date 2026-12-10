@@ -5808,6 +5808,14 @@ run_case "keys-speak-for-one-agent: an agent's own key speaks for every agent un
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "\\\"agents\\\":[\\\"agent://$d/agents/$n\\\"]}", "\\\"agents\\\":[\\\"agent://$d/agents/*\\\"]}")')" \
 	"may speak for more than one agent"
+run_case "keys-speak-for-one-agent: the rule takes any literal as one agent" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", " and agents[0].startswith(\"agent://\") and len(agents[0]) > len(\"agent://\")", "")')" \
+	"a literal that is not an agent id"
+run_case "keys-speak-for-one-agent: the rule takes true as a budget" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "    if isinstance(b, bool) or not isinstance(b, (int, float)) or b <= 0:", "    if not isinstance(b, (int, float)) or b <= 0:")')" \
+	"true as a monthly budget"
 run_case "keys-speak-for-one-agent: the rule lets a key outside the four be marked shared" fail \
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "    elif kid not in shared_ok:\n", "    elif False:\n")')" \
