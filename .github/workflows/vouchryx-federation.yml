@@ -96,8 +96,9 @@ jobs:
           kubectl delete namespace agent-stack --wait=true --timeout=300s
           mkdir -p "$RUNNER_TEMP/old"
           git show "$OLD_LIB_REF:lib/vouchryx-federation.sh" >"$RUNNER_TEMP/old/vouchryx-federation.sh"
-          VXF_LIB="$RUNNER_TEMP/old/vouchryx-federation.sh" ./evidence/vouchryx-federation-k3s/run.sh >"$RUNNER_TEMP/output-old-lib.txt" 2>&1
-          rc=$?
+          # The step's shell is bash -e: the run's red exit is the expected outcome, so it is caught, not left to stop the step.
+          rc=0
+          VXF_LIB="$RUNNER_TEMP/old/vouchryx-federation.sh" ./evidence/vouchryx-federation-k3s/run.sh >"$RUNNER_TEMP/output-old-lib.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/output-old-lib.txt"
           [ "$rc" -eq 1 ] || { echo "the control ended $rc, not 1 (red): it did not run, or the checks cannot fail"; exit 1; }
           for want in "RUN_EXIT=1" "FAIL the deploy with the key set 'nokid' fails" "FAIL the deploy with an upper-case peer agent fails"; do
