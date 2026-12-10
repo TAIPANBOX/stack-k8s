@@ -502,7 +502,7 @@ identity_mint_guard() {
 
 # AGENTS: the settings ConfigMap, created or brought to AGENTS and the resolved settings.
 idm_settings_settle() {
-  local want cur
+  local want="" cur=""
   want="$(idm_settings_data "$1")"
   case "$IDM_HAVE" in
     *"configmap/$IDM_SETTINGS_CM"*)
@@ -524,7 +524,7 @@ idm_settings_settle() {
 
 # What the gateway reads, onto its pod template, so it rolls exactly when that changed.
 idm_roll_gateway() { # MAPSHA KEYSVERSION
-  local t
+  local t=""
   t="$(k_ "-n $IDM_NS get deployment tokenfuse-gateway -o jsonpath='{.spec.template.metadata.annotations.taipanbox\.dev/identity-map-sha256} {.spec.template.metadata.annotations.taipanbox\.dev/client-keys-version} {.spec.template.metadata.annotations.taipanbox\.dev/identity-settings-sha256}'")" \
     || die "could not read the gateway's pod template"
   if [ "$t" != "$1 $2 $IDM_SETTINGS_SHA" ]; then
@@ -545,7 +545,7 @@ idm_roll_gateway() { # MAPSHA KEYSVERSION
 # KEYDIR: settle the gateway's client keys and the settings, then roll what reads them.
 # Prints notes and never a secret. Each agent's key goes to KEYDIR/<name>, 0600.
 identity_mint_settle() {
-  local keydir="$1" have domain label spec felyx="" drills="" broker="" costcrew="" dbroker="" bcaller="" retired="" entry id rest want cur esc rv sha frv names="" n v agentspec="" newspec dup kept_names="" dropped=""
+  local keydir="$1" have="" domain="" label="" spec="" felyx="" drills="" broker="" costcrew="" dbroker="" bcaller="" retired="" entry="" id="" rest="" want="" cur="" esc="" rv="" sha="" frv="" names="" n="" v="" agentspec="" newspec="" dup="" kept_names="" dropped=""
   identity_settings_check  # before any read: a bad setting is refused with nothing written, also from identity/mint.sh
   have="$(k_ "-n $IDM_NS get secret/$IDM_SECRET configmap/$IDM_CM configmap/$IDM_SETTINGS_CM secret/$IDM_FELYX_SECRET secret/$IDM_DRILLS_SECRET secret/$IDM_BROKER_SECRET secret/$IDM_COSTCREW_SECRET secret/$IDM_DBROKER_SECRET secret/$IDM_DOOR_SECRET --ignore-not-found -o name")" \
     || die "could not ask the cluster whether the gateway's client keys exist, so the identity step did not run"
@@ -768,7 +768,7 @@ idm_key_secret() {
 # What the end of a deploy says about the minted keys: the files and the ids, never a
 # secret. Says nothing on a cluster running the operator's own keys.
 identity_mint_note() { # KEYDIR
-  local n
+  local n=""
   [ "$IDM_MINTED" = 1 ] || return 0
   printf '\nClient keys are ON, minted by this deploy because identity/up.sh was given no files.\n'
   printf 'Each key speaks for one agent: a call names it in x-fuse-agent-id, and a key speaking\n'
