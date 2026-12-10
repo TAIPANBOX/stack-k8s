@@ -504,7 +504,7 @@ identity_mint_guard() {
   fi
   spec=""
   if [ -n "$missing" ]; then
-    die "Secret $IDM_SECRET holds your own client keys (identity/up.sh), and none for:$missing. This release's gateway admits both as static keys (CLAUDE.md invariant 85), and a gateway whose static-key list names a key it does not hold refuses to start, so nothing was applied. Add each as a line '<secret>:<id>' to your keys file, bind it in your identity map (drills-broker to agent://mockryx.local/* and agent://ungranted.invalid/rehearsal/* in unit drills, with "shared": true, because one drill process speaks for many ids; broker-caller to exactly agent://<trust domain>/typed-broker in unit broker), run identity/up.sh with both files, and deploy again. broker-caller's secret is the one your typed door already holds, when it has one. docs/releases/v1.9.0.md, Upgrade item 1, has the commands."
+    die "Secret $IDM_SECRET holds your own client keys (identity/up.sh), and none for:$missing. This release's gateway admits both as static keys (CLAUDE.md invariant 85), and a gateway whose static-key list names a key it does not hold refuses to start, so nothing was applied. Add each as a line '<secret>:<id>' to your keys file, bind it in your identity map (drills-broker to agent://mockryx.local/* and agent://ungranted.invalid/rehearsal/* in unit drills, with \"shared\": true, because one drill process speaks for many ids; broker-caller to exactly agent://<trust domain>/typed-broker in unit broker), run identity/up.sh with both files, and deploy again. broker-caller's secret is the one your typed door already holds, when it has one. docs/releases/v1.9.0.md, Upgrade item 1, has the commands."
   fi
   case "$have" in
     *"configmap/$IDM_CM"*)
