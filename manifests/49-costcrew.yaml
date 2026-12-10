@@ -120,7 +120,7 @@ spec:
           volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
       containers:
         - name: costcrew
-          image: ghcr.io/taipanbox/costcrew:v0.11.0@sha256:5b828c6f7aae675d591beefce3f1dbe91828ca6c3cbe3e65ba04e9524f6ba0d4
+          image: ghcr.io/taipanbox/costcrew:v0.12.0@sha256:5e176647df38aaf221a41f9a0cf06947f0481dfb8133a3daa6d40e7eb5a93646
           imagePullPolicy: IfNotPresent
           # costcrew v0.10.0 refuses a console on a non-loopback -addr unless TLS is in front (-behind-tls) or plain
           # HTTP is named (-insecure-http). This launcher has no TLS proxy for the console, so -insecure-http is the
@@ -163,9 +163,9 @@ spec:
               valueFrom:
                 configMapKeyRef: { name: stack-wiring, key: COSTCREW_OWNER, optional: true }
             # The Bedrock door's FOCUS folder (CLAUDE.md invariant 100), set as the environment twin and never as
-            # the flag -focus-dir-bedrock: the costcrew pinned here, v0.11.0, does not know that flag and an unknown
-            # flag stops the console at start, while an environment value it does not read is ignored. The release
-            # that reads it (costcrew invariant 115) picks the folder up with no change here. The bus owner makes
+            # the flag -focus-dir-bedrock: an older costcrew than the one pinned here (v0.12.0) does not know that flag and an
+            # unknown flag stops the console at start, while an environment value it does not read is ignored. The
+            # release that reads it (costcrew invariant 115, v0.12.0) picks the folder up from this value. The bus owner makes
             # the folder on every cluster, and bus-ready above waits for it, so it exists whether or not the door runs.
             - { name: COSTCREW_FOCUS_DIR_BEDROCK, value: "/var/lib/stack/focus/gateway-bedrock" }
           ports: [{ name: http, containerPort: 8321 }]
@@ -335,7 +335,7 @@ spec:
               volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
           containers:
             - name: crew
-              image: ghcr.io/taipanbox/costcrew:v0.11.0@sha256:5b828c6f7aae675d591beefce3f1dbe91828ca6c3cbe3e65ba04e9524f6ba0d4
+              image: ghcr.io/taipanbox/costcrew:v0.12.0@sha256:5e176647df38aaf221a41f9a0cf06947f0481dfb8133a3daa6d40e7eb5a93646
               imagePullPolicy: IfNotPresent
               # Overrides the image's ENTRYPOINT (the console server): this is
               # another binary in the same image (since v0.4.0 it carries five:

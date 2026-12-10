@@ -1326,7 +1326,7 @@ open, and the map runs strict (`TOKENFUSE_IDENTITY_STRICT: enforce`).
 |---|---|---|---|
 | `felyx` | `console` | `agent://<trust domain>/genaryx/felyx`, exactly | the Secret `felyx-client-key`, which the console sends for Felyx |
 | `agents` | `agents` | `agent://<trust domain>/agents/*` | `agent-key` beside the deploy script, 0600, on the machine you deployed from |
-| `costcrew` | `costcrew` | `agent://<trust domain>/costcrew/*`, the crew's analysts (CostCrew, v0.11.0 as pinned here) | the Secret `costcrew-client-key`, which the scheduled crew reads as its client key |
+| `costcrew` | `costcrew` | `agent://<trust domain>/costcrew/*`, the crew's analysts (CostCrew, v0.12.0 as pinned here) | the Secret `costcrew-client-key`, which the scheduled crew reads as its client key |
 | `drills` | `drills` | `agent://mockryx.local/*`, the drill's own namespace | the Secret `drills-client-key`, mounted into the suspended drill job, which sends it to the gateway |
 | `broker` | `broker` | `agent://<trust domain>/*` | the Secret `broker-taint-key`, which the MCP broker presents to the gateway's tool-call check when it relays an agent token |
 | `drills-broker` | `drills` | `agent://mockryx.local/*` | the Secret `drills-broker-key`, mounted into the suspended `drills-broker` job; the MCP broker admits the same secret under the same id |
