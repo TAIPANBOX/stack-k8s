@@ -15,6 +15,8 @@
 # with no provider needs:
 #   - the namespace (00-base.yaml), as shipped, Pod Security restricted; stack-events on the default class,
 #     ReadWriteOnce; the bus owner (11-bus.yaml); vouchryx (54-delegation.yaml) as shipped;
+#   - 30-network-policy.yaml's allow-dns, narrowed to the gateway: 54 makes the gateway egress-isolated, and the rest
+#     of 30 is not applied because the console is a stand-in;
 #   - stack-wiring from 00-base.yaml with the trust domain set and no Cloud; stack-keys with the four keys the
 #     gateway reads, random;
 #   - the gateway Deployment and Service from 10-planes.yaml at the pinned digest, with every hardened setting it
@@ -48,7 +50,7 @@ step() { printf '\n== %s\n' "$*"; }
 ok() { printf 'ok   %s\n' "$*"; }
 bad() { printf 'FAIL %s\n' "$*"; fail=1; }
 kc() { kubectl -n "$NS" "$@"; }
-for f in lib/identity-mint.sh lib/gen.sh manifests/10-planes.yaml manifests/00-base.yaml manifests/11-bus.yaml manifests/54-delegation.yaml; do
+for f in lib/identity-mint.sh lib/gen.sh manifests/10-planes.yaml manifests/00-base.yaml manifests/11-bus.yaml manifests/54-delegation.yaml manifests/30-network-policy.yaml; do
   [ -r "$TREE/$f" ] || { echo "TREE ($TREE) has no $f: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
 done
 kubectl get nodes >/dev/null 2>&1 || { echo "no cluster reachable through KUBECONFIG: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
@@ -77,6 +79,11 @@ out.append(wiring)
 bus = load("manifests/11-bus.yaml")
 out += bus
 out += load("manifests/54-delegation.yaml")
+# 54's gateway-egress-vouchryx makes the gateway egress-isolated; in the full stack its DNS comes from 30's allow-dns,
+# which selects every pod. Here 30 is not applied (the console is a stand-in), so allow-dns goes in narrowed to the gateway.
+dns = find(load("manifests/30-network-policy.yaml"), "NetworkPolicy", "allow-dns")
+dns["spec"]["podSelector"] = {"matchLabels": {"app": "tokenfuse-gateway"}}
+out.append(dns)
 out.append({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "stack-keys", "namespace": "agent-stack"},
             "stringData": {k: secrets.token_urlsafe(24) for k in ("gateway_admin", "declassify_key", "cloud_admin", "wardryx_gateway")}})
 planes = load("manifests/10-planes.yaml")
