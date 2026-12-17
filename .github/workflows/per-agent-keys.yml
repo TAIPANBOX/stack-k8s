@@ -9,7 +9,7 @@
 # security-tests.sh's own blocks passing. Public repository, GitHub's standard runners: nothing is billed.
 #
 # Two controls: main from before invariant 102 has to go red where its shared key spoke for every agent and nothing
-# held a rate or a budget; and the gateway the manifests pin, tokenfuse v1.32.0 (its invariant 159, which refuses a
+# held a rate or a budget; and the gateway the manifests pin, tokenfuse v1.33.0 (its invariant 159, which refuses a
 # map whose key speaks for more than one agent unless it is marked shared), has to refuse, at this tree's preflight,
 # the map main minted. The same pinned gateway loads the map this tree mints, in the first step. The MCP broker on that
 # release, reading the same map, is held by scripts/broker-drills-pass.sh in the gates job.
