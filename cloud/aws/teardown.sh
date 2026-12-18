@@ -193,7 +193,17 @@ fi
 # ---- 3. Terraform --------------------------------------------------------
 say "terraform destroy"
 if [ -f terraform.tfstate ] || [ -d .terraform ]; then
-  terraform destroy -auto-approve
+  # `operator_cidr` has no default, and destroy validates every variable like apply
+  # does. Without a terraform.tfvars (preflight not run on this machine, or the
+  # file removed) destroy stopped on the missing variable and left the IAM role,
+  # instance profile and key pair behind (stack-k8s#295). Destroy never reads the
+  # value, so a documentation address (RFC 5737) is passed only when nothing else
+  # supplies one; a real tfvars or TF_VAR_operator_cidr keeps winning.
+  destroy_args=(-auto-approve)
+  if [ -z "${TF_VAR_operator_cidr:-}" ] && ! grep -qE '^[[:space:]]*operator_cidr[[:space:]]*=' terraform.tfvars 2>/dev/null; then
+    destroy_args+=(-var "operator_cidr=192.0.2.1/32")
+  fi
+  terraform destroy "${destroy_args[@]}"
 else
   warn "no terraform state here. Falling back to the sweep only."
 fi
