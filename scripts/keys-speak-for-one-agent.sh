@@ -334,7 +334,7 @@ fi
 
 # C5. every bad setting is refused with nothing written
 for bad in "KEY_RPS=0" "KEY_RPS=abc" "KEY_RPS=1e3" "KEY_BURST=0.5" "KEY_CONCURRENCY=1.5" "UNIT_BUDGETS=agents=-1" "UNIT_BUDGETS=agents=007" \
-           "UNIT_BUDGETS=ghost=1" "UNIT_BUDGETS=agents=1,agents=2" "AGENT_KEYS=Bad" "AGENT_KEYS=a,a" "AGENT_KEYS=-a" "AGENT_KEYS="; do
+           "UNIT_BUDGETS=ghost=1" "UNIT_BUDGETS=agents=1,agents=2" "AGENT_KEYS=Bad" "AGENT_KEYS=a,a" "AGENT_KEYS=-a" "AGENT_KEYS=" "AGENT_KEYS=none,a" "AGENT_KEYS=a,none"; do
   S="$scratch/c5.json"; new_cluster "$S" acme.example
   # shellcheck disable=SC2163  # $bad is NAME=value, exported as such
   out="$(export "$bad"; settle "$S" "$scratch/k5")"

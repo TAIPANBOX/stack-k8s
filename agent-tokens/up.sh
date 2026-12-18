@@ -43,8 +43,9 @@ done
 
 # ---- 1. refuse before writing anything -------------------------------------------------
 [ -n "$REGISTRY" ] || die "--registry FILE is required. Nothing was written."
-[ -s "$REGISTRY" ] || die "--registry $REGISTRY is missing or empty. Nothing was written."
-if ! awk -F'|' 'NF == 4 && $1 ~ /^agent:\/\/[^ ]+\/[^ ]+$/ && ($4 ~ /^sha256:[0-9a-f]+$/ || $4 ~ /^workload:[^#]+#[^#]+$/) { ok++ } END { exit (ok > 0 && ok == NR) ? 0 : 1 }' "$REGISTRY"; then
+# A registry of no agents is valid: it is how the last agent is quarantined (vouchryx invariant 35).
+[ -f "$REGISTRY" ] || die "--registry $REGISTRY is missing. Nothing was written."
+if ! awk -F'|' 'NF == 4 && $1 ~ /^agent:\/\/[^ ]+\/[^ ]+$/ && ($4 ~ /^sha256:[0-9a-f]+$/ || $4 ~ /^workload:[^#]+#[^#]+$/) { ok++ } END { exit (ok == NR) ? 0 : 1 }' "$REGISTRY"; then
   die "$REGISTRY does not hold only lines of agent://<td>/<path>|<unit>|<org>|<credential>, with a sha256: or workload:<issuer>#<subject> credential. Nothing was written."
 fi
 command -v kubectl >/dev/null || die "kubectl not found"

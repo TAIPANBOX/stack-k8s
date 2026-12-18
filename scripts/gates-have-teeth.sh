@@ -369,6 +369,33 @@ run_case "teardown-destroy: teardown.sh is gone" fail \
 os.remove("cloud/aws/teardown.sh")')" \
 	"measured NOTHING"
 
+# agent-tokens/up.sh takes a registry of no agents and still refuses a malformed line (#287).
+run_case "agent-registry: an empty registry is refused again" fail \
+	'./scripts/agent-registry-may-be-empty.sh' \
+	"$(py 'edit("agent-tokens/up.sh", "[ -f \"$REGISTRY\" ] ||", "[ -s \"$REGISTRY\" ] ||")')" \
+	"empty registry (no agents) was refused"
+
+run_case "agent-registry: a malformed line is accepted" fail \
+	'./scripts/agent-registry-may-be-empty.sh' \
+	"$(py 'edit("agent-tokens/up.sh", "exit (ok == NR) ? 0 : 1", "exit 0")')" \
+	"malformed registry line was accepted"
+
+run_case "agent-registry: a comment is reworded (must pass)" pass \
+	'./scripts/agent-registry-may-be-empty.sh' \
+	"$(py 'edit("agent-tokens/up.sh", "it is how the last agent is quarantined", "this is how the last agent is quarantined")')"
+
+run_case "agent-registry: up.sh is gone" fail \
+	'./scripts/agent-registry-may-be-empty.sh' \
+	"$(py 'import os
+os.remove("agent-tokens/up.sh")')" \
+	"measured NOTHING"
+
+# AGENT_KEYS=none inside a list mints an agent called none (#292).
+run_case "agent-keys: the name none inside a list is accepted" fail \
+	'./scripts/keys-speak-for-one-agent.sh' \
+	"$(py 'edit("lib/identity-mint.sh", "[ \"$n\" != none ] ||", "[ \"$n\" != none-x ] ||")')" \
+	"was not refused by name"
+
 # security-tests.sh runs probe pods on a live cluster too, and pinned-images.sh
 # started reading it on 2026-09-07 after four of those pods sat on a stale tag
 # with nothing noticing. Same fault, same gate, the other file it now reads.
