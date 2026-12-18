@@ -42,7 +42,7 @@ ENV XCADDY_SETCAP=1
 RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7
 # Cloudflare because that is where the zone this ships against is hosted. Any
 # other provider is a one-word change here plus the matching credential.
-RUN xcaddy build v2.11.8 --with github.com/caddy-dns/cloudflare@v0.2.4 --output /usr/bin/caddy
+RUN xcaddy build v2.11.9 --with github.com/caddy-dns/cloudflare@v0.2.4 --output /usr/bin/caddy
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 COPY --from=build /usr/bin/caddy /usr/bin/caddy
