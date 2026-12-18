@@ -4,6 +4,7 @@
 # stops on a missing `operator_cidr`; no cloud, no cost.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$ROOT/cloud/aws/teardown.sh" ] || { echo "cloud/aws/teardown.sh is missing: measured NOTHING"; exit 1; }
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin" "$work/run"
 cat > "$work/bin/aws" <<'AWS'

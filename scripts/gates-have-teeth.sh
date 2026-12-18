@@ -353,6 +353,22 @@ else:
     raise AssertionError("no pinned ghcr image to unpin")')" \
 	"moves: a pod can come back different"
 
+# teardown.sh's `terraform destroy` needs operator_cidr, which has no default (stack-k8s#295).
+run_case "teardown-destroy: the placeholder operator_cidr is taken out" fail \
+	'./scripts/teardown-destroy-has-its-variables.sh' \
+	"$(py 'edit("cloud/aws/teardown.sh", "destroy_args+=(-var \"operator_cidr=192.0.2.1/32\")", ":")')" \
+	"stops without terraform.tfvars"
+
+run_case "teardown-destroy: a comment is reworded (must pass)" pass \
+	'./scripts/teardown-destroy-has-its-variables.sh' \
+	"$(py 'edit("cloud/aws/teardown.sh", "Destroy never reads the", "Destroy does not read the")')"
+
+run_case "teardown-destroy: teardown.sh is gone" fail \
+	'./scripts/teardown-destroy-has-its-variables.sh' \
+	"$(py 'import os
+os.remove("cloud/aws/teardown.sh")')" \
+	"measured NOTHING"
+
 # security-tests.sh runs probe pods on a live cluster too, and pinned-images.sh
 # started reading it on 2026-09-07 after four of those pods sat on a stale tag
 # with nothing noticing. Same fault, same gate, the other file it now reads.
