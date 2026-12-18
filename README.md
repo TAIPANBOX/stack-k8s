@@ -133,8 +133,8 @@ console's policy and budget proofs, copied into the image by digest and named
 by its `dev.taipanbox.engine.*` labels. `images/console-engines.json` records
 those labels, and a gate holds them to the planes the manifests run (CLAUDE.md
 invariant 79): wardryx is the stack's own, v2.8.0 digest for digest; tokenfuse
-is v1.25.0 in the console while the gateway runs v1.30.0, a recorded lag that a
-genaryx release built with tokenfuse v1.30.0 closes. On a cluster the
+is v1.25.0 in the console while the gateway runs v1.33.0, a recorded lag that a
+genaryx release built with tokenfuse v1.33.0 closes. On a cluster the
 budget proof has no trace directory to read, because the gateway's traces are
 a pod-local `emptyDir` that no other pod can mount.
 
@@ -1131,7 +1131,7 @@ sides use one secret, and it is off unless you turn it on:
 ```
 
 A re-run of `up.sh` reuses the secret. It needs tokenfuse v1.9.0 or later and
-console v1.1.34 or later. The images pinned here are tokenfuse v1.30.0 and, since 1.19.0, the console
+console v1.1.34 or later. The images pinned here are tokenfuse v1.33.0 and, since 1.19.0, the console
 from genaryx v0.1.0 (which replaced genaryx-console, last pinned as v1.14.0);
 tokenfuse is later than its minimum, and an older image
 ignores the setting.
@@ -1377,7 +1377,7 @@ start, and a deploy that changes one rolls them.
 | `KEY_CONCURRENCY` | `8` | calls one key may have in flight |
 | `UNIT_BUDGETS` | `console=50,agents=100,peer=50,drills=10,broker=25,costcrew=50,bedrock=100` | US dollars a month per unit; a unit past its budget is refused 402 `unit_budget_exceeded`, whatever key or run id a call names. Name only the units you change |
 
-The run id stays the caller's: TokenFuse v1.30.0 neither assigns one nor binds one
+The run id stays the caller's: TokenFuse v1.33.0 neither assigns one nor binds one
 in its map, so an agent that names a new run id per call escapes the per-run
 ceiling (`--run-budget-ceiling`) but not its unit's monthly budget or its key's rate.
 
