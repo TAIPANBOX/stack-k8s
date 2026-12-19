@@ -223,7 +223,7 @@ spec:
           # The gateway's own image and pin, exactly (see pinned-images.sh
           # and CLAUDE.md invariant 7): this is a subcommand of the same
           # binary, not a separate published artifact.
-          image: ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495658f920d7f63caf0a46d5a9fa3897d0bd12ba82057cb96f52744e24da69
+          image: ghcr.io/taipanbox/tokenfuse:v1.34.0@sha256:15755aec97d0e1f66ee21a36a90c6bdb00a880902958f37bf39a6b4dc21c6c4a
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse"]
           args: ["mcp-broker"]
