@@ -19,17 +19,21 @@ for f in manifests/10-planes.yaml traces/up.sh traces/down.sh README.md manifest
   [ -f "$f" ] || { echo "MEASURED NOTHING: $f is absent"; exit 1; }
 done
 grep -qE '^        - name: traces$' manifests/10-planes.yaml || fail "manifests/10-planes.yaml has no volume named traces"
-awk '/^        - name: traces$/{getline n; print n}' manifests/10-planes.yaml | grep -qE '^ +emptyDir: \{\}' \
+traces_next="$(awk '/^        - name: traces$/{getline n; print n}' manifests/10-planes.yaml)"
+grep -qE '^ +emptyDir: \{\}' <<<"$traces_next" \
   || fail "the gateway's traces volume is not an emptyDir by default: a claim there is a billed disk nobody chose"
-if git grep -l 'gateway-traces' -- manifests ':!manifests/10-planes.yaml' | grep -q .; then fail "a tracked manifest names the claim gateway-traces, so a default apply would create it"; fi
+named="$(git grep -l 'gateway-traces' -- manifests ':!manifests/10-planes.yaml' || true)"
+if [ -n "$named" ]; then fail "a tracked manifest names the claim gateway-traces, so a default apply would create it"; fi
 grep -q 'name: gateway-traces' manifests/10-planes.yaml && fail "manifests/10-planes.yaml names the claim gateway-traces"
 grep -q 'kubectl create -f -' traces/up.sh || fail "traces/up.sh does not create the claim with kubectl create -f - (a re-run must keep an existing claim)"
 grep -q 'accessModes: \[ReadWriteOnce\]' traces/up.sh || fail "traces/up.sh does not ask for a ReadWriteOnce claim"
 grep -q '"emptyDir":null,"persistentVolumeClaim":{"claimName":"gateway-traces"}' traces/up.sh || fail "traces/up.sh does not move the traces volume onto the claim"
 grep -q '"persistentVolumeClaim":null,"emptyDir":{}' traces/down.sh || fail "traces/down.sh does not put the emptyDir back"
 grep -q -- '--delete-claim' traces/down.sh || fail "traces/down.sh has no --delete-claim"
-grep -B1 'delete pvc' traces/down.sh | grep -q 'DEL" = 1' || fail "traces/down.sh deletes the claim without --delete-claim"
-if git grep -l 'traces/up.sh' -- 'deploy.sh' 'install.sh' 'cloud' 'manifests' | grep -q .; then fail "a launcher or a manifest runs traces/up.sh: a billed disk must be asked for"; fi
+before_delete="$(grep -B1 'delete pvc' traces/down.sh)"
+grep -q 'DEL" = 1' <<<"$before_delete" || fail "traces/down.sh deletes the claim without --delete-claim"
+runs_up="$(git grep -l 'traces/up.sh' -- 'deploy.sh' 'install.sh' 'cloud' 'manifests' || true)"
+if [ -n "$runs_up" ]; then fail "a launcher or a manifest runs traces/up.sh: a billed disk must be asked for"; fi
 grep -qi 'gateway-traces' README.md && grep -qi 'billed' README.md || fail "README.md does not describe the gateway-traces claim as a billed disk"
 if [ "$fails" -gt 0 ]; then echo "$fails problem(s). See CLAUDE.md invariant 105."; exit 1; fi
 echo "OK: the gateway's traces are an emptyDir unless traces/up.sh is run; the claim is created once, ReadWriteOnce, from no launcher, and the README names it a billed disk."

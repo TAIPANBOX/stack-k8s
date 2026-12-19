@@ -91,7 +91,7 @@ deploy "$OLD" "the old tree"
 settled && ok "the old tree's gateway is running" || bad "the old tree's gateway did not come up"
 OLD_PAIRS="$(spec_pairs)"
 printf '   key ids the old cluster holds: %s\n' "$(printf '%s\n' "$OLD_PAIRS" | sed 's/^.*://' | tr '\n' ' ')"
-printf '%s\n' "$OLD_PAIRS" | grep -q ':agents$' && ok "the old cluster holds the shared agents key" || bad "the old cluster does not hold an agents key: the starting point is not the old tree"
+grep -q ':agents$' <<<"$OLD_PAIRS" && ok "the old cluster holds the shared agents key" || bad "the old cluster does not hold an agents key: the starting point is not the old tree"
 OLD_AGENTS_SECRET="$(printf '%s\n' "$OLD_PAIRS" | sed -n 's/^\(.*\):agents$/\1/p')"
 REV0="$(revision)"; UID0="$(live_uid tokenfuse-gateway)"
 RV_KEYS0="$(kc get secret gateway-client-keys -o jsonpath='{.metadata.resourceVersion}')"
@@ -122,11 +122,11 @@ echo "   gateway revision: old tree $REV0, after the apply $REV1, after the depl
   || bad "the deploy rolled the gateway $((REV2 - REV1)) times, not once (revision $REV1 to $REV2)"
 NEW_PAIRS="$(spec_pairs)"
 printf '   key ids after: %s\n' "$(printf '%s\n' "$NEW_PAIRS" | sed 's/^.*://' | tr '\n' ' ')"
-printf '%s\n' "$NEW_PAIRS" | grep -q ':agents$' && bad "the shared agents key is still on the gateway's list" || ok "the shared agents key is gone from the gateway's list"
+grep -q ':agents$' <<<"$NEW_PAIRS" && bad "the shared agents key is still on the gateway's list" || ok "the shared agents key is gone from the gateway's list"
 kept=0; changed=0
 while IFS= read -r line; do
   id="${line##*:}"; [ "$id" = agents ] && continue
-  if printf '%s\n' "$NEW_PAIRS" | grep -qxF -- "$line"; then kept=$((kept + 1)); else changed=$((changed + 1)); echo "   changed: key id $id"; fi
+  if grep -qxF -- "$line" <<<"$NEW_PAIRS"; then kept=$((kept + 1)); else changed=$((changed + 1)); echo "   changed: key id $id"; fi
 done <<EOF2
 $OLD_PAIRS
 EOF2
