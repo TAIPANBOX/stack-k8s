@@ -1115,7 +1115,7 @@ tokens it holds with no restart. vouchryx reads the registry as a file (`VOUCHRY
 `agents-compose` container in its pod keeps equal to the two ConfigMaps' lines, and reads that file again every 5 s
 (`VOUCHRYX_AGENTS_RELOAD_SECONDS`): the reread that drops the agent also puts a subject revocation for it on the list the
 doors poll every 3 s. Kubelet syncs a ConfigMap into a pod on its own period, so the file can lag the edit by up to about a
-minute; the numbers measured on a real k3s cluster are in `evidence/per-agent-keys-k3s/output.txt`. A registry of no agents
+minute. Measured on a real k3s cluster (GitHub-hosted runner, `per-agent-keys` run 50473092447, 2026-12-19): 72.0 s from the ConfigMap edit to the first refused new token and 75.0 s to the gateway's first 401 for a token already held, with the vouchryx pod unchanged; nearly all of it is kubelet's ConfigMap sync (vouchryx logged the removal at 71 s), the door's poll adds about 3 s. On the default per-key rate (2 a second, burst 10) the shipped `drills` CronJob met 429s where scenarios wait for 402 (`runaway-budget`, `token-flood`); `KEY_RPS=20 KEY_BURST=60` ran it with none, so set them where the drills run. A registry of no agents
 is valid and refuses every agent. `up.sh` restarts vouchryx only when the workload issuer changed, which is read once at start.
 An agent removed in the same deploy as an upgrade from a vouchryx older than v0.11.0 is not revoked by that start (it has no
 record of who was enrolled): revoke it with `/v1/revoke` as above.
