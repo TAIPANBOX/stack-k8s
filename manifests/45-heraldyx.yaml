@@ -295,7 +295,7 @@ spec:
               volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
           containers:
             - name: mockryx
-              image: ghcr.io/taipanbox/mockryx:v0.5.1@sha256:3926512211a4609a402d3812ae0321df46baaa90406ea439e3f5c89316ef85ef
+              image: ghcr.io/taipanbox/mockryx:v0.6.0@sha256:3856eed5dd9e3554d6247664a0377a7d7a08eda5610f056a22c9119448837476
               args: ["run", "--gateway", "http://tokenfuse-gateway:4100", "/drills/heraldyx"]
               env:
                 - name: MOCKRYX_EVENTS_PATH

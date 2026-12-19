@@ -318,22 +318,15 @@ n429="$(grep -ciE '429|rate_limited' "$W/drills.log" || true)"
 lines="$(wc -l <"$W/drills.log" | tr -d ' ')"
 sed 's/^/   drills | /' "$W/drills.log" | tail -60
 printf '   drills-now: %s log lines, %s mention 429 or rate_limited\n' "$lines" "$n429"
-if [ "$lines" -gt 0 ] && [ "$n429" = 0 ]; then
-  ok "one drills-now on the default rate (2 a second, burst 10) met no 429"
-elif [ "$lines" -gt 0 ]; then
-  echo "   the defaults held the drills back $n429 time(s): KEY_RPS and KEY_BURST are set for the run and the drills run again"
-  deploy "a rate the drills fit" AGENT_KEYS=alpha,beta KEY_RPS=20 KEY_BURST=60 KEY_CONCURRENCY=8 UNIT_BUDGETS=agents=100
-  settled || bad "the gateway did not settle on the raised rate"
-  kc delete job drills-now --wait=true >/dev/null 2>&1
-  kc create job drills-again --from=cronjob/drills >/dev/null 2>&1
-  kc wait --for=condition=complete job/drills-again --timeout=300s >/dev/null 2>&1 || kc wait --for=condition=failed job/drills-again --timeout=10s >/dev/null 2>&1 || true
-  kc logs job/drills-again --tail=-1 >"$W/drills2.log" 2>&1 || true
-  m429="$(grep -ciE '429|rate_limited' "$W/drills2.log" || true)"
-  sed 's/^/   drills again | /' "$W/drills2.log" | tail -60
-  [ "$m429" = 0 ] && ok "on KEY_RPS=20 KEY_BURST=60 the same drills met no 429 ($n429 on the defaults)" \
-    || bad "the drills still met $m429 429s on KEY_RPS=20 KEY_BURST=60"
+# mockryx (v0.6.0) waits out the gateway's own 429 rate_limited and sends the same step again, so the default
+# rate stays for every key, the drills' included. @decided 2026-12-19: no raised KEY_RPS/KEY_BURST for the drills.
+# The job completing is every scenario reaching its expected verdict: a drill that found a gap, or a rate limit
+# that outlasted the pacing, exits 1 and the job fails (invariant 90: no retries).
+succeeded="$(kc get job drills-now -o jsonpath='{.status.succeeded}' 2>/dev/null || true)"
+if [ "$lines" -gt 0 ] && [ "$succeeded" = 1 ]; then
+  ok "one drills-now on the default rate (2 a second, burst 10): every scenario reached its expected verdict, no false gap ($n429 log lines mention 429 or rate_limited)"
 else
-  bad "the drills job left no log: measured nothing"
+  bad "drills-now on the default rate did not complete clean (log lines: $lines, succeeded: ${succeeded:-none})"
 fi
 
 step "9. the gateway's trace directory on a claim of its own survives a pod restart (#296): traces/up.sh, on k3s local-path"

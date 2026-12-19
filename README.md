@@ -1404,6 +1404,8 @@ start, and a deploy that changes one rolls them.
 | `KEY_CONCURRENCY` | `8` | calls one key may have in flight |
 | `UNIT_BUDGETS` | `console=50,agents=100,peer=50,drills=10,broker=25,costcrew=50,bedrock=100` | US dollars a month per unit; a unit past its budget is refused 402 `unit_budget_exceeded`, whatever key or run id a call names. Name only the units you change |
 
+The drills keep these defaults too: mockryx v0.6.0 waits out a `rate_limited` 429 (the `Retry-After` it gives) and sends the same step again, so the limit is never read as a guardrail's answer and `KEY_RPS` need not be raised for `drills`.
+
 The run id stays the caller's: TokenFuse v1.34.0 neither assigns one nor binds one
 in its map, so an agent that names a new run id per call escapes the per-run
 ceiling (`--run-budget-ceiling`) but not its unit's monthly budget or its key's rate.
