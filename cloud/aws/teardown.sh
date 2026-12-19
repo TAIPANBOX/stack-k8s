@@ -252,10 +252,13 @@ fi
 
 cat <<EOF
 
-  Two things this script deliberately does NOT delete:
+  Three things this script deliberately does NOT delete:
 
     - your SSH keypair (~/.ssh/stack-k8s-aws), which costs nothing and is
       yours
+    - the agent-keys/ directory a deploy leaves on this machine, one key file
+      per agent (CLAUDE.md invariant 102). The keys stop working with the
+      cluster, so the files are dead weight, but they are yours to delete
     - the IAM user and its access key, which cost nothing and are reused for
       the next run. Delete the ACCESS KEY yourself when the comparison is
       finished, in the console under IAM > Users > stack-k8s-deploy.

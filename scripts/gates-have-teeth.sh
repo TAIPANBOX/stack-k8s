@@ -380,6 +380,16 @@ run_case "agent-registry: a malformed line is accepted" fail \
 	"$(py 'edit("agent-tokens/up.sh", "exit (ok == NR) ? 0 : 1", "exit 0")')" \
 	"malformed registry line was accepted"
 
+run_case "agent-registry: an agent outside agents/ is enrolled with no warning" fail \
+	'./scripts/agent-registry-may-be-empty.sh' \
+	"$(py 'edit("agent-tokens/up.sh", "if (p !~ /^agents\\//) print $1", "if (0) print $1")')" \
+	"enrolled with no warning"
+
+run_case "agent-registry: an agent under agents/ is warned about too" fail \
+	'./scripts/agent-registry-may-be-empty.sh' \
+	"$(py 'edit("agent-tokens/up.sh", "if (p !~ /^agents\\//) print $1", "print $1")')" \
+	"was warned about"
+
 run_case "agent-registry: a comment is reworded (must pass)" pass \
 	'./scripts/agent-registry-may-be-empty.sh' \
 	"$(py 'edit("agent-tokens/up.sh", "it is how the last agent is quarantined", "this is how the last agent is quarantined")')"
@@ -1773,6 +1783,18 @@ os.remove("manifests/20-console.yaml")')" \
 # or its early check or applying manifests/51 around the mode, the manifest
 # drifting from the three lines typed/mode.sh rewrites, a harmless comment, and
 # the subject gone.
+run_case "typed-mode-is-honest: the proxy stops exporting its counters" fail \
+	'./scripts/typed-mode-is-honest.sh' \
+	"$(py 'edit("manifests/56-typryx-wardryx-proxy.yaml", "            - { name: TYPRYX_PROXY_METRICS_ADDR, value: \"0.0.0.0:4331\" }\n", "")')" \
+	"TYPRYX_PROXY_METRICS_ADDR"
+run_case "typed-mode-is-honest: a NetworkPolicy opens the proxy's metrics to a pod" fail \
+	'./scripts/typed-mode-is-honest.sh' \
+	"$(py 'edit("manifests/56-typryx-wardryx-proxy.yaml", "  name: typryx-proxy-ingress-broker\n  namespace: agent-stack\nspec:\n  podSelector: { matchLabels: { app: typryx-wardryx-proxy } }\n  policyTypes: [\"Ingress\"]\n  ingress:\n    - from:\n        - podSelector: { matchLabels: { app: tokenfuse-mcp-broker } }\n      ports:\n        - { protocol: TCP, port: 4330 }\n", "  name: typryx-proxy-ingress-broker\n  namespace: agent-stack\nspec:\n  podSelector: { matchLabels: { app: typryx-wardryx-proxy } }\n  policyTypes: [\"Ingress\"]\n  ingress:\n    - from:\n        - podSelector: { matchLabels: { app: tokenfuse-mcp-broker } }\n      ports:\n        - { protocol: TCP, port: 4330 }\n        - { protocol: TCP, port: 4331 }\n")')" \
+	"metrics have no door"
+run_case "typed-mode-is-honest: verify.sh stops reading the proxy's counters" fail \
+	'./scripts/typed-mode-is-honest.sh' \
+	"$(py 'edit("verify.sh", "if kc get deploy typryx-wardryx-proxy -o name", "if false && kc get deploy typryx-wardryx-proxy -o name")')" \
+	"does not read the proxy"
 run_case "typed-mode-is-honest: jev stops refusing a missing key file" fail \
 	'./scripts/typed-mode-is-honest.sh' \
 	"$(py 'edit("typed/mode.sh", "key_file_ok() { # path flag", "key_file_ok() { return 0 # path flag")')" \
@@ -2850,7 +2872,8 @@ run_case "identity-files: verify.sh stops asking for a call with no key" fail \
 
 run_case "identity-files: verify.sh stops comparing the running map" fail \
 	'IDENTITY_SECTIONS=E ./scripts/identity-files-are-checked.sh' \
-	"$(py 'edit("verify.sh", "annotations.taipanbox\\.dev/identity-map-sha256", "annotations.taipanbox\\.dev/identity-map")')" \
+	"$(py 'edit("verify.sh", "annotations.taipanbox\\.dev/identity-map-sha256", "annotations.taipanbox\\.dev/identity-map")
+edit("verify.sh", "annotations.taipanbox\\.dev/identity-map-sha256", "annotations.taipanbox\\.dev/identity-map")')" \
 	"compares what the gateway's pod template says"
 
 # Invariant 40: every flag the GCP launcher takes, the AWS launcher takes too, or
@@ -6026,6 +6049,63 @@ run_case "keys-speak-for-one-agent: a dropped agent stays on the gateway's list"
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "  idm_settings_settle \"$names\"\n", "  idm_settings_settle \"$names $kept_names\"\n")')" \
 	"the gateway would still admit a dropped agent"
+run_case "keys-speak-for-one-agent: a foreign per-key Secret is found only after the first write" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  idm_key_secret_check \"$IDM_FELYX_SECRET\" \"$IDM_FELYX_KEY\" \"$felyx\" \"Felyx,", "  : \"$IDM_FELYX_SECRET\" \"$IDM_FELYX_KEY\" \"$felyx\" \"Felyx,")')" \
+	"left writes behind"
+run_case "keys-speak-for-one-agent: a drop writes the Secret before the settings" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  if [ -n \"$dropped\" ]; then\n    idm_settings_settle \"$names\"\n    IDM_SETTLED=1\n  fi\n", "  :\n")')" \
+	"not the settings ConfigMap first"
+run_case "keys-speak-for-one-agent: an add writes the settings before the Secret" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  if [ -n \"$dropped\" ]; then\n    idm_settings_settle \"$names\"\n    IDM_SETTLED=1\n  fi\n", "  idm_settings_settle \"$names\"\n  IDM_SETTLED=1\n")')" \
+	"adding an agent wrote"
+run_case "keys-speak-for-one-agent: the preflight record forgets the image" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "| identity_mint_sha) $img\"", "| identity_mint_sha)\"")')" \
+	"left the record"
+run_case "keys-speak-for-one-agent: a changed map is taken for the recorded one" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "= \"$rec\" ]; then\n    IDM_PREFLIGHT_DONE=1\n", "!= \"\" ]; then\n    IDM_PREFLIGHT_DONE=1\n")')" \
+	"a changed map did not start a preflight pod"
+run_case "keys-speak-for-one-agent: the preflight is never skipped" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "= \"$rec\" ]; then\n    IDM_PREFLIGHT_DONE=1\n", "= \"never $rec\" ]; then\n    IDM_PREFLIGHT_DONE=1\n")')" \
+	"started another preflight pod"
+run_case "keys-speak-for-one-agent: a map the pinned gateway refused is recorded as loaded" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "  case \"$verdict\" in\n    listening) IDM_PREFLIGHT_DONE=1;", "  idm_preflight_record \"$rec\"\n  case \"$verdict\" in\n    listening) IDM_PREFLIGHT_DONE=1;")')" \
+	"was recorded as loaded"
+run_case "keys-speak-for-one-agent: verify.sh stops failing a broker on another map" fail \
+	"$KSO" \
+	"$(py 'edit("verify.sh", "  if [ \"${id_bann:-off}\" != \"$id_map_want\" ]; then", "  if false; then")')" \
+	"does not fail an MCP broker started on another"
+run_case "keys-speak-for-one-agent: identity/up.sh leaves the broker on the old map" fail \
+	"$KSO" \
+	"$(py 'edit("identity/up.sh", "    k patch deployment tokenfuse-mcp-broker --type merge \\\n", "    k get deployment tokenfuse-mcp-broker -o name \\\n")')" \
+	"leaves the MCP broker on the old one"
+run_case "keys-speak-for-one-agent: a dropped agent's key file stays on disk" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "      rm -f \"$keydir/$n\" || die", "      : || die")')" \
+	"dead key file"
+run_case "keys-speak-for-one-agent: dropping an agent clears the whole key directory" fail \
+	"$KSO" \
+	"$(py 'edit("lib/identity-mint.sh", "      rm -f \"$keydir/$n\" || die", "      rm -f \"$keydir\"/* || die")')" \
+	"that was not one of their key files"
+run_case "keys-speak-for-one-agent: the AWS teardown stops mentioning agent-keys" fail \
+	"$KSO" \
+	"$(py 'edit("cloud/aws/teardown.sh", "the agent-keys/ directory", "the key directory")')" \
+	"cloud/aws/teardown.sh does not say"
+run_case "keys-speak-for-one-agent: the GCP teardown stops mentioning agent-keys" fail \
+	"$KSO" \
+	"$(py 'edit("cloud/gcp/teardown.sh", "the agent-keys/ directory", "the key directory")')" \
+	"cloud/gcp/teardown.sh does not say"
+run_case "keys-speak-for-one-agent: a script calls the removed mint flag and is not retired" fail \
+	"$KSO" \
+	"$(py 's = open("evidence/identity-kind/mint.sh").read()
+open("evidence/identity-kind/mint.sh", "w").write(s.replace("RETIRED", "OLD"))')" \
+	"evidence/identity-kind/mint.sh calls identity/mint.sh --agent-key-file"
 run_case "keys-speak-for-one-agent: the map is put in force without the pinned gateway reading it" fail \
 	"$KSO" \
 	"$(py 'edit("lib/identity-mint.sh", "  [ \"$IDM_PREFLIGHT_DONE\" = 1 ] || identity_map_preflight \"$want\"\n", "  :\n")')" \

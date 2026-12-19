@@ -104,3 +104,11 @@ Feature: a typed risk signal reaches a policy hold only through the MCP broker
     Then the gate still passes
     # -> gates-have-teeth.sh "typed-mode-is-honest: a comment in manifests/56 changes"
     # -> gates-have-teeth.sh "typed-mode-is-honest: manifests/56 taken away"
+
+  Scenario: the proxy's counters are exported and no pod is given a door to them
+    Given the typed risk signal is on
+    When the proxy starts
+    Then it serves its decision and no-signal counters on port 4331, a running cluster is checked for them through the API server, and no NetworkPolicy admits a pod to that port
+    # -> gates-have-teeth.sh "typed-mode-is-honest: the proxy stops exporting its counters"
+    # -> gates-have-teeth.sh "typed-mode-is-honest: verify.sh stops reading the proxy's counters"
+    # -> gates-have-teeth.sh "typed-mode-is-honest: a NetworkPolicy opens the proxy's metrics to a pod"

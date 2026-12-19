@@ -203,9 +203,12 @@ fi
 
 cat <<EOF
 
-  Two things this script deliberately does NOT delete:
+  Three things this script deliberately does NOT delete:
 
     - your SSH keypair (~/.ssh/stack-k8s-gcp), which costs nothing and is yours
+    - the agent-keys/ directory a deploy leaves on this machine, one key file
+      per agent (CLAUDE.md invariant 102). The keys stop working with the
+      project's cluster, so the files are dead weight, but they are yours to delete
     - the PROJECT itself, which costs nothing empty and is reused for the next
       run. GCP has a kill switch the other two clouds do not:
 

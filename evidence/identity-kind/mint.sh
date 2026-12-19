@@ -18,6 +18,11 @@
 # No wardryx runs, so a call that gets past identity is refused by the policy hook
 # (fail closed) or the budget, and either is "past identity" here. Prints PASS/FAIL
 # per check, exits 1 on any FAIL, and never prints a client key.
+# RETIRED 2026-12-19 (@decided, paraphrased: a record that can no longer run is marked as one, not left to fail). This script
+# calls `identity/mint.sh --agent-key-file`, a flag invariant 102 took out, so it stops at its first step. Its results stay as
+# they were measured in evidence/identity-mint-verified.md; the run that holds today's shape is evidence/per-agent-keys-k3s/run.sh.
+echo "RETIRED: evidence/identity-kind/mint.sh records invariant 50 as of 2026-10-17 and can no longer run; see evidence/per-agent-keys-k3s/run.sh" >&2
+exit 2
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 ROOT="$(pwd -P)"

@@ -152,7 +152,13 @@ spec:
             # wardryx's own Service, the same URL the gateway uses.
             - { name: TYPRYX_PROXY_UPSTREAM, value: "http://wardryx:8090" }
             - { name: TYPRYX_PROXY_ASK_TIMEOUT_MS, value: "3000" }
-          ports: [{ name: proxy, containerPort: 4330 }]
+            # The proxy's own counters (typryx v0.7.0, typryx#55): decisions, decisions without a signal by reason
+            # (unanswered:timeout among them) and the ask timeout, at /metrics on an address of its own, because every
+            # path on 4330 belongs to wardryx. On the pod address so the API server's service proxy reaches it (verify.sh
+            # reads it that way). NO NetworkPolicy admits anything to 4331: the one door of this pod is the broker's, on
+            # 4330, and a scraper's door is a decision for the namespace the scraper lives in, not for this file.
+            - { name: TYPRYX_PROXY_METRICS_ADDR, value: "0.0.0.0:4331" }
+          ports: [{ name: proxy, containerPort: 4330 }, { name: metrics, containerPort: 4331 }]
           lifecycle: { preStop: { sleep: { seconds: 5 } } }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
@@ -180,7 +186,7 @@ kind: Service
 metadata: { name: typryx-wardryx-proxy, namespace: agent-stack }
 spec:
   selector: { app: typryx-wardryx-proxy }
-  ports: [{ name: proxy, port: 4330, targetPort: proxy }]
+  ports: [{ name: proxy, port: 4330, targetPort: proxy }, { name: metrics, port: 4331, targetPort: metrics }]
 ---
 # The broker's way to the proxy: one peer, one port. The broker's other egress
 # (`broker-egress-typryx`, to typryx on 4320) is unchanged and is the only thing

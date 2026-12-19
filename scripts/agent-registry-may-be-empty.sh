@@ -23,4 +23,14 @@ up "$work/empty" || { echo "FAIL: an empty registry (no agents) was refused:"; t
 printf 'not an agent line\n' > "$work/bad"
 if up "$work/bad"; then echo "FAIL: a malformed registry line was accepted"; exit 1; fi
 up "$work/missing" && { echo "FAIL: a missing registry file was accepted"; exit 1; }
-echo "agent registry: empty accepted, malformed and missing refused"
+# An agent outside agents/ has its tool calls refused at the gateway's tool-call check (README), so enrolling it
+# is warned about at enrol time, which is cheaper than a refusal at work time (issue 290). A warning stops nothing.
+printf 'agent://acme.example/agents/a|agents|stack|sha256:%064d\n' 0 > "$work/inside"
+up "$work/inside" || { echo "FAIL: a registry of agents under agents/ was refused:"; tail -3 "$work/out"; exit 1; }
+if grep -qi 'warning' "$work/out"; then echo "FAIL: an agent under agents/ was warned about:"; cat "$work/out"; exit 1; fi
+printf 'agent://acme.example/agents/a|agents|stack|sha256:%064d\nagent://acme.example/other/b|agents|stack|sha256:%064d\n' 0 0 > "$work/outside"
+up "$work/outside" || { echo "FAIL: a registry holding an agent outside agents/ was refused (a warning must not stop it):"; tail -3 "$work/out"; exit 1; }
+grep -qi 'warning.*agent://acme.example/other/b' "$work/out" \
+  || { echo "FAIL: an agent outside agents/ was enrolled with no warning that its tool calls will be refused:"; cat "$work/out"; exit 1; }
+if grep -qi 'warning.*agent://acme.example/agents/a' "$work/out"; then echo "FAIL: the agent under agents/ was warned about as well:"; cat "$work/out"; exit 1; fi
+echo "agent registry: empty accepted, malformed and missing refused, an agent outside agents/ warned about"

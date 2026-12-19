@@ -137,6 +137,7 @@ IDM_ANN_KEYS=taipanbox.dev/client-keys-version
 IDM_ANN_SETTINGS=taipanbox.dev/identity-settings-sha256
 IDM_ANN_FELYX=taipanbox.dev/felyx-key-version
 IDM_PREFLIGHT=identity-map-preflight
+IDM_PREFLIGHT_REC=identity-map-checked  # ConfigMap: "<map sha256> <image>" of the last map the pinned gateway loaded
 # The key ids that may carry "shared": true, and nothing else (CLAUDE.md invariant 102).
 IDM_SHARED_IDS="drills drills-broker broker costcrew"
 # The units this file mints, each with its monthly budget in USD (bedrock is the Bedrock door's unit).
@@ -319,9 +320,18 @@ sys.exit(1 if bad else 0)'
 # gateway listened; it stops the run, with the gateway's own words, when the gateway refused
 # the map. Writes nothing it does not delete again.
 identity_map_preflight() {
-  local map="$1" img ids id spec="" s left logs="" phase="" verdict=""
+  local map="$1" img ids id spec="" s left logs="" phase="" verdict="" rec=""
   img="${IDM_GATEWAY_IMAGE:-$(sed -n 's/^ *image: \(ghcr\.io\/taipanbox\/tokenfuse:[^ ]*\)$/\1/p' "$IDM_ROOT/manifests/10-planes.yaml" | head -n 1)}"
   [ -n "$img" ] || die "could not tell which gateway image manifests/10-planes.yaml pins, so the identity map was not checked. Nothing was changed."
+  # The same map read by the same image (digest included) gives the same answer, so a deploy that moved neither
+  # does not start the pod again: it was 10 to 30 seconds and two objects on every deploy of a minted cluster.
+  # Only a "listening" is ever recorded, and a map or an image that differs is asked about as before.
+  rec="$(printf '%s' "$map" | identity_mint_sha) $img"
+  if [ "$(k_ "-n $IDM_NS get configmap $IDM_PREFLIGHT_REC --ignore-not-found -o jsonpath='{.data.ok}'" 2>/dev/null || true)" = "$rec" ]; then
+    IDM_PREFLIGHT_DONE=1
+    note "identity map: unchanged since the pinned gateway ($img) last loaded it, so it is not run again"
+    return 0
+  fi
   ids="$(printf '%s' "$map" | python3 -c 'import json, sys; print("\n".join(str(k.get("key_id", "")) for k in json.load(sys.stdin).get("keys", [])))')" \
     || die "the identity map is not JSON. Nothing was changed."
   while IFS= read -r id; do
@@ -374,13 +384,27 @@ print(json.dumps({"apiVersion": "v1", "kind": "List", "items": [cm, pod]}))' \
   k_ "-n $IDM_NS delete pod $IDM_PREFLIGHT --ignore-not-found --wait=false" >/dev/null 2>&1 || true
   k_ "-n $IDM_NS delete configmap $IDM_PREFLIGHT --ignore-not-found" >/dev/null 2>&1 || true
   case "$verdict" in
-    listening) IDM_PREFLIGHT_DONE=1; note "identity map: the pinned gateway ($img) loads it" ;;
+    listening) IDM_PREFLIGHT_DONE=1; note "identity map: the pinned gateway ($img) loads it"; idm_preflight_record "$rec" ;;
     refused)
       printf '%s\n' "$logs" | grep '^tokenfuse: ' | sed 's/^/   /' >&2 || true
       die "the pinned gateway ($img) refuses this identity map (its own words are above), so it was not put in force and nothing was applied. Bind each key to exactly one agent, or mark a key that speaks for many agents \"shared\": true where that is intended, and deploy again (CLAUDE.md invariant 102)." ;;
     nopull) die "could not pull the pinned gateway image $img to check the identity map. Nothing was changed." ;;
     *) die "the pinned gateway image $img did not say within ${IDM_PREFLIGHT_WAIT:-150} s whether it loads the identity map. Nothing was changed." ;;
   esac
+}
+
+# REC: remembers which map and image the pinned gateway loaded. A failure to write it only means the next deploy asks again.
+idm_preflight_record() {
+  if [ -n "$(k_ "-n $IDM_NS get configmap $IDM_PREFLIGHT_REC --ignore-not-found -o name" 2>/dev/null || true)" ]; then
+    printf '{"data":{"ok":"%s"}}\n' "$1" \
+      | k_ "-n $IDM_NS patch configmap $IDM_PREFLIGHT_REC --type merge --patch-file /dev/stdin" >/dev/null 2>&1 \
+      || note "identity map: could not record that the pinned gateway loaded it, so the next deploy asks again"
+  else
+    printf '{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"%s","namespace":"%s","labels":{"app.kubernetes.io/part-of":"agent-stack","%s":"minted"}},"data":{"ok":"%s"}}\n' \
+      "$IDM_PREFLIGHT_REC" "$IDM_NS" "$IDM_LABEL" "$1" \
+      | k_ "-n $IDM_NS create -f -" >/dev/null 2>&1 \
+      || note "identity map: could not record that the pinned gateway loaded it, so the next deploy asks again"
+  fi
 }
 
 identity_mint_sha() { # the sha256 of stdin, hex
@@ -560,7 +584,7 @@ idm_roll_gateway() { # MAPSHA KEYSVERSION
 # KEYDIR: settle the gateway's client keys and the settings, then roll what reads them.
 # Prints notes and never a secret. Each agent's key goes to KEYDIR/<name>, 0600.
 identity_mint_settle() {
-  local keydir="$1" have="" domain="" label="" spec="" felyx="" drills="" broker="" costcrew="" dbroker="" bcaller="" retired="" entry="" id="" rest="" want="" cur="" esc="" rv="" sha="" frv="" names="" n="" v="" agentspec="" newspec="" dup="" kept_names="" dropped=""
+  local keydir="$1" have="" domain="" label="" spec="" felyx="" drills="" broker="" costcrew="" dbroker="" bcaller="" retired="" entry="" id="" rest="" want="" cur="" esc="" rv="" sha="" frv="" names="" n="" v="" agentspec="" newspec="" dup="" kept_names="" dropped="" removed=""
   identity_settings_check  # before any read: a bad setting is refused with nothing written, also from identity/mint.sh
   have="$(k_ "-n $IDM_NS get secret/$IDM_SECRET configmap/$IDM_CM configmap/$IDM_SETTINGS_CM secret/$IDM_FELYX_SECRET secret/$IDM_DRILLS_SECRET secret/$IDM_BROKER_SECRET secret/$IDM_COSTCREW_SECRET secret/$IDM_DBROKER_SECRET secret/$IDM_DOOR_SECRET --ignore-not-found -o name")" \
     || die "could not ask the cluster whether the gateway's client keys exist, so the identity step did not run"
@@ -663,10 +687,29 @@ identity_mint_settle() {
   [ "$dup" = 0 ] || die "two of the client keys came out the same; deploy again. Nothing was changed."
   IDM_AGENTS="$names"
 
+  # Every per-key Secret is compared with what this run will write BEFORE the first write, so a stop writes
+  # nothing (the review of #286, S8): foreign content in one of them used to be found after gateway-client-keys
+  # had already been patched.
+  idm_key_secret_check "$IDM_FELYX_SECRET" "$IDM_FELYX_KEY" "$felyx" "Felyx, so the console's copilot would be refused 401"
+  idm_key_secret_check "$IDM_DRILLS_SECRET" "$IDM_DRILLS_KEY" "$drills" "the drills, so a drill would be refused 401"
+  idm_key_secret_check "$IDM_BROKER_SECRET" "$IDM_BROKER_KEY" "$broker" "the broker, so the broker's taint check would be refused 401"
+  idm_key_secret_check "$IDM_COSTCREW_SECRET" "$IDM_COSTCREW_KEY" "$costcrew" "the CostCrew crew, so the crew would be refused 401"
+  idm_key_secret_check "$IDM_DBROKER_SECRET" "$IDM_DBROKER_KEY" "$dbroker" "drills-broker, so the broker drills would be refused at the gateway's tool-call check"
+
   # The map first: a map the pinned gateway refuses is never written, and neither are the keys it binds.
   want="$(identity_mint_map "$domain" "$names" "$IDM_BUDGETS")"
   rest="$(printf '%s' "$want" | identity_map_rule)" || die "the map this deploy would mint breaks CLAUDE.md invariant 102: $rest. Nothing was changed."
   [ "$IDM_PREFLIGHT_DONE" = 1 ] || identity_map_preflight "$want"
+
+  # ORDER (the review of #286, S15). An add writes the Secret first and the settings second: the gateway's
+  # static-key list never names a key the Secret does not hold. A drop is the reverse: the settings stop
+  # listing the agent first, then the Secret loses its key, so a gateway pod that restarts between the two
+  # never names a key it no longer holds (it would exit 2 until the settle ended).
+  IDM_SETTLED=0
+  if [ -n "$dropped" ]; then
+    idm_settings_settle "$names"
+    IDM_SETTLED=1
+  fi
 
   case "$have" in
     *"secret/$IDM_SECRET"*)
@@ -676,7 +719,7 @@ identity_mint_settle() {
           || die "could not update the keys in Secret $IDM_SECRET"
         note "client keys: Secret $IDM_SECRET brought to the keys this release mints (never printed)"
         [ -z "$retired" ] || note "client keys: the shared 'agents' key is retired; an agent that still sends it is refused 401"
-        [ -z "$dropped" ] || note "client keys: no longer minted for: $dropped (AGENT_KEYS); a call with those keys is refused 401, and their files under $keydir are left for you to delete"
+        [ -z "$dropped" ] || note "client keys: no longer minted for: $dropped (AGENT_KEYS); a call with those keys is refused 401"
       fi ;;
     *)
       printf '{"apiVersion":"v1","kind":"Secret","type":"Opaque","metadata":{"name":"%s","namespace":"%s","labels":{"app.kubernetes.io/part-of":"agent-stack","%s":"minted"}},"stringData":{"%s":"%s"}}\n' \
@@ -725,7 +768,18 @@ identity_mint_settle() {
       note "identity map: felyx bound to agent://$domain/genaryx/felyx, each agent key to its own agent://$domain/agents/<name>; monthly budgets $IDM_BUDGETS"
       ;;
   esac
-  idm_settings_settle "$names"
+  [ "$IDM_SETTLED" = 1 ] || idm_settings_settle "$names"
+
+  # The key files of the agents this run dropped: their keys are gone from the Secret, so a file holding one is a dead
+  # key on disk (issue 292). Removed here, said once, and only the files named for the dropped agents, never the directory.
+  removed=""
+  for n in $dropped; do
+    if [ -f "$keydir/$n" ]; then
+      rm -f "$keydir/$n" || die "could not remove the dead key file $keydir/$n"
+      removed="$removed${removed:+ }$n"
+    fi
+  done
+  [ -z "$removed" ] || note "client keys: the key files of the dropped agents were removed from $keydir: $removed"
 
   # The agents' keys, one file each on this machine for the operator to hand out.
   if [ -n "$names" ]; then
@@ -767,11 +821,17 @@ identity_mint_settle() {
 
 # SECRET KEY VALUE WHO: a per-key Secret holding VALUE, made when absent; one holding
 # another value stops the run (its reader would be refused).
-idm_key_secret() {
+idm_key_secret_check() { # SECRET KEY VALUE WHO: refuses a per-key Secret holding another value, writes nothing
   case "$IDM_HAVE" in
     *"secret/$1"*)
       [ "$(k_ "-n $IDM_NS get secret $1 -o jsonpath='{.data.$2}'" | base64 --decode)" = "$3" ] \
         || die "Secret $1 does not hold the key Secret $IDM_SECRET binds to $4. Delete $1 and deploy again. Nothing was changed." ;;
+  esac
+}
+idm_key_secret() {
+  idm_key_secret_check "$@"
+  case "$IDM_HAVE" in
+    *"secret/$1"*) ;;
     *)
       printf '{"apiVersion":"v1","kind":"Secret","type":"Opaque","metadata":{"name":"%s","namespace":"%s","labels":{"app.kubernetes.io/part-of":"agent-stack","%s":"minted"}},"stringData":{"%s":"%s"}}\n' \
         "$1" "$IDM_NS" "$IDM_LABEL" "$2" "$3" \

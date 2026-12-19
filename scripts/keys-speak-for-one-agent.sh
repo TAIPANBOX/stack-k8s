@@ -107,7 +107,7 @@ if not re.search(r"^agent-keys/$", pathlib.Path(".gitignore").read_text(), re.M)
 if '"agent-keys"' not in pathlib.Path("scripts/no-operator-files-tracked.sh").read_text():
     bad.append("scripts/no-operator-files-tracked.sh does not refuse a tracked file under agent-keys/")
 v = pathlib.Path("verify.sh").read_text()
-for marker in ('ok "per-key limits: ', 'ok "each key speaks for one agent', 'ok "every unit of the identity map has a monthly budget'):
+for marker in ('ok "per-key limits: ', 'ok "each key speaks for one agent', 'ok "every unit of the identity map has a monthly budget', 'ok "the MCP broker runs the identity map'):
     if marker not in v:
         bad.append("verify.sh does not check the cluster for '%s'" % marker)
 s = pathlib.Path("security-tests.sh").read_text()
@@ -121,6 +121,25 @@ if '  if [ -n "$id_nob" ] && [ "$id_minted" = 1 ]; then\n    bad "a unit the dep
     bad.append("verify.sh does not fail a minted cluster whose unit has no monthly budget")
 if "'nobudget'" not in v or "not isinstance(b, bool) and isinstance(b, (int, float)) and b > 0" not in v:
     bad.append("verify.sh does not tell a unit with a real budget from one with none, or from true")
+up = pathlib.Path("identity/up.sh").read_text()
+if "patch deployment tokenfuse-mcp-broker" not in up:
+    bad.append("identity/up.sh rolls the gateway onto a new map and leaves the MCP broker on the old one (verify.sh would then fail it as started on another map)")
+# A deploy leaves one key file per agent under agent-keys/ on the operator machine; neither teardown said so (issue 292).
+for td in ("cloud/aws/teardown.sh", "cloud/gcp/teardown.sh"):
+    if "agent-keys/" not in pathlib.Path(td).read_text():
+        bad.append("%s does not say that the deploy left agent-keys/ on this machine and that it deletes nothing there" % td)
+# No script calls identity/mint.sh with a flag it no longer has (issue 292): evidence/identity-kind/mint.sh did, and failed.
+import subprocess
+for f in subprocess.run(["git", "ls-files", "*.sh"], capture_output=True, text=True).stdout.split():
+    if f.startswith("scripts/"):
+        continue  # the gates name the flag to look for it
+    txt = pathlib.Path(f).read_text(errors="replace")
+    if "mint.sh\" --agent-key-file" in txt or "mint.sh --agent-key-file" in txt:
+        if "RETIRED" not in "\n".join(txt.split("\n")[:30]):
+            bad.append("%s calls identity/mint.sh --agent-key-file, which invariant 102 took out, and says nothing of being retired in its first lines" % f)
+# The broker reads the map the gateway reads (tokenfuse invariant 159); its pod template carries the sha256 it started on (issue 290).
+if "if [ \"${id_bann:-off}\" != \"$id_map_want\" ]; then\n    bad \"the MCP broker was started on another identity map" not in v:
+    bad.append("verify.sh does not fail an MCP broker started on another identity map than ConfigMap gateway-identity-map holds")
 if '[ "$sec_rate_probe" != 1 ]' not in s or '[ -z "$sec_map" ]' not in s:
     bad.append("security-tests.sh sends the key probe with no identity map, or fails a rate it cannot probe")
 for b in bad:
@@ -137,7 +156,7 @@ lib() { # run bash code with the library sourced, die() printing and exiting 1, 
   env -i PATH="$PATH" HOME="$HOME" K_STATE="${K_STATE:-/dev/null}" K_CALLS="${K_CALLS:-/dev/null}" ROOT="$ROOT" \
     ${AGENT_KEYS+AGENT_KEYS="$AGENT_KEYS"} ${KEY_RPS+KEY_RPS="$KEY_RPS"} ${KEY_BURST+KEY_BURST="$KEY_BURST"} \
     ${KEY_CONCURRENCY+KEY_CONCURRENCY="$KEY_CONCURRENCY"} ${UNIT_BUDGETS+UNIT_BUDGETS="$UNIT_BUDGETS"} \
-    IDM_PREFLIGHT_WAIT="${IDM_PREFLIGHT_WAIT:-150}" bash -c '
+    ${IDM_GATEWAY_IMAGE+IDM_GATEWAY_IMAGE="$IDM_GATEWAY_IMAGE"} IDM_PREFLIGHT_WAIT="${IDM_PREFLIGHT_WAIT:-150}" bash -c '
       set -uo pipefail
       say() { printf ">> %s\n" "$*"; }
       die() { printf "die: %s\n" "$*" >&2; exit 1; }
@@ -316,6 +335,9 @@ print("KEYS=" + (env.get("TOKENFUSE_CLIENT_KEYS") or ""))
   out="$(AGENT_KEYS=recon settle "$S" "$KD")"
   spec2="$(data_of "$S" secret/gateway-client-keys client_keys)"
   [ "$(rc_of "$out")" = 0 ] || fail "C: AGENT_KEYS=recon was refused: $(grep '^die' <<<"$out" | head -1)"
+  [ ! -e "$KD/support-bot" ] || fail "C: AGENT_KEYS=recon left the dead key file $KD/support-bot on disk (issue 292)"
+  [ -f "$KD/recon" ] || fail "C: AGENT_KEYS=recon removed the key file of an agent it kept"
+  grep -qF 'support-bot' <<<"$out" && grep -qi 'removed' <<<"$out" || fail "C: dropping an agent did not say its key file was removed"
   grep -q ':agent-support-bot' <<<"$spec2" && fail "C: AGENT_KEYS=recon left agent-support-bot's key in the Secret"
   [ "$(tr ',' '\n' <<<"$spec2" | grep ':agent-recon$')" = "$(tr ',' '\n' <<<"$spec" | grep ':agent-recon$')" ] || fail "C: dropping one agent changed another agent's key"
   [ "$(cm_of "$S" configmap/gateway-identity-settings agent_key_ids)" = ",agent-recon" ] || fail "C: the gateway would still admit a dropped agent's key (agent_key_ids $(cm_of "$S" configmap/gateway-identity-settings agent_key_ids))"
@@ -389,7 +411,7 @@ out="$(guard "$S")"
 [ "$(rc_of "$out")" = 0 ] || fail "C: the guard refused the operator's map although the pinned gateway loads it: $(grep '^die' <<<"$out" | head -1)"
 [ "$(q "$S" 's["preflight_maps"][-1] if s["preflight_maps"] else ""')" = "$opmap" ] || fail "C: the guard did not ask the pinned gateway about the operator's own map"
 setst "$S" preflight '"refused"'
-out="$(guard "$S")"
+out="$(IDM_GATEWAY_IMAGE=ghcr.io/taipanbox/tokenfuse:v9.9.9@sha256:1111111111111111111111111111111111111111111111111111111111111111 guard "$S")"
 [ "$(rc_of "$out")" != 0 ] || fail "C: the guard let a deploy go on although the pinned gateway refuses the operator's map"
 setst "$S" preflight '"listening"'
 out="$(settle "$S" "$scratch/k8")"
@@ -404,7 +426,7 @@ out="$(settle "$S" "$scratch/k8")"
 S="$scratch/c9.json"; new_cluster "$S" acme.example
 out="$(AGENT_KEYS=a settle "$S" "$scratch/k9")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C9 setup: $(grep '^die' <<<"$out" | head -1)"
 setst "$S" preflight '"refused"'; w0="$(nwrites "$S")"
-out="$(guard "$S")"
+out="$(IDM_GATEWAY_IMAGE=ghcr.io/taipanbox/tokenfuse:v9.9.9@sha256:1111111111111111111111111111111111111111111111111111111111111111 guard "$S")"
 [ "$(rc_of "$out")" != 0 ] || fail "C: on a minted cluster the guard let a deploy go on although the pinned gateway refuses the map it holds (no preflight before the first apply)"
 [ "$(nwrites "$S")" = "$w0" ] || fail "C: the guard wrote on a minted cluster"
 # C10. a changed limit or budget rolls the gateway, once; an unchanged run rolls nothing
@@ -467,6 +489,71 @@ out="$(guard "$S")"
 # C15. the operator's Secret taken over by identity/up.sh leaves no minted agent keys on the gateway's list
 grep -q 'agent_key_ids' identity/up.sh && grep -q '"data":{"agent_key_ids":""}' identity/up.sh \
   || fail "C: identity/up.sh does not empty agent_key_ids when it takes a minted Secret over, so the gateway would refuse its new keys"
+
+# C16. a stop writes nothing (issue 288): foreign content in a per-key Secret stops a run that would also add
+# an agent, and nothing is left behind: not the new agent's key in gateway-client-keys, not its id in the settings.
+S="$scratch/c16.json"; new_cluster "$S" acme.example
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k16")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C16 setup: $(grep '^die' <<<"$out" | head -1)"
+python3 - "$S" <<'PY2'
+import base64, json, sys
+s = json.load(open(sys.argv[1]))
+s["objects"]["secret/felyx-client-key"]["data"]["client_key"] = base64.b64encode(b"somebody-elses-key").decode()
+json.dump(s, open(sys.argv[1], "w"))
+PY2
+w0="$(nwrites "$S")"; spec16="$(data_of "$S" secret/gateway-client-keys client_keys)"; ids16="$(cm_of "$S" configmap/gateway-identity-settings agent_key_ids)"
+out="$(AGENT_KEYS=a,b settle "$S" "$scratch/k16")"
+{ [ "$(rc_of "$out")" != 0 ] && grep -q 'Nothing was changed' <<<"$out"; } || fail "C: foreign content in felyx-client-key did not stop a run that adds an agent: $(grep '^die' <<<"$out" | head -1)"
+[ "$(nwrites "$S")" = "$w0" ] || fail "C: a run stopped on a foreign per-key Secret left writes behind: $(q "$S" 's["writes"][int(sys.argv[3]):]' "$w0")"
+[ "$(data_of "$S" secret/gateway-client-keys client_keys)" = "$spec16" ] || fail "C: a run stopped on a foreign per-key Secret changed gateway-client-keys"
+[ "$(cm_of "$S" configmap/gateway-identity-settings agent_key_ids)" = "$ids16" ] || fail "C: a run stopped on a foreign per-key Secret changed the settings"
+# C17. a drop writes the settings first and the Secret second (issue 288), the reverse of an add
+S="$scratch/c17.json"; new_cluster "$S" acme.example
+out="$(AGENT_KEYS=a,b settle "$S" "$scratch/k17")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C17 setup: $(grep '^die' <<<"$out" | head -1)"
+w0="$(nwrites "$S")"
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k17")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C17 drop was refused: $(grep '^die' <<<"$out" | head -1)"
+order="$(q "$S" '" ".join(w for w in s["writes"][int(sys.argv[3]):] if w.startswith("patch configmap/gateway-identity-settings") or w.startswith("patch secret/gateway-client-keys"))' "$w0")"
+[ "$order" = "patch configmap/gateway-identity-settings patch secret/gateway-client-keys" ] \
+  || fail "C: dropping an agent wrote '$order', not the settings ConfigMap first and the Secret second, so a gateway restarting between them would name a key it no longer holds"
+# C18. an add writes the Secret first and the settings second (the other half of the order)
+S="$scratch/c18.json"; new_cluster "$S" acme.example
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k18")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C18 setup: $(grep '^die' <<<"$out" | head -1)"
+w0="$(nwrites "$S")"
+out="$(AGENT_KEYS=a,b settle "$S" "$scratch/k18")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C18 add was refused: $(grep '^die' <<<"$out" | head -1)"
+order="$(q "$S" '" ".join(w for w in s["writes"][int(sys.argv[3]):] if w.startswith("patch configmap/gateway-identity-settings") or w.startswith("patch secret/gateway-client-keys"))' "$w0")"
+[ "$order" = "patch secret/gateway-client-keys patch configmap/gateway-identity-settings" ] \
+  || fail "C: adding an agent wrote '$order', not the Secret first and the settings second, so the gateway would name a key it does not yet hold"
+
+# C19. the preflight is skipped when the map's sha256 and the gateway image are the ones the last preflight loaded
+# (issue 290): it is a pod and two objects, 10 to 30 seconds, on every deploy of a minted cluster otherwise.
+IMG2=ghcr.io/taipanbox/tokenfuse:v9.9.9@sha256:2222222222222222222222222222222222222222222222222222222222222222
+S="$scratch/c19.json"; new_cluster "$S" acme.example
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k19")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C19 setup: $(grep '^die' <<<"$out" | head -1)"
+pods() { q "$1" 'len(s["preflight_pods"])'; }
+[ "$(pods "$S")" = 1 ] || fail "C: the first mint started $(pods "$S") preflight pod(s), not one"
+rec="$(cm_of "$S" configmap/identity-map-checked ok)"
+img0="$(sed -n 's/^ *image: \(ghcr\.io\/taipanbox\/tokenfuse:[^ ]*\)$/\1/p' manifests/10-planes.yaml | head -n 1)"
+msha="$(cm_of "$S" configmap/gateway-identity-map identity.json | python3 -c 'import hashlib,sys;print(hashlib.sha256(sys.stdin.read().rstrip("\n").encode()).hexdigest())')"
+[ "$rec" = "$msha $img0" ] || fail "C: the preflight left the record '$rec', not the map's sha256 and the image it loaded ('$msha $img0')"
+out="$(settle "$S" "$scratch/k19")"
+[ "$(pods "$S")" = 1 ] || fail "C: a re-run with the same map and image started another preflight pod ($(pods "$S"))"
+out="$(guard "$S")"
+[ "$(pods "$S")" = 1 ] || fail "C: the guard on an unchanged map and image started another preflight pod ($(pods "$S"))"
+out="$(UNIT_BUDGETS=agents=3 settle "$S" "$scratch/k19")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C19 a changed budget was refused: $(grep '^die' <<<"$out" | head -1)"
+[ "$(pods "$S")" = 2 ] || fail "C: a changed map did not start a preflight pod ($(pods "$S")), so a map the gateway refuses would go unread"
+out="$(IDM_GATEWAY_IMAGE=$IMG2 settle "$S" "$scratch/k19")"
+[ "$(pods "$S")" = 3 ] || fail "C: another gateway image did not start a preflight pod ($(pods "$S")), so the new image's reading of the map would go unchecked"
+S="$scratch/c19b.json"; new_cluster "$S" acme.example
+setst "$S" preflight '"refused"'
+out="$(AGENT_KEYS=a settle "$S" "$scratch/k19b")"
+[ -z "$(cm_of "$S" configmap/identity-map-checked ok)" ] || fail "C: a map the pinned gateway refused was recorded as loaded"
+
+# C20. every agent dropped (AGENT_KEYS=none): their key files go, the directory stays, and a file that is not a dropped agent's is not touched
+S="$scratch/c20.json"; new_cluster "$S" acme.example; KD20="$scratch/k20"
+out="$(AGENT_KEYS=a,b settle "$S" "$KD20")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C20 setup: $(grep '^die' <<<"$out" | head -1)"
+printf 'mine\n' > "$KD20/notes.txt"
+out="$(AGENT_KEYS=none settle "$S" "$KD20")"; [ "$(rc_of "$out")" = 0 ] || fail "C: C20 AGENT_KEYS=none was refused: $(grep '^die' <<<"$out" | head -1)"
+{ [ ! -e "$KD20/a" ] && [ ! -e "$KD20/b" ]; } || fail "C: AGENT_KEYS=none left the key files of the agents it dropped"
+[ -f "$KD20/notes.txt" ] || fail "C: dropping agents removed a file in agent-keys/ that was not one of their key files"
 
 # ---- D. the Bedrock door's map ---------------------------------------------------------------
 dmap="$(lib 'bedrock_door_map acme.example 100')"
