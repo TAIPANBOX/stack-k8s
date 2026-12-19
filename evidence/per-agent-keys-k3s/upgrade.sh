@@ -64,8 +64,18 @@ settled() {
 revision() { kc get deployment tokenfuse-gateway -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}' 2>/dev/null; }
 spec_pairs() { kc get secret gateway-client-keys -o jsonpath='{.data.client_keys}' | base64 --decode | tr ',' '\n' | sort; }
 forward() {
-  [ "${PF:-0}" -gt 0 ] && kill "$PF" 2>/dev/null; PF=0
-  kc port-forward svc/tokenfuse-gateway 14100:4100 >"$W/pf.log" 2>&1 & PF=$!
+  [ "${PF:-0}" -gt 0 ] && kill "$PF" 2>/dev/null; PF=0; sleep 1
+  # the one live, ready gateway pod by name: a Service forward may pick a pod that is still terminating
+  local pod
+  pod="$(kc get pods -l app=tokenfuse-gateway -o json | python3 -c '
+import json, sys
+for p in json.load(sys.stdin)["items"]:
+    st = p.get("status", {})
+    if p["metadata"].get("deletionTimestamp") or st.get("phase") != "Running": continue
+    if all(c.get("ready") for c in st.get("containerStatuses", [])): print(p["metadata"]["name"]); break')"
+  [ -n "$pod" ] || return 1
+  echo "   port-forward to pod $pod"
+  kc port-forward "pod/$pod" 14100:4100 >"$W/pf.log" 2>&1 & PF=$!
   local i; for i in $(seq 30); do python3 -c 'import socket; socket.create_connection(("127.0.0.1",14100),1)' 2>/dev/null && return 0; sleep 1; done; return 1
 }
 ask() { # SECRET AGENT RUN -> "<code> <type>"
@@ -132,6 +142,7 @@ $OLD_PAIRS
 EOF2
 [ "$kept" -ge 1 ] && [ "$changed" = 0 ] && ok "every other key the cluster held is byte for byte the same ($kept keys)" \
   || bad "$changed of the old cluster's other keys changed, $kept kept"
+kc get pods -l app=tokenfuse-gateway -o wide | sed "s/^/   pods | /"
 forward || bad "no port-forward after the roll"
 sleep 2
 r="$(ask "$OLD_AGENTS_SECRET" "agent://$TD/agents/alpha" up-old-2)"; echo "   the old agents key as alpha, after: $r"
