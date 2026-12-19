@@ -68,7 +68,8 @@ IMAGE = m.group(1)
 man = MAN.read_text()
 for want in ('{ name: VOUCHRYX_AGENTS, value: "$(FEDERATION_ENROLLED_AGENTS)\\n$(FEDERATION_PEER_AGENTS)" }',
              '{ name: VOUCHRYX_WORKLOAD_ISSUERS, value: "$(FEDERATION_LOCAL_WORKLOAD_ISSUERS)\\n$(FEDERATION_PEER_WORKLOAD_ISSUER)" }',
-             '{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)" }'):
+             '{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)" }',
+             'key: peer_revocations } }'):
     if want not in man:
         fail(f"manifests/54-delegation.yaml no longer composes {want.split(',')[0][8:]} as this gate starts vouchryx; "
              "change both together, or this gate tests a composition the cluster does not run")
@@ -191,7 +192,7 @@ def launcher(case):
     created = (st / "created").read_text()
     fed = created.split("name: vouchryx-federation")[-1]
     out = {k: (re.search(r'(?m)^  ' + k + r': "([^"]*)"', fed) or [None, ""])[1]
-           for k in ("issuer", "peer_workload", "peer_audience_entry")}
+           for k in ("issuer", "peer_workload", "peer_audience_entry", "peer_revocations")}
     pa = re.search(r"(?m)^  peer_agents: \|-\n((?:    .*\n?)+)", fed)
     out["peer_agents"] = "\n".join(l[4:] for l in pa.group(1).splitlines()) if pa else ""
     jdoc = created.split("name: vouchryx-peer-jwks")[-1].split("jwks.json: |\n", 1)[-1]
@@ -213,7 +214,7 @@ def composed(case):
         loc, sub = [x.strip() for x in raw.split("=")]
         peer_agents.append(f"{loc}|peer|stack|workload:{case['peer']}#{sub}")
     return {"issuer": case["own"], "peer_workload": f"{case['peer']}|{case['own']}|/etc/vouchryx/peer/jwks.json|peer",
-            "peer_audience_entry": "," + case["peer"], "peer_agents": "\n".join(peer_agents), "jwks": case["jwks"]}
+            "peer_audience_entry": "," + case["peer"], "peer_revocations": case["peer"] + "|unread", "peer_agents": "\n".join(peer_agents), "jwks": case["jwks"]}
 
 
 def vouchryx(vals):
@@ -231,9 +232,10 @@ def vouchryx(vals):
         "VOUCHRYX_AGENTS": ENROLLED + "\n" + vals["peer_agents"],
         "VOUCHRYX_WORKLOAD_ISSUERS": f"{LOCAL_ISS}|{vals['issuer']}|/k/local.jwks\n" + vals["peer_workload"],
         "VOUCHRYX_ALLOWED_AUDIENCES": AUD + vals["peer_audience_entry"],
+        "VOUCHRYX_PEER_REVOCATIONS": vals["peer_revocations"],
     })
     names = ("VOUCHRYX_ADDR", "VOUCHRYX_ISSUER", "VOUCHRYX_SIGNING_KEY", "VOUCHRYX_AGENTS",
-             "VOUCHRYX_WORKLOAD_ISSUERS", "VOUCHRYX_ALLOWED_AUDIENCES")
+             "VOUCHRYX_WORKLOAD_ISSUERS", "VOUCHRYX_ALLOWED_AUDIENCES", "VOUCHRYX_PEER_REVOCATIONS")
     cmd = ["docker", "run", "-d", "--network", "none", "--read-only", "--cap-drop", "ALL",
            "--security-opt", "no-new-privileges", "-v", f"{tmp}:/k:ro", "-v", f"{d}:/etc/vouchryx/peer:ro",
            "--entrypoint", "/usr/local/bin/vouchryx"]

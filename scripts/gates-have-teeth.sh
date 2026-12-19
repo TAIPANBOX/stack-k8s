@@ -1287,6 +1287,14 @@ run_case "vouchryx-single: an autoscaler names vouchryx" fail \
 	"$VXS" \
 	"$(py 'open("manifests/59-vouchryx-hpa.yaml", "w").write("apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: vouchryx\n")')" \
 	"an autoscaler names vouchryx"
+run_case "vouchryx-single: no audit journal path" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "name: VOUCHRYX_AUDIT_PATH, value: \"/var/lib/stack/delegation/audit.ndjson\"", "name: VOUCHRYX_AUDIT_PATH, value: \"/tmp/audit.ndjson\"")')" \
+	"VOUCHRYX_AUDIT_PATH is not a literal path"
+run_case "vouchryx-single: no peer revocation line" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "key: peer_revocations", "key: peer_workload")')" \
+	"VOUCHRYX_PEER_REVOCATIONS is not read"
 run_case "vouchryx-single: the Deployment is gone" fail \
 	"$VXS" \
 	"$(py 'edit("manifests/54-delegation.yaml", "kind: Deployment\nmetadata:\n  name: vouchryx\n", "kind: Deployment\nmetadata:\n  name: vouchryx-x\n")')" \

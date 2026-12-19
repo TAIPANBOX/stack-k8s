@@ -159,6 +159,11 @@ spec:
               valueFrom: { configMapKeyRef: { name: vouchryx-workload, key: issuers } }
             - name: FEDERATION_PEER_WORKLOAD_ISSUER
               valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_workload } }
+            # vouchryx 1.0 (its invariant 36): every |peer line needs one revocation line, a file a carrier writes or
+            # `<peer>|unread`. This launcher runs no carrier, so lib/vouchryx-federation.sh writes `<peer>|unread` (empty with
+            # no peer): a revocation at the peer site does not reach this site by list, and vouchryx says so at every start.
+            - name: VOUCHRYX_PEER_REVOCATIONS
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_revocations } }
             - { name: VOUCHRYX_WORKLOAD_ISSUERS, value: "$(FEDERATION_LOCAL_WORKLOAD_ISSUERS)\n$(FEDERATION_PEER_WORKLOAD_ISSUER)" }
             - name: VOUCHRYX_REVOKE_KEYS
               valueFrom: { secretKeyRef: { name: vouchryx-keys, key: revoke_key } }
@@ -166,6 +171,11 @@ spec:
             # restart. Losing this path is not a smaller version of
             # delegation, it is delegation that forgets what it revoked.
             - { name: VOUCHRYX_REVOCATIONS_PATH, value: "/var/lib/stack/delegation/revocations.ndjson" }
+            # The audit journal (vouchryx invariant 39, CLAUDE.md invariant 104): every revoke, ban, lift and agent removal, one
+            # synced line before the answer, never compacted, never served. On the same private claim as the revocation store.
+            # vouchryx makes it mode 600; after a restart kubelet's fsGroup makes it 660 and vouchryx takes group bits on a
+            # volume mounted with a group, so no init container is needed.
+            - { name: VOUCHRYX_AUDIT_PATH, value: "/var/lib/stack/delegation/audit.ndjson" }
             # Journalled on the same shared bus every other plane's history
             # lives on (README, "Fact 1").
             - { name: VOUCHRYX_EVENTS_PATH, value: "/var/lib/stack/events/vouchryx.ndjson" }

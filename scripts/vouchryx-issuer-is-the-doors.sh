@@ -140,6 +140,8 @@ else:
         "does not read the cluster's own workload line, not optional, from vouchryx-workload")
     has(r"name: FEDERATION_PEER_WORKLOAD_ISSUER\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_workload \} \}",
         "does not read the peer line from vouchryx-federation")
+    has(r"name: VOUCHRYX_PEER_REVOCATIONS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_revocations \} \}",
+        "does not read VOUCHRYX_PEER_REVOCATIONS, not optional, from vouchryx-federation")
     has(r'\{ name: VOUCHRYX_WORKLOAD_ISSUERS, value: "\$\(FEDERATION_LOCAL_WORKLOAD_ISSUERS\)\\n\$\(FEDERATION_PEER_WORKLOAD_ISSUER\)" \}',
         "does not compose VOUCHRYX_WORKLOAD_ISSUERS from the cluster's line and the peer line")
     has(r"name: FEDERATION_ENROLLED_AGENTS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-agents, key: agents \} \}",
@@ -339,7 +341,8 @@ k_() {
     else:
         if f'issuer: "{DEFAULT}"' not in created:
             fail(f"settle with nothing set does not write issuer {DEFAULT!r} into vouchryx-federation")
-        if 'peer_workload: ""' not in created or 'peer_agents: ""' not in created or 'peer_audience_entry: ""' not in created:
+        if 'peer_workload: ""' not in created or 'peer_agents: ""' not in created or 'peer_audience_entry: ""' not in created \
+                or 'peer_revocations: ""' not in created:
             fail("settle with nothing set writes a peer field that is not empty")
         if "rollout restart" in calls:
             fail("settle with nothing set on a fresh cluster restarts a consumer it has no reason to")
@@ -353,6 +356,8 @@ k_() {
         fail(f"vouchryx_federation_settle failed on a well-formed peer site (exit {rc}): {err.strip()[:200]}")
     else:
         want_line = f"https://forge.home.example|https://cloud.acme.example|{PEER_PATH}|peer"
+        if 'peer_revocations: "https://forge.home.example|unread"' not in peer_created:
+            fail("a peer is trusted and vouchryx's revocation line for it is not `<peer>|unread` (vouchryx 1.0 refuses to start on a |peer line with none)")
         if f'peer_workload: "{want_line}"' not in peer_created:
             fail(f"the peer workload line is not {want_line!r} (the peer's aud must be this site's own issuer, and it is marked |peer)")
         for loc, sub in (("agent://peer.acme.example/edge", "agent://forge.home.example/agents/operator"),

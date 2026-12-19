@@ -364,6 +364,10 @@ EOF
     printf '  peer_issuer: %s\n' "$(vxf_q "$peer")"
     printf '  peer_agents_spec: %s\n' "$(vxf_q "$spec")"
     printf '  peer_workload: %s\n' "$(vxf_q "$peer_line")"
+    # vouchryx 1.0 refuses to start on a |peer line with no revocation line for that peer (its invariant 36). This
+    # launcher runs no carrier, so the line is the explicit decision `<peer>|unread`: a revocation at the peer site does
+    # not reach this one by list, and vouchryx says so at every start. Empty when there is no peer.
+    printf '  peer_revocations: %s\n' "$(vxf_q "${peer:+$peer|unread}")"
     if [ -n "$peer_agents" ]; then
       printf '  peer_agents: |-\n'; printf '%s\n' "$peer_agents" | sed 's/^/    /'
     else

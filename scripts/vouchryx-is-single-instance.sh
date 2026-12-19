@@ -14,7 +14,9 @@
 #
 #   1. the Deployment `vouchryx` sets `replicas: 1` literally.
 #   2. its strategy is `type: Recreate`.
-#   3. no HorizontalPodAutoscaler or PodDisruptionBudget-free scaler names vouchryx.
+#   3. no HorizontalPodAutoscaler or VerticalPodAutoscaler names vouchryx.
+#   4. VOUCHRYX_AUDIT_PATH is a literal path on the vouchryx-state claim, and VOUCHRYX_PEER_REVOCATIONS
+#      is read from vouchryx-federation (a |peer line without one refuses to start).
 #
 # A subject that is gone fails: it measured nothing, and this gate says so.
 set -uo pipefail
@@ -45,6 +47,13 @@ if not re.search(r"(?m)^  replicas:\s*1\s*$", d):
     problems.append(f"{VX}: the vouchryx Deployment does not set `replicas: 1` (one instance per issuer, enforced by the store lock)")
 if not re.search(r"(?m)^  strategy:\s*\{\s*type:\s*Recreate\s*\}\s*$", d):
     problems.append(f"{VX}: the vouchryx Deployment's strategy is not `type: Recreate` (a rolling update would run two pods on one store)")
+
+# 1.0's other launcher-side property: the audit journal sits on the same private claim as the revocation store,
+# so it survives a restart. Unset, those actions keep only a log line.
+if not re.search(r'name: VOUCHRYX_AUDIT_PATH, value: "/var/lib/stack/delegation/[^"/]+"', d):
+    problems.append(f"{VX}: VOUCHRYX_AUDIT_PATH is not a literal path under /var/lib/stack/delegation (the vouchryx-state claim), so operator actions leave no durable record")
+if not re.search(r"name: VOUCHRYX_PEER_REVOCATIONS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_revocations \} \}", d):
+    problems.append(f"{VX}: VOUCHRYX_PEER_REVOCATIONS is not read from vouchryx-federation, so a site with a peer refuses to start on 1.0")
 
 for path in sorted(glob.glob("manifests/*.yaml")) + sorted(glob.glob("*/*.yaml")):
     try:
