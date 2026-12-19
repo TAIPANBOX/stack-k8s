@@ -87,6 +87,7 @@ jobs:
       # The control: the same run on a second empty cluster, deploying main as it stood before invariant 102.
       # It has to go red where one key spoke for every agent and nothing held a rate or a budget.
       - name: the same run with main from before invariant 102, which has to go red
+        if: ${{ !cancelled() }}
         run: |
           set -uo pipefail
           kubectl delete namespace agent-stack --wait=true --timeout=300s
@@ -108,6 +109,7 @@ jobs:
       # the pinned gateway at this tree's preflight, before anything is put in force. main has no preflight, so its own
       # mint is run first and the map it wrote is then put to this tree's preflight.
       - name: main's map, refused by the pinned gateway at this tree's preflight
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           img="$(sed -n 's/^ *image: \(ghcr\.io\/taipanbox\/tokenfuse:[^ ]*\)$/\1/p' manifests/10-planes.yaml | head -n 1)"
@@ -135,6 +137,7 @@ jobs:
       # before it applies anything), then with AGENT_KEYS: the old shared key answers 401, every other key is byte for byte the
       # same, and the gateway rolls once.
       - name: the upgrade from main before invariant 102 to this tree
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           rm -rf "$RUNNER_TEMP/old"; mkdir -p "$RUNNER_TEMP/old"

@@ -296,8 +296,9 @@ PY
   sleep 2
 done
 [ "$got" = 1 ] && ok "the enrolled probe gets a token once the registry file reaches the pod" || bad "the enrolled probe never got a token"
+forward || bad "no port-forward to the gateway for the removal timing"
 TD="$TD" python3 evidence/per-agent-keys-k3s/removal-timing.py "$W" "$W/registry-without" 2>&1 | tee "$W/removal.out" | sed 's/^/   /'
-grep -q '^FAIL' "$W/removal.out" && bad "the removal timing run failed" || ok "the removal was timed: see the numbers above"
+grep -q '^FAIL' "$W/removal.out" && { bad "the removal timing run failed"; sed 's/^/   pf | /' "$W/pf.log"; kc logs deploy/tokenfuse-gateway -c gateway --tail=15 | sed 's/^/   gateway | /'; } || ok "the removal was timed: see the numbers above"
 grep '^MEASURED' "$W/removal.out" | sed 's/^/   /'
 ./agent-tokens/up.sh --registry "$W/registry-without" >"$W/up2.out" 2>&1; rc=$?
 sed 's/^/   up.sh | /' "$W/up2.out"

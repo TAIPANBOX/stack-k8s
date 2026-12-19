@@ -39,7 +39,7 @@ def send(url, body=None, headers=None, timeout=15):
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()
     except Exception as e:
-        return 0, str(e)
+        return 0, type(e).__name__ + ": " + str(e)
 
 
 def token(key, agent):
@@ -67,7 +67,7 @@ st, body = token(gone_key, GONE)
 check("before the edit, the agent that will be removed gets a token", st == 200, f"HTTP {st}")
 held = json.loads(body)["access_token"] if st == 200 else ""
 st, _ = gw(gone_key, held)
-check("before the edit, the gateway admits the token it holds", st == 200, f"HTTP {st}")
+check("before the edit, the gateway admits the token it holds", st == 200, f"HTTP {st} {_[:200]}")
 st, body = token(kept_key, KEPT)
 check("before the edit, the agent that stays gets a token", st == 200, f"HTTP {st}")
 if fails:
