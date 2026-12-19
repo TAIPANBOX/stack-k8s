@@ -24,6 +24,10 @@ on:
       - lib/identity-mint.sh
       - lib/static-keys.sh
       - lib/bedrock-door.sh
+      - lib/vouchryx-mint.sh
+      - lib/vouchryx-federation.sh
+      - manifests/54-delegation.yaml
+      - agent-tokens/up.sh
       - manifests/10-planes.yaml
       - manifests/52-tokenfuse-mcp-broker.yaml
       - verify.sh
@@ -36,6 +40,10 @@ on:
       - lib/identity-mint.sh
       - lib/static-keys.sh
       - lib/bedrock-door.sh
+      - lib/vouchryx-mint.sh
+      - lib/vouchryx-federation.sh
+      - manifests/54-delegation.yaml
+      - agent-tokens/up.sh
       - manifests/10-planes.yaml
       - manifests/52-tokenfuse-mcp-broker.yaml
       - verify.sh
@@ -79,6 +87,7 @@ jobs:
       # The control: the same run on a second empty cluster, deploying main as it stood before invariant 102.
       # It has to go red where one key spoke for every agent and nothing held a rate or a budget.
       - name: the same run with main from before invariant 102, which has to go red
+        if: ${{ !cancelled() }}
         run: |
           set -uo pipefail
           kubectl delete namespace agent-stack --wait=true --timeout=300s
@@ -100,10 +109,40 @@ jobs:
       # the pinned gateway at this tree's preflight, before anything is put in force. main has no preflight, so its own
       # mint is run first and the map it wrote is then put to this tree's preflight.
       - name: main's map, refused by the pinned gateway at this tree's preflight
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           img="$(sed -n 's/^ *image: \(ghcr\.io\/taipanbox\/tokenfuse:[^ ]*\)$/\1/p' manifests/10-planes.yaml | head -n 1)"
           ./evidence/per-agent-keys-k3s/old-map-refused.sh "$img" 2>&1 | tee "$RUNNER_TEMP/output-old-map.txt"
+
+      # A cleaner red record for the old tree (stack-k8s#290): this tree's gate, with its helpers beside it, run in a checkout of
+      # main before invariant 102. The record is an artifact and its text is printed; the step does not fail the run, because
+      # what it shows (the gate red on the old tree, with no "command not found") is read, and the live checks above hold the verdict.
+      - name: this tree's gate run in a checkout of the old tree, with its helpers
+        continue-on-error: true
+        run: |
+          rm -rf "$RUNNER_TEMP/oldwt"
+          git worktree add --detach "$RUNNER_TEMP/oldwt" "$OLD_REF"
+          cp -R scripts/. "$RUNNER_TEMP/oldwt/scripts/"
+          cp -R features/. "$RUNNER_TEMP/oldwt/features/" 2>/dev/null || true
+          cd "$RUNNER_TEMP/oldwt"
+          rc=0
+          ./scripts/keys-speak-for-one-agent.sh >"$RUNNER_TEMP/output-gate-old-tree.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/output-gate-old-tree.txt"
+          echo "gate exit $rc"
+          [ "$rc" -ne 0 ] || { echo "the gate passed on the old tree"; exit 1; }
+          ! grep -q 'command not found' "$RUNNER_TEMP/output-gate-old-tree.txt" || { echo "the record still holds 'command not found'"; exit 1; }
+
+      # The upgrade (stack-k8s#289): the old tree on an empty cluster, then this tree's deploy with no AGENT_KEYS (it has to stop
+      # before it applies anything), then with AGENT_KEYS: the old shared key answers 401, every other key is byte for byte the
+      # same, and the gateway rolls once.
+      - name: the upgrade from main before invariant 102 to this tree
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          rm -rf "$RUNNER_TEMP/old"; mkdir -p "$RUNNER_TEMP/old"
+          git archive "$OLD_REF" | tar -x -C "$RUNNER_TEMP/old"
+          ./evidence/per-agent-keys-k3s/upgrade.sh "$RUNNER_TEMP/old" 2>&1 | tee "$RUNNER_TEMP/output-upgrade.txt"
 
       - name: what the cluster held, when the run failed
         if: failure()
@@ -120,4 +159,6 @@ jobs:
             ${{ runner.temp }}/output.txt
             ${{ runner.temp }}/output-old-tree.txt
             ${{ runner.temp }}/output-old-map.txt
+            ${{ runner.temp }}/output-upgrade.txt
+            ${{ runner.temp }}/output-gate-old-tree.txt
           if-no-files-found: ignore

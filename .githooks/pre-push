@@ -63,6 +63,7 @@ step "the hub entry routes exactly the eight allowed paths" "./scripts/hub-entry
 step "Felyx reaches its model through the gateway" "./scripts/felyx-through-the-gateway.sh"
 step "vouchryx runs agents-only in the default install" "./scripts/vouchryx-runs-agents-only.sh"
 step "closing a retained reservation is off by default" "./scripts/closure-off-by-default.sh"
+step "the gateway's trace claim is opt-in" "./scripts/gateway-traces-claim-is-opt-in.sh"
 step "the typed data mode is honest" "./scripts/typed-mode-is-honest.sh"
 step "the typed-answer door is minted by the deploy" "./scripts/typed-door-is-minted.sh"
 step "the gateway caps what a run may declare" "./scripts/run-budget-ceiling-is-set.sh"

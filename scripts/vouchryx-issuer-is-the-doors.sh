@@ -19,7 +19,7 @@
 #      door, wardryx and the three agent templates (which build their DPoP htu from the issuer, not from
 #      the address they call) are each found, or this measured NOTHING.
 #   B. vouchryx takes the peer half from that ConfigMap: VOUCHRYX_WORKLOAD_ISSUERS is the cluster's own
-#      line and the peer line, VOUCHRYX_AGENTS the enrolled agents and the peer's, the allowed audiences
+#      line and the peer line, VOUCHRYX_AGENTS_FILE the enrolled agents and the peer's, the allowed audiences
 #      the agent audience and the peer audience entry, and the peer key set is mounted read only at
 #      /etc/vouchryx/peer from ConfigMap vouchryx-peer-jwks. The cluster's own workload ConfigMap is not
 #      optional, because an unresolved $(VAR) stays in the value as written.
@@ -144,12 +144,19 @@ else:
         "does not read VOUCHRYX_PEER_REVOCATIONS, not optional, from vouchryx-federation")
     has(r'\{ name: VOUCHRYX_WORKLOAD_ISSUERS, value: "\$\(FEDERATION_LOCAL_WORKLOAD_ISSUERS\)\\n\$\(FEDERATION_PEER_WORKLOAD_ISSUER\)" \}',
         "does not compose VOUCHRYX_WORKLOAD_ISSUERS from the cluster's line and the peer line")
-    has(r"name: FEDERATION_ENROLLED_AGENTS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-agents, key: agents \} \}",
-        "does not read the enrolled agents from vouchryx-agents")
-    has(r"name: FEDERATION_PEER_AGENTS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_agents \} \}",
-        "does not read the peer's agents from vouchryx-federation")
-    has(r'\{ name: VOUCHRYX_AGENTS, value: "\$\(FEDERATION_ENROLLED_AGENTS\)\\n\$\(FEDERATION_PEER_AGENTS\)" \}',
-        "does not compose VOUCHRYX_AGENTS from the enrolled agents and the peer's")
+    has(r"name: agents-enrolled\n\s*configMap: \{ name: vouchryx-agents, defaultMode: 0444, items: \[\{ key: agents, path: agents \}\] \}",
+        "does not read the enrolled agents from vouchryx-agents as a directory mount (a subPath never updates)")
+    has(r"name: agents-peer\n\s*configMap: \{ name: vouchryx-federation, defaultMode: 0444, items: \[\{ key: peer_agents, path: peer_agents \}\] \}",
+        "does not read the peer's agents from vouchryx-federation as a directory mount")
+    has(r'\{ name: VOUCHRYX_AGENTS_FILE, value: "/etc/vouchryx/agents/agents" \}',
+        "does not feed the registry through VOUCHRYX_AGENTS_FILE (a removal then waits for a pod roll)")
+    has(r'\{ name: VOUCHRYX_AGENTS_RELOAD_SECONDS, value: "5" \}', "does not write the agents reread interval out")
+    has(r"name: agents-compose\n(?:.*\n){1,6}?\s*command: \[\"sh\", \"-c\", \"compose\(\) \{ \{ cat /in/enrolled/agents && echo && cat /in/peer/peer_agents; \}",
+        "has no agents-compose container joining the enrolled agents and the peer's")
+    has(r"name: agents-compose-once\n",
+        "has no init container that composes the agents file before vouchryx starts")
+    if re.search(r"name: VOUCHRYX_AGENTS\b(?!_)", vx_doc):
+        fail("manifests/54-delegation.yaml: vouchryx reads VOUCHRYX_AGENTS again; a removal then waits for a pod roll")
     has(r"name: FEDERATION_PEER_AUDIENCE_ENTRY\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_audience_entry \} \}",
         "does not read the peer audience entry from vouchryx-federation")
     has(r'\{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx\.agent-stack\.invalid\$\(FEDERATION_PEER_AUDIENCE_ENTRY\)" \}',
@@ -158,7 +165,7 @@ else:
         "does not mount the peer key set read only at /etc/vouchryx/peer")
     has(r"name: peer-jwks\n\s*configMap: \{ name: vouchryx-peer-jwks, defaultMode: 0444, items: \[\{ key: jwks\.json, path: jwks\.json \}\] \}",
         "does not take the peer key set from ConfigMap vouchryx-peer-jwks")
-    for v in ("VOUCHRYX_WORKLOAD_ISSUERS", "VOUCHRYX_AGENTS", "VOUCHRYX_ALLOWED_AUDIENCES"):
+    for v in ("VOUCHRYX_WORKLOAD_ISSUERS", "VOUCHRYX_AGENTS_FILE", "VOUCHRYX_ALLOWED_AUDIENCES"):
         n = len(re.findall(r"\bname: " + v + r"\b", vx_doc))
         if n != 1:
             fail(f"manifests/54-delegation.yaml: vouchryx sets {v} {n} times; a second entry would override the composed one")

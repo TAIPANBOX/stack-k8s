@@ -90,13 +90,21 @@ fi
 
 # ---- 2. the registry and the workload issuer, as ConfigMaps (data, not secrets) ---------
 printf '%s|http://vouchryx:4310|/etc/vouchryx/workload/jwks.json\n' "$ISSUER" > "$ISS_TMP"
+# The workload issuer line is read once at start (VOUCHRYX_WORKLOAD_ISSUERS), so a change of it needs a roll. The registry
+# does not: vouchryx reads it from a file and again every 5 s (VOUCHRYX_AGENTS_FILE, stack-k8s#287), so a removed agent
+# loses its tokens at that reread and an enrolled one needs no restart, which a Recreate rollout would turn into an outage.
+OLD_ISSUERS="$(kubectl -n "$NS" get configmap vouchryx-workload -o jsonpath='{.data.issuers}' 2>/dev/null || true)"
 kubectl -n "$NS" create configmap vouchryx-agents --from-file="agents=$REGISTRY" --dry-run=client -o yaml | kubectl -n "$NS" apply -f - >/dev/null
 kubectl -n "$NS" create configmap vouchryx-workload --from-file="issuers=$ISS_TMP" --dry-run=client -o yaml | kubectl -n "$NS" apply -f - >/dev/null
 kubectl -n "$NS" create configmap vouchryx-workload-jwks --from-file="jwks.json=$JWKS_TMP" --dry-run=client -o yaml | kubectl -n "$NS" apply -f - >/dev/null
 echo "   registry, workload issuer and JWKS written as ConfigMaps (digests and public keys only)"
 
-# ---- 3. vouchryx reads the registry at start: roll it ----------------------------------
-kubectl -n "$NS" rollout restart deployment/vouchryx >/dev/null
-kubectl -n "$NS" rollout status deployment/vouchryx --timeout=180s >/dev/null || die "vouchryx did not roll out with the registry. kubectl -n $NS logs deploy/vouchryx"
-echo "vouchryx rolled with the registry. An agent pod is labelled taipanbox.dev/agent-token=true (see agent-tokens/example-agent.yaml)."
+# ---- 3. the registry reaches vouchryx by its own reread; only a changed workload issuer needs a roll ----
+if [ "$OLD_ISSUERS" = "$(cat "$ISS_TMP")" ]; then
+  echo "the registry reaches vouchryx at its next reread (kubelet's ConfigMap sync plus up to 5 s); vouchryx was not restarted."
+else
+  kubectl -n "$NS" rollout restart deployment/vouchryx >/dev/null
+  kubectl -n "$NS" rollout status deployment/vouchryx --timeout=180s >/dev/null || die "vouchryx did not roll out with the workload issuer. kubectl -n $NS logs deploy/vouchryx"
+  echo "vouchryx rolled for the workload issuer. An agent pod is labelled taipanbox.dev/agent-token=true (see agent-tokens/example-agent.yaml)."
+fi
 echo "A stop is one call to vouchryx: POST http://vouchryx:4310/v1/revoke with ban:true, bearer = the revoke_key in the vouchryx-keys Secret."

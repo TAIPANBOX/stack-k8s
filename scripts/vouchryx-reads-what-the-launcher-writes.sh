@@ -66,7 +66,7 @@ if not m:
     nothing("manifests/54-delegation.yaml pins no vouchryx image by tag and digest")
 IMAGE = m.group(1)
 man = MAN.read_text()
-for want in ('{ name: VOUCHRYX_AGENTS, value: "$(FEDERATION_ENROLLED_AGENTS)\\n$(FEDERATION_PEER_AGENTS)" }',
+for want in ('{ name: VOUCHRYX_AGENTS_FILE, value: "/etc/vouchryx/agents/agents" }',
              '{ name: VOUCHRYX_WORKLOAD_ISSUERS, value: "$(FEDERATION_LOCAL_WORKLOAD_ISSUERS)\\n$(FEDERATION_PEER_WORKLOAD_ISSUER)" }',
              '{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)" }',
              'key: peer_revocations } }'):
@@ -222,6 +222,8 @@ def vouchryx(vals):
     Returns ("up", start line), ("refused", its words) or ("broken", what happened)."""
     d = pathlib.Path(tempfile.mkdtemp(dir=tmp))
     os.chmod(d, 0o755)
+    (d / "agents").write_text(ENROLLED + "\n" + vals["peer_agents"] + "\n")
+    os.chmod(d / "agents", 0o644)
     (d / "jwks.json").write_text(vals["jwks"] + "\n")
     os.chmod(d / "jwks.json", 0o644)
     env = dict(os.environ)
@@ -229,15 +231,15 @@ def vouchryx(vals):
         "VOUCHRYX_ADDR": "127.0.0.1:4310",
         "VOUCHRYX_ISSUER": vals["issuer"],
         "VOUCHRYX_SIGNING_KEY": "/k/key.pem",
-        "VOUCHRYX_AGENTS": ENROLLED + "\n" + vals["peer_agents"],
+        "VOUCHRYX_AGENTS_FILE": "/etc/vouchryx/agents/agents",
         "VOUCHRYX_WORKLOAD_ISSUERS": f"{LOCAL_ISS}|{vals['issuer']}|/k/local.jwks\n" + vals["peer_workload"],
         "VOUCHRYX_ALLOWED_AUDIENCES": AUD + vals["peer_audience_entry"],
         "VOUCHRYX_PEER_REVOCATIONS": vals["peer_revocations"],
     })
-    names = ("VOUCHRYX_ADDR", "VOUCHRYX_ISSUER", "VOUCHRYX_SIGNING_KEY", "VOUCHRYX_AGENTS",
+    names = ("VOUCHRYX_ADDR", "VOUCHRYX_ISSUER", "VOUCHRYX_SIGNING_KEY", "VOUCHRYX_AGENTS_FILE",
              "VOUCHRYX_WORKLOAD_ISSUERS", "VOUCHRYX_ALLOWED_AUDIENCES", "VOUCHRYX_PEER_REVOCATIONS")
     cmd = ["docker", "run", "-d", "--network", "none", "--read-only", "--cap-drop", "ALL",
-           "--security-opt", "no-new-privileges", "-v", f"{tmp}:/k:ro", "-v", f"{d}:/etc/vouchryx/peer:ro",
+           "--security-opt", "no-new-privileges", "-v", f"{tmp}:/k:ro", "-v", f"{d}:/etc/vouchryx/peer:ro", "-v", f"{d}:/etc/vouchryx/agents:ro",
            "--entrypoint", "/usr/local/bin/vouchryx"]
     for n in names:
         cmd += ["-e", n]
