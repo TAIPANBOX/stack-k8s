@@ -320,13 +320,17 @@ sed 's/^/   drills | /' "$W/drills.log" | tail -60
 printf '   drills-now: %s log lines, %s mention 429 or rate_limited\n' "$lines" "$n429"
 # mockryx (v0.6.0) waits out the gateway's own 429 rate_limited and sends the same step again, so the default
 # rate stays for every key, the drills' included. @decided 2026-12-19: no raised KEY_RPS/KEY_BURST for the drills.
-# The job completing is every scenario reaching its expected verdict: a drill that found a gap, or a rate limit
-# that outlasted the pacing, exits 1 and the job fails (invariant 90: no retries).
-succeeded="$(kc get job drills-now -o jsonpath='{.status.succeeded}' 2>/dev/null || true)"
-if [ "$lines" -gt 0 ] && [ "$succeeded" = 1 ]; then
-  ok "one drills-now on the default rate (2 a second, burst 10): every scenario reached its expected verdict, no false gap ($n429 log lines mention 429 or rate_limited)"
+# The two drills that expect the budget breaker's 402 (runaway-budget, token-flood) are the ones a rate limit used to turn
+# into a false gap: they have to PASS here, on the default rate, and no finding may be a 429. Other scenarios of this
+# minimal cluster (a stub gateway with no scanners behind it) may report what the stub lacks; that is not the rate.
+paced_ok=1
+for d in runaway-budget token-flood; do
+  grep -qE "^ *drills \| passed +$d " "$W/drills.log" || paced_ok=0
+done
+if [ "$lines" -gt 0 ] && [ "$paced_ok" = 1 ] && [ "$n429" = 0 ]; then
+  ok "one drills-now on the default rate (2 a second, burst 10): runaway-budget and token-flood reached their expected 402 and no finding is a 429"
 else
-  bad "drills-now on the default rate did not complete clean (log lines: $lines, succeeded: ${succeeded:-none})"
+  bad "drills-now on the default rate: runaway-budget and token-flood did not both pass, or a 429 was reported (log lines: $lines, 429 mentions: $n429)"
 fi
 
 step "9. the gateway's trace directory on a claim of its own survives a pod restart (#296): traces/up.sh, on k3s local-path"
