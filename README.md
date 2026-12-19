@@ -715,7 +715,7 @@ original set against a stand-in server, and requires every drill to pass.
 `manifests/52-tokenfuse-mcp-broker.yaml` has the full story: why two Secrets
 rather than one, what its NetworkPolicies admit, and what was measured
 through it on kind (it needs typryx v0.2.0 or later; `51-typryx.yaml` pins
-v0.7.0; GOTCHAS 106). Reaching typryx directly,
+v0.7.1; GOTCHAS 106). Reaching typryx directly,
 without the broker, is unchanged, over your own tunnel or
 
 ```bash
@@ -801,7 +801,7 @@ kubectl -n agent-stack set env deploy/typryx deploy/typryx-wardryx-proxy \
 ship models for customers. A customer can fine-tune and calibrate their own model
 on their own data, and typryx gives them what they need to do it. Add
 `--typed-training` to any launcher, next to `--with-typed` or a `--typed-mode`,
-and typryx (v0.3.0 or later; `51-typryx.yaml` pins v0.6.0) keeps a local training
+and typryx (v0.3.0 or later; `51-typryx.yaml` pins v0.7.1) keeps a local training
 log: one line per answered question holding the state the template let through
 and the identity of the answer, never the backend's answer or its probabilities.
 You post what actually happened to `/v1/outcome`, and `typryx export --training`
@@ -1010,7 +1010,7 @@ apply (`agent-conform`, in `40-routines-and-secrets.yaml`) runs it every 15
 minutes over the bus. A break becomes a `chain_broken` event (high) in
 `agent-conform.ndjson` on the bus, where heraldyx and the console already read; a
 chain with no `prev_hash` at all is reported once as `chain_unchained` (low),
-since the field is optional. heraldyx v0.7.0, the version pinned here, has its own
+since the field is optional. heraldyx v0.10.0, the version pinned here, has its own
 sentence for `chain_broken`: it names the break and says that nothing was repaired,
 quarantined or stopped.
 
@@ -1568,8 +1568,8 @@ heraldyx renders the seven `witness_*` types and mails the high ones. The consol
 `genaryx:v0.1.0`, which reads `GENARYX_EVENTS_EXTRA` and turns a high finding into an incident
 (TAIPANBOX/genaryx#134, in the console image since genaryx-console v1.7.0).
 
-Not wired yet: vouchryx and tokenfuse (their Keyryx releases are not published
-yet, so their pins stay where they are) and trailryx (its next release is later).
+Not wired yet: vouchryx and tokenfuse. The Keyryx install patches wardryx's approval
+signer and the record seal (`TRAILRYX_SIGNER`), and nothing else.
 
 On kind, kindnet enforced the policies (`evidence/keyryx-kind/run.out`, step 6).
 In that kind run the witness answered 404 on its head route, with no signed head
@@ -1652,7 +1652,7 @@ Longhorn v1.7.2 server rejects (GOTCHAS 170), and after the host setup in
 
 The command output behind every sentence above is in `evidence/` and
 `cloud/*/evidence/`. Every trap the runs cost us is written up in
-`GOTCHAS.md`, now **170 items** (52 platform, 87 ours, 19 the stack's own
+`GOTCHAS.md`, now **172 items** (52 platform, 89 ours, 19 the stack's own
 contract, 12 upstream; `scripts/gotchas-classified.sh` prints the current split). Almost all are already fixed here, which is the whole
 point: the next person to run this should not meet any of them. A small
 number (69, 81) are recorded rather than solved, and say so plainly rather
