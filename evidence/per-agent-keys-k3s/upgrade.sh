@@ -75,7 +75,7 @@ for p in json.load(sys.stdin)["items"]:
     if all(c.get("ready") for c in st.get("containerStatuses", [])): print(p["metadata"]["name"]); break')"
   [ -n "$pod" ] || return 1
   echo "   port-forward to pod $pod"
-  kc port-forward "pod/$pod" 14100:4100 >"$W/pf.log" 2>&1 & PF=$!
+  kubectl -n "$NS" port-forward "pod/$pod" 14100:4100 >"$W/pf.log" 2>&1 & PF=$!
   local i; for i in $(seq 30); do python3 -c 'import socket; socket.create_connection(("127.0.0.1",14100),1)' 2>/dev/null && return 0; sleep 1; done; return 1
 }
 ask() { # SECRET AGENT RUN -> "<code> <type>"

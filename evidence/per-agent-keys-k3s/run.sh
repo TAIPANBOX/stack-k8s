@@ -107,7 +107,7 @@ key_of() { if [ -f "$W/agent-keys/$1" ]; then cat "$W/agent-keys/$1"; elif [ -f 
 PF=0
 forward() {
   [ "$PF" -gt 0 ] && kill "$PF" 2>/dev/null; PF=0
-  kc port-forward svc/tokenfuse-gateway 14100:4100 >"$W/pf.log" 2>&1 &
+  kubectl -n "$NS" port-forward svc/tokenfuse-gateway 14100:4100 >"$W/pf.log" 2>&1 &
   PF=$!
   local i
   for i in $(seq 30); do
@@ -277,7 +277,7 @@ sed 's/^/   up.sh | /' "$W/up1.out"
 kc rollout status deployment/vouchryx --timeout=180s >/dev/null 2>&1 || bad "vouchryx is not rolled out"
 uid1="$(vx_uid)"
 # the kubelet syncs a ConfigMap volume on its own period, so the registry file may be a minute behind the edit
-kc port-forward svc/vouchryx 24310:4310 >"$W/pf-vx.log" 2>&1 &
+kubectl -n "$NS" port-forward svc/vouchryx 24310:4310 >"$W/pf-vx.log" 2>&1 &
 PFV=$!
 for i in $(seq 40); do python3 -c 'import socket; socket.create_connection(("127.0.0.1",24310),1)' 2>/dev/null && break; sleep 1; done
 got=0
