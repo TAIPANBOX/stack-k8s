@@ -1242,7 +1242,7 @@ which opens the two egress rules it needs (vouchryx and the gateway). It asks vo
 one, is refused, and vouchryx does not fall back to its own issuer.
 
 A stop is one call: `POST /v1/revoke` on vouchryx with `ban:true`. The gateway and the broker poll the
-revocation list every 12 s and refuse a list older than 60 s, so a stopped agent is refused at every door
+revocation list every 3 s and refuse a list older than 60 s, so a stopped agent is refused at every door
 within one poll while vouchryx answers.
 
 **Static keys still admitted, by name.** The gateway's list is the stack's own, `felyx,drills,costcrew,broker,drills-broker,broker-caller`, each with

@@ -327,7 +327,7 @@ spec:
             - { name: TOKENFUSE_DELEGATION_URL, value: "http://tokenfuse-gateway:4100" }
             - { name: TOKENFUSE_DELEGATION_ORIGINS, value: "http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100" }
             - { name: TOKENFUSE_DELEGATION_REVOCATIONS, value: "http://vouchryx:4310/v1/revocations" }
-            - { name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: "12000" }
+            - { name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: "3000" }
             - { name: TOKENFUSE_DELEGATION_REVOCATIONS_FAILMODE, value: "closed" }
             - { name: TOKENFUSE_DELEGATION_REVOCATIONS_MAX_AGE_SECS, value: "60" }
             # enforce, not observe: an over-budget call gets a hard 402 rather

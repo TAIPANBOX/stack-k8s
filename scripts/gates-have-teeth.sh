@@ -1273,6 +1273,37 @@ run_case "agent-tokens-are-required: the broker's tool-call check fails open" fa
 	"$TEETH_EDIT_32" \
 	"TOKENFUSE_MCP_TAINT_FAILMODE must be exactly"
 
+# 104: vouchryx stays one instance, replaced and never doubled.
+VXS=./scripts/vouchryx-is-single-instance.sh
+run_case "vouchryx-single: two replicas" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "  replicas: 1\n  # One RWO state volume", "  replicas: 2\n  # One RWO state volume")')" \
+	"does not set \`replicas: 1\`"
+run_case "vouchryx-single: a rolling update" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "  strategy: { type: Recreate }\n  selector: { matchLabels: { app: vouchryx } }", "  strategy: { type: RollingUpdate }\n  selector: { matchLabels: { app: vouchryx } }")')" \
+	"is not \`type: Recreate\`"
+run_case "vouchryx-single: an autoscaler names vouchryx" fail \
+	"$VXS" \
+	"$(py 'open("manifests/59-vouchryx-hpa.yaml", "w").write("apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: vouchryx\n")')" \
+	"an autoscaler names vouchryx"
+run_case "vouchryx-single: the Deployment is gone" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "kind: Deployment\nmetadata:\n  name: vouchryx\n", "kind: Deployment\nmetadata:\n  name: vouchryx-x\n")')" \
+	"measured NOTHING"
+run_case "vouchryx-single: a comment mentioning replicas: 2 (must pass)" pass \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "  replicas: 1\n  # One RWO state volume", "  replicas: 1\n  # replicas: 2 would be refused by the store lock\n  # One RWO state volume")')"
+
+run_case "agent-tokens-are-required: the gateway polls the revocation list every 12 s" fail \
+	"$AGT" \
+	"$(py 'edit("manifests/10-planes.yaml", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"3000\" }", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"12000\" }")')" \
+	"REVOCATIONS_INTERVAL_MS must be exactly"
+run_case "agent-tokens-are-required: the broker polls the revocation list every 12 s" fail \
+	"$AGT" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"3000\" }", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"12000\" }")')" \
+	"REVOCATIONS_INTERVAL_MS must be exactly"
+
 TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)\" }")')"
 run_case "agent-tokens-are-required: vouchryx allows an audience the doors do not check" fail \
 	"$AGT" \
