@@ -318,22 +318,19 @@ n429="$(grep -ciE '429|rate_limited' "$W/drills.log" || true)"
 lines="$(wc -l <"$W/drills.log" | tr -d ' ')"
 sed 's/^/   drills | /' "$W/drills.log" | tail -60
 printf '   drills-now: %s log lines, %s mention 429 or rate_limited\n' "$lines" "$n429"
-if [ "$lines" -gt 0 ] && [ "$n429" = 0 ]; then
-  ok "one drills-now on the default rate (2 a second, burst 10) met no 429"
-elif [ "$lines" -gt 0 ]; then
-  echo "   the defaults held the drills back $n429 time(s): KEY_RPS and KEY_BURST are set for the run and the drills run again"
-  deploy "a rate the drills fit" AGENT_KEYS=alpha,beta KEY_RPS=20 KEY_BURST=60 KEY_CONCURRENCY=8 UNIT_BUDGETS=agents=100
-  settled || bad "the gateway did not settle on the raised rate"
-  kc delete job drills-now --wait=true >/dev/null 2>&1
-  kc create job drills-again --from=cronjob/drills >/dev/null 2>&1
-  kc wait --for=condition=complete job/drills-again --timeout=300s >/dev/null 2>&1 || kc wait --for=condition=failed job/drills-again --timeout=10s >/dev/null 2>&1 || true
-  kc logs job/drills-again --tail=-1 >"$W/drills2.log" 2>&1 || true
-  m429="$(grep -ciE '429|rate_limited' "$W/drills2.log" || true)"
-  sed 's/^/   drills again | /' "$W/drills2.log" | tail -60
-  [ "$m429" = 0 ] && ok "on KEY_RPS=20 KEY_BURST=60 the same drills met no 429 ($n429 on the defaults)" \
-    || bad "the drills still met $m429 429s on KEY_RPS=20 KEY_BURST=60"
+# mockryx (v0.6.0) waits out the gateway's own 429 rate_limited and sends the same step again, so the default
+# rate stays for every key, the drills' included. @decided 2026-12-19: no raised KEY_RPS/KEY_BURST for the drills.
+# The two drills that expect the budget breaker's 402 (runaway-budget, token-flood) are the ones a rate limit used to turn
+# into a false gap: they have to PASS here, on the default rate, and no finding may be a 429. Other scenarios of this
+# minimal cluster (a stub gateway with no scanners behind it) may report what the stub lacks; that is not the rate.
+paced_ok=1
+for d in runaway-budget token-flood; do
+  grep -qE "^passed +$d "  "$W/drills.log" || paced_ok=0
+done
+if [ "$lines" -gt 0 ] && [ "$paced_ok" = 1 ] && [ "$n429" = 0 ]; then
+  ok "one drills-now on the default rate (2 a second, burst 10): runaway-budget and token-flood reached their expected 402 and no finding is a 429"
 else
-  bad "the drills job left no log: measured nothing"
+  bad "drills-now on the default rate: runaway-budget and token-flood did not both pass, or a 429 was reported (log lines: $lines, 429 mentions: $n429)"
 fi
 
 step "9. the gateway's trace directory on a claim of its own survives a pod restart (#296): traces/up.sh, on k3s local-path"
