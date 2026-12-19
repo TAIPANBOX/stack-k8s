@@ -715,7 +715,7 @@ original set against a stand-in server, and requires every drill to pass.
 `manifests/52-tokenfuse-mcp-broker.yaml` has the full story: why two Secrets
 rather than one, what its NetworkPolicies admit, and what was measured
 through it on kind (it needs typryx v0.2.0 or later; `51-typryx.yaml` pins
-v0.7.1; GOTCHAS 106). Reaching typryx directly,
+v0.7.2; GOTCHAS 106). Reaching typryx directly,
 without the broker, is unchanged, over your own tunnel or
 
 ```bash
@@ -801,7 +801,7 @@ kubectl -n agent-stack set env deploy/typryx deploy/typryx-wardryx-proxy \
 ship models for customers. A customer can fine-tune and calibrate their own model
 on their own data, and typryx gives them what they need to do it. Add
 `--typed-training` to any launcher, next to `--with-typed` or a `--typed-mode`,
-and typryx (v0.3.0 or later; `51-typryx.yaml` pins v0.7.1) keeps a local training
+and typryx (v0.3.0 or later; `51-typryx.yaml` pins v0.7.2) keeps a local training
 log: one line per answered question holding the state the template let through
 and the identity of the answer, never the backend's answer or its probabilities.
 You post what actually happened to `/v1/outcome`, and `typryx export --training`
@@ -1010,7 +1010,7 @@ apply (`agent-conform`, in `40-routines-and-secrets.yaml`) runs it every 15
 minutes over the bus. A break becomes a `chain_broken` event (high) in
 `agent-conform.ndjson` on the bus, where heraldyx and the console already read; a
 chain with no `prev_hash` at all is reported once as `chain_unchained` (low),
-since the field is optional. heraldyx v0.10.0, the version pinned here, has its own
+since the field is optional. heraldyx v0.10.1, the version pinned here, has its own
 sentence for `chain_broken`: it names the break and says that nothing was repaired,
 quarantined or stopped.
 

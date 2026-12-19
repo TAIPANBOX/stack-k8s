@@ -224,7 +224,7 @@ spec:
           volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
       containers:
         - name: typryx
-          image: ghcr.io/taipanbox/typryx:v0.7.1@sha256:25bc77adf003229268e1c3bd11bb0a4ffb262ba36c1a51a56f951498398da6a8
+          image: ghcr.io/taipanbox/typryx:v0.7.2@sha256:fff4a5e71df601422797615179747e08c486db74aa3039c9d34821429b0b8f0f
           imagePullPolicy: IfNotPresent
           # ENTRYPOINT defaults to `serve`; TYPRYX_ADDR and TYPRYX_TEMPLATES
           # are baked into the image (0.0.0.0:4320, the three example

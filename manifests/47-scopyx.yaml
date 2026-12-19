@@ -114,7 +114,7 @@ spec:
           volumeMounts: [{ name: journal, mountPath: /var/lib/scopyx }]
       containers:
         - name: scopyx
-          image: ghcr.io/taipanbox/scopyx:v1.3.1@sha256:e61b115a7d3d63a94897f39bea78a98f2640afa64f1698d5ae078ecb2bb25638
+          image: ghcr.io/taipanbox/scopyx:v1.3.2@sha256:f974ce3c8a64fbc8f11923ba6d8de2415e2ee5b837c4110e2115f65ecf1c4daf
           imagePullPolicy: IfNotPresent
           env:
             # 0.0.0.0 because a pod binding loopback is reachable by nothing.
