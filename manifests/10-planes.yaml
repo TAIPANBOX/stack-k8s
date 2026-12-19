@@ -705,7 +705,7 @@ spec:
           volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
       containers:
         - name: wardryx
-          image: ghcr.io/taipanbox/wardryx:v2.8.0@sha256:f9b86a82114698f64a3251816ee0be6f80b4a6b2c239082b7035f1b4228f06aa
+          image: ghcr.io/taipanbox/wardryx:v2.9.0@sha256:497b015c525d641e24fcb603e739723b170cd9f0431493fbf99e3d909c380354
           imagePullPolicy: IfNotPresent
           # Single-dash flags, exactly as up.sh calls it.
           args:
@@ -755,6 +755,9 @@ spec:
             - { name: WARDRYX_AGENT_TOKEN_AUDIENCES, value: "https://vouchryx.agent-stack.invalid" }
             - { name: WARDRYX_AGENT_TOKEN_JWKS_URL, value: "http://vouchryx:4310/.well-known/jwks.json" }
             - { name: WARDRYX_AGENT_TOKEN_REVOCATION_URL, value: "http://vouchryx:4310/v1/revocations" }
+            # How often the revocation list is polled: 3 s, wardryx's own default since v2.9.0, written out so a later default
+            # cannot move the window a stopped agent keeps (vouchryx 1.0; the doors poll at the same figure).
+            - { name: WARDRYX_AGENT_TOKEN_REVOCATION_INTERVAL_SECONDS, value: "3" }
             # The Bedrock door's two origins are named on every cluster (CLAUDE.md invariant 100): they resolve only while
             # the opt-in door runs, and a list moved by the launcher would be put back by every `apply -k` and roll wardryx twice.
             - { name: WARDRYX_AGENT_TOKEN_DOOR_ORIGINS, value: "http://tokenfuse-gateway:4100,http://tokenfuse-gateway.agent-stack.svc.cluster.local:4100,http://tokenfuse-mcp-broker:4200,http://tokenfuse-mcp-broker.agent-stack.svc.cluster.local:4200,http://tokenfuse-gateway-bedrock:4100,http://tokenfuse-gateway-bedrock.agent-stack.svc.cluster.local:4100" }

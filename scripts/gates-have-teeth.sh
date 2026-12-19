@@ -3160,8 +3160,8 @@ run_case "wardryx-key-is-pep: the migration writes the key on the command line" 
 
 run_case "wardryx-key-is-pep: a pin moves back to the old wardryx" fail \
 	'./scripts/wardryx-gateway-key-is-pep.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.8.0", "image: ghcr.io/taipanbox/wardryx:v1.5.0")')" \
-	"does not pin wardryx v2.8.0"
+	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.9.0", "image: ghcr.io/taipanbox/wardryx:v1.5.0")')" \
+	"does not pin wardryx v2.9.0"
 
 run_case "wardryx-key-is-pep: a reworded comment is not a fault" pass \
 	'./scripts/wardryx-gateway-key-is-pep.sh' \
@@ -4052,7 +4052,7 @@ run_case "verified-images: a policy's glob moved onto another repository's image
 	"covered by two policies"
 run_case "verified-images: a manifest names a TAIPANBOX image with no signer row" fail \
 	'./scripts/verified-images-are-enforced.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.8.0@sha256:", "image: ghcr.io/taipanbox/wardryx-new:v2.5.0@sha256:")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.9.0@sha256:", "image: ghcr.io/taipanbox/wardryx-new:v2.5.0@sha256:")')" \
 	"has no signer row in BINDINGS"
 run_case "verified-images: the default install stops turning admission on" fail \
 	'./scripts/verified-images-are-enforced.sh' \
@@ -4158,7 +4158,7 @@ run_case "keyryx: the custody policy grants trailryx nothing" fail \
 	"does not grant trailryx-node the sign operation"
 run_case "keyryx: the wardryx patch rolls wardryx back to v2.3.0" fail \
 	'./scripts/keyryx-is-default.sh' \
-	"$(py 'edit("keyryx/wardryx-patch.yaml", "ghcr.io/taipanbox/wardryx:v2.8.0@sha256:f9b86a82114698f64a3251816ee0be6f80b4a6b2c239082b7035f1b4228f06aa", "ghcr.io/taipanbox/wardryx:v2.3.0@sha256:eaa8cff9fe3722f7040e9f9b3aac2f57c5e66afb7a012a0eda1a62e63b647543")')" \
+	"$(py 'edit("keyryx/wardryx-patch.yaml", "ghcr.io/taipanbox/wardryx:v2.9.0@sha256:497b015c525d641e24fcb603e739723b170cd9f0431493fbf99e3d909c380354", "ghcr.io/taipanbox/wardryx:v2.3.0@sha256:eaa8cff9fe3722f7040e9f9b3aac2f57c5e66afb7a012a0eda1a62e63b647543")')" \
 	"would roll wardryx back"
 run_case "keyryx: the witness is pointed at no stream directory" fail \
 	'./scripts/keyryx-is-default.sh' \
@@ -4367,7 +4367,7 @@ run_case "preview: wardryx gets a literal recipient" fail \
 	"does not read WARDRYX_PREVIEW_RECIPIENT"
 run_case "preview: wardryx is pinned back to 2.6.2" fail \
 	'./scripts/preview-key-is-minted.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.8.0@sha256:", "wardryx:v2.6.2@sha256:")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.9.0@sha256:", "wardryx:v2.6.2@sha256:")')" \
 	"before the argument preview"
 run_case "preview: a cloud launcher never mints the preview key" fail \
 	'./scripts/preview-key-is-minted.sh' \
@@ -4432,7 +4432,7 @@ run_case "approver: WARDRYX_ALLOW_KEY_APPROVALS is set on wardryx" fail \
 	"sets WARDRYX_ALLOW_KEY_APPROVALS"
 run_case "approver: wardryx is pinned before the approver statements" fail \
 	'./scripts/approver-key-is-minted.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.8.0@sha256:", "wardryx:v2.3.0@sha256:")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.9.0@sha256:", "wardryx:v2.3.0@sha256:")')" \
 	"before the approver statements"
 run_case "approver: the mint rewrites a kept pair" fail \
 	'./scripts/approver-key-is-minted.sh' \
@@ -4609,7 +4609,7 @@ run_case "workflow-checkouts: another repository checked out at a full commit (m
 # run with GATE_OFFLINE=1; the live case reads the image's labels from the registry.
 run_case "console-engines: the stack moves wardryx and the console's stays behind, with no lag recorded" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/wardryx:v2.8.0@sha256:f9b86a82", "ghcr.io/taipanbox/wardryx:v2.8.0@sha256:2101d23c")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/wardryx:v2.9.0@sha256:497b015c", "ghcr.io/taipanbox/wardryx:v2.9.0@sha256:2101d23c")')" \
 	"gives no reason under lag"
 run_case "console-engines: the tokenfuse lag loses its reason" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4641,8 +4641,8 @@ os.remove("images/console-engines.json")')" \
 run_case "console-engines: the file records a wardryx the image does not carry, and the stack runs it too" fail \
 	'./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("f9b86a82", "f9b86a83"); open("images/console-engines.json", "w").write(json.dumps(d))
-edit("manifests/10-planes.yaml", "wardryx:v2.8.0@sha256:f9b86a82", "wardryx:v2.8.0@sha256:f9b86a83")')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("497b015c", "497b015d"); open("images/console-engines.json", "w").write(json.dumps(d))
+edit("manifests/10-planes.yaml", "wardryx:v2.9.0@sha256:497b015c", "wardryx:v2.9.0@sha256:497b015d")')" \
 	"its label dev.taipanbox.engine.wardryx is"
 run_case "console-engines: the lag reason reworded (must pass)" pass \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \

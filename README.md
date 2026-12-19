@@ -132,9 +132,9 @@ Two more binaries sit in that image, and they are not tools in this table:
 console's policy and budget proofs, copied into the image by digest and named
 by its `dev.taipanbox.engine.*` labels. `images/console-engines.json` records
 those labels, and a gate holds them to the planes the manifests run (CLAUDE.md
-invariant 79): wardryx is the stack's own, v2.8.0 digest for digest; tokenfuse
-is v1.25.0 in the console while the gateway runs v1.33.0, a recorded lag that a
-genaryx release built with tokenfuse v1.33.0 closes. On a cluster the
+invariant 79): wardryx is v2.8.0 in the console while the policy plane runs v2.9.0, and tokenfuse
+is v1.25.0 while the gateway runs v1.33.0, both recorded lags that a genaryx
+release built with the current engines closes. On a cluster the
 budget proof has no trace directory to read, because the gateway's traces are
 a pod-local `emptyDir` that no other pod can mount.
 
