@@ -104,7 +104,7 @@ spec:
             - { name: agents-file, mountPath: /out }
       containers:
         - name: vouchryx
-          image: ghcr.io/taipanbox/vouchryx:v1.0.1@sha256:676219b7f0b448b24df7c57fee46bc2113e518d8f30474ae0542bff0139a550c
+          image: ghcr.io/taipanbox/vouchryx:v1.0.2@sha256:0aaf17ff07b47313fad59057432778bf36420e1fed8f6cf7c451be66cf9b55cd
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/vouchryx"]
           env:

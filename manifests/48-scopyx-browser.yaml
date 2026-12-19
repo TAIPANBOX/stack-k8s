@@ -152,7 +152,7 @@ spec:
           # at the same version has no browser in it and this pod would exit at
           # startup saying so, which is the intended failure rather than a
           # confusing one.
-          image: ghcr.io/taipanbox/scopyx:v1.3.1-chromium@sha256:b7c9631811c90519caa9b9be4744c2d093b1fa6735dc4ab5eb4ba5b66a71cd59
+          image: ghcr.io/taipanbox/scopyx:v1.3.2-chromium@sha256:e0a2ae51ee25f313324bd9ce12b51b9561e3a11fcc22bfeacae03cab732a9551
           imagePullPolicy: IfNotPresent
           env:
             - { name: SCOPYX_ADDR, value: "0.0.0.0:4300" }
