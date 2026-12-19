@@ -521,6 +521,18 @@ if [ "$ANN_MAP_WANT" != "$LIVE_ANN_MAP" ] || [ "$ANN_KEYS_WANT" != "$LIVE_ANN_KE
     || die "could not patch tokenfuse-gateway's pod template"
   ROLLED=1
 fi
+# The MCP broker reads the same map (tokenfuse invariant 159) when the typed door runs it, and only at start, so it rolls
+# onto the map's sha256 as the gateway does. verify.sh compares the two.
+if [ -n "$(k get deployment tokenfuse-mcp-broker --ignore-not-found -o name)" ]; then
+  LIVE_B_MAP="$(k get deployment tokenfuse-mcp-broker -o jsonpath='{.spec.template.metadata.annotations.taipanbox\.dev/identity-map-sha256}')" \
+    || die "could not read tokenfuse-mcp-broker's pod template"
+  if [ "${LIVE_B_MAP:-off}" != "$ANN_MAP_WANT" ]; then
+    say "rolling the MCP broker onto the map it now reads"
+    k patch deployment tokenfuse-mcp-broker --type merge \
+      -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"$ANN_MAP\":\"$ANN_MAP_WANT\"}}}}}" >/dev/null \
+      || die "could not patch tokenfuse-mcp-broker's pod template"
+  fi
+fi
 k rollout status deployment/tokenfuse-gateway --timeout=180s >/dev/null \
   || die "tokenfuse-gateway did not roll out. kubectl -n $NS describe deployment tokenfuse-gateway"
 

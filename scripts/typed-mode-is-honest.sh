@@ -584,6 +584,23 @@ for label, args in risk_variants.items():
     check("14 upstream", penv.get("TYPRYX_PROXY_UPSTREAM") == "http://wardryx:8090",
           f"{label}: the proxy's upstream is {penv.get('TYPRYX_PROXY_UPSTREAM')!r}, not wardryx's own Service")
 
+    # the proxy's own counters (typryx v0.7.0, stack-k8s issue typryx#55): a second address, on the pod address so the API
+    # server's service proxy can reach it, with NO NetworkPolicy admitting anything to it. The door above is the broker's
+    # alone (invariant 26), and a scraper's door is the operator's decision in the namespace the scraper lives in.
+    check("14 metrics", penv.get("TYPRYX_PROXY_METRICS_ADDR") == "0.0.0.0:4331",
+          f"{label}: the proxy's TYPRYX_PROXY_METRICS_ADDR is {penv.get('TYPRYX_PROXY_METRICS_ADDR')!r}, not 0.0.0.0:4331, so its no-signal and timeout counters are not exported")
+    check("14 metrics", "name: metrics, containerPort: 4331" in pc.replace("{ ", "").replace(" }", ""),
+          f"{label}: the proxy container declares no metrics port 4331")
+    svc = doc_named(out, "Service", "typryx-wardryx-proxy")
+    check("14 metrics", svc is not None and "name: metrics, port: 4331" in code_of(svc).replace("{ ", "").replace(" }", ""),
+          f"{label}: Service typryx-wardryx-proxy has no metrics port 4331, so verify.sh could not read the counters through the API server")
+    vtxt = pathlib.Path("verify.sh").read_text()
+    check("14 metrics read", 'if kc get deploy typryx-wardryx-proxy -o name' in vtxt and "typryx_proxy_decisions_total" in vtxt
+          and 'ok "the typryx wardryx proxy exports its counters' in vtxt and 'bad "the typryx wardryx proxy exports no counters' in vtxt,
+          f"{label}: verify.sh does not read the proxy's counters through the API server and fail a proxy that exports none")
+    check("14 metrics have no door", not any("4331" in code_of(d) for d in docs_of(out) if kind_name(d)[0] == "NetworkPolicy"),
+          f"{label}: a NetworkPolicy names port 4331, which would open the proxy's metrics to a pod (nothing selects the proxy for ingress but the broker, on 4330)")
+
     # ONLY the broker asks wardryx through the proxy
     check("14 broker asks through the proxy", benv.get("TOKENFUSE_WARDRYX_URL") == "http://typryx-wardryx-proxy:4330",
           f"{label}: the broker's TOKENFUSE_WARDRYX_URL is {benv.get('TOKENFUSE_WARDRYX_URL')!r}")

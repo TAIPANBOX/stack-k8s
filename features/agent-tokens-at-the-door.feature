@@ -67,3 +67,12 @@ Feature: an agent's own token is the door credential in every default install, a
     When the gate reads the manifests
     Then it passes
     # -> gates-have-teeth.sh "agent-tokens-are-required: a comment naming the old switch in the gateway is not a fault"
+
+  Scenario: a registry of no agents is accepted, and an agent outside agents/ is warned about
+    Given the operator enrols agents with agent-tokens/up.sh
+    When the registry holds no agent, a malformed line, or an agent whose id is not under agents/
+    Then no agent is how the last one is quarantined and is accepted, a malformed line is refused, and an id outside agents/ is enrolled with a warning that its tool calls will be refused at the gateway
+    # -> gates-have-teeth.sh "agent-registry: an empty registry is refused again"
+    # -> gates-have-teeth.sh "agent-registry: a malformed line is accepted"
+    # -> gates-have-teeth.sh "agent-registry: an agent outside agents/ is enrolled with no warning"
+    # -> gates-have-teeth.sh "agent-registry: an agent under agents/ is warned about too"

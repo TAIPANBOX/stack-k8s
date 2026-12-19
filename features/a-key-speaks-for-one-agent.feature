@@ -83,6 +83,55 @@ Feature: a key speaks for one agent, and spends within a rate and a budget
     # -> gates-have-teeth.sh "keys-speak-for-one-agent: security-tests.sh stops probing a key speaking as another agent"
     # -> evidence/per-agent-keys-k3s/output.txt
 
+  Scenario: a run that stops writes nothing
+    Given a minted cluster whose per-key Secret holds another secret than the one this run would write
+    When a deploy that also adds an agent finds it
+    Then it stops with "Nothing was changed", and neither gateway-client-keys nor the settings was touched
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: a foreign per-key Secret is found only after the first write"
+
+  Scenario: an agent is added or dropped in the order that never names a key the Secret lacks
+    Given a gateway pod that may restart between two writes
+    When an agent is added, or dropped
+    Then an add writes the Secret first and the settings second, and a drop writes the settings first and the Secret second
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: a drop writes the Secret before the settings"
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: an add writes the settings before the Secret"
+
+  Scenario: the preflight is not run again for a map and an image it already loaded
+    Given the pinned gateway loaded a map once, and the record names the map's sha256 and the image
+    When a deploy moves neither
+    Then no preflight pod is started, and a changed map, a changed image, or a map the gateway refused is asked about again
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: the preflight record forgets the image"
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: a changed map is taken for the recorded one"
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: the preflight is never skipped"
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: a map the pinned gateway refused is recorded as loaded"
+
+  Scenario: the MCP broker runs the map the gateway runs
+    Given the typed door runs the MCP broker
+    When verify.sh compares the map ConfigMap with the broker's pod template, and identity/up.sh changes the map
+    Then a broker on another map fails the check, and identity/up.sh rolls the broker with the gateway
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: verify.sh stops failing a broker on another map"
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: identity/up.sh leaves the broker on the old map"
+
+  Scenario: a dropped agent leaves no key on disk
+    Given a deploy that stops minting a key for an agent
+    When it finishes
+    Then that agent's key file under agent-keys/ is removed and said so, and no other file there is touched
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: a dropped agent's key file stays on disk"
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: dropping an agent clears the whole key directory"
+
+  Scenario: the teardown says what it leaves on the operator's machine
+    Given a deploy left agent-keys/ on the operator's machine
+    When the AWS or the GCP teardown ends
+    Then it names that directory among the things it does not delete
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: the AWS teardown stops mentioning agent-keys"
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: the GCP teardown stops mentioning agent-keys"
+
+  Scenario: a record that can no longer run says so
+    Given a script that calls a flag identity/mint.sh no longer has
+    When the gate reads the tracked scripts
+    Then the script is marked retired in its first lines, or the gate fails
+    # -> gates-have-teeth.sh "keys-speak-for-one-agent: a script calls the removed mint flag and is not retired"
+
   Scenario: the gate does not report OK on nothing
     Given the gate reads the client keys' library
     When the library is gone, or only a comment in it changes

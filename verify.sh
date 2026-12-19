@@ -396,6 +396,17 @@ elif [ "$id_map_want" = off ]; then
 else
   ok "the gateway runs the identity map ConfigMap gateway-identity-map holds"
 fi
+# The MCP broker reads the same map (tokenfuse invariant 159) when the typed door runs it, and the deploy writes the map's
+# sha256 onto its pod template as it does onto the gateway's. Nothing compared the two until now: a broker on an old map
+# refuses or admits a key by a binding the gateway no longer holds.
+if kc get deploy tokenfuse-mcp-broker -o name >/dev/null 2>&1; then
+  id_bann="$(kc get deploy tokenfuse-mcp-broker -o jsonpath='{.spec.template.metadata.annotations.taipanbox\.dev/identity-map-sha256}' 2>/dev/null)"
+  if [ "${id_bann:-off}" != "$id_map_want" ]; then
+    bad "the MCP broker was started on another identity map than ConfigMap gateway-identity-map holds (template ${id_bann:-off}, ConfigMap $id_map_want): run ./identity/up.sh or deploy again"
+  else
+    ok "the MCP broker runs the identity map ConfigMap gateway-identity-map holds"
+  fi
+fi
 if [ "${id_ann_keys:-off}" != "$id_keys_want" ]; then
   bad "the gateway was started on other client keys than Secret gateway-client-keys holds (template ${id_ann_keys:-off}, Secret $id_keys_want): run ./identity/up.sh"
 elif [ "$id_keys_on" = 0 ]; then
@@ -510,6 +521,20 @@ for u in m.get('units', []):
   elif [ -n "$id_rule" ]; then
     id_bsrc="${id_budgets:-figures from the operator}"
     ok "every unit of the identity map has a monthly budget ($id_nunits units, $id_bsrc)"
+  fi
+fi
+
+# The typed risk signal's proxy (typed/mode.sh --typed-risk-signal) exports its own counters on 4331 (typryx v0.7.0): the
+# decisions it could have signed and the ones that went to wardryx without a signal, by reason. Nothing admits a pod to that
+# port by design (manifests/56), so they are read through the API server's service proxy. A proxy that runs and exports
+# nothing is the case this exists for: its timeouts would pass as quiet.
+if kc get deploy typryx-wardryx-proxy -o name >/dev/null 2>&1; then
+  head_ "the typed risk signal's proxy exports its counters"
+  if px="$(kc get --raw "/api/v1/namespaces/$NS/services/typryx-wardryx-proxy:metrics/proxy/metrics" 2>/dev/null)" \
+      && grep -q '^typryx_proxy_decisions_total ' <<<"$px"; then
+    ok "the typryx wardryx proxy exports its counters ($(sed -n 's/^typryx_proxy_decisions_total //p' <<<"$px" | head -n 1) decisions so far, ask timeout $(sed -n 's/^typryx_proxy_ask_timeout_seconds //p' <<<"$px" | head -n 1) s)"
+  else
+    bad "the typryx wardryx proxy exports no counters at /metrics on 4331 (service typryx-wardryx-proxy, port metrics): a timeout would not be seen, only felt as a hold with no signal"
   fi
 fi
 
