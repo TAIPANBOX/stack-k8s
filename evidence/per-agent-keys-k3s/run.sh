@@ -64,65 +64,7 @@ fi
 
 # ---- objects, from the tree's manifests ----
 step "objects, derived from $( [ "$TREE" = "$ROOT" ] && echo "this checkout's" || echo "$TREE's") manifests/"
-python3 - "$TREE" "$TD" "${IDM_GATEWAY_IMAGE:-}" >"$W/objects.json" <<'PY' || { echo "could not build the objects: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
-import json, os, secrets, sys
-sys.path.insert(0, "scripts/lib")
-import miniyaml
-tree, td, img = sys.argv[1], sys.argv[2], sys.argv[3]
-def load(p): return [d for d in miniyaml.load_all(open(os.path.join(tree, p)).read()) if isinstance(d, dict)]
-def find(ds, kind, name): return next(d for d in ds if d.get("kind") == kind and d["metadata"]["name"] == name)
-base = load("manifests/00-base.yaml")
-out = [find(base, "Namespace", "agent-stack")]
-ev = find(base, "PersistentVolumeClaim", "stack-events")
-ev["spec"].pop("storageClassName", None); ev["spec"]["accessModes"] = ["ReadWriteOnce"]
-out.append(ev)
-wiring = find(base, "ConfigMap", "stack-wiring")
-wiring["data"]["TRAILRYX_TRUST_DOMAIN"] = td
-wiring["data"].pop("TOKENFUSE_CLOUD_URL", None)
-out.append(wiring)
-bus = load("manifests/11-bus.yaml")
-out += bus
-out += load("manifests/54-delegation.yaml")
-# 54's gateway-egress-vouchryx makes the gateway egress-isolated; in the full stack its DNS comes from 30's allow-dns,
-# which selects every pod. Here 30 is not applied (the console is a stand-in), so allow-dns goes in narrowed to the gateway.
-dns = find(load("manifests/30-network-policy.yaml"), "NetworkPolicy", "allow-dns")
-dns["spec"]["podSelector"] = {"matchLabels": {"app": "tokenfuse-gateway"}}
-out.append(dns)
-out.append({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "stack-keys", "namespace": "agent-stack"},
-            "stringData": {k: secrets.token_urlsafe(24) for k in ("gateway_admin", "declassify_key", "cloud_admin", "wardryx_gateway")}})
-planes = load("manifests/10-planes.yaml")
-gw = find(planes, "Deployment", "tokenfuse-gateway")
-sp = gw["spec"]["template"]["spec"]
-sp["containers"] = [c for c in sp["containers"] if c["name"] == "gateway"]
-c = sp["containers"][0]
-if img:
-    c["image"] = img
-    c["imagePullPolicy"] = "Never"
-drop = {"TOKENFUSE_UPSTREAM", "TOKENFUSE_UPSTREAM_KEY_FILE", "TOKENFUSE_WARDRYX_MODE"}
-c["env"] = [e for e in c["env"] if e["name"] not in drop]
-c["env"] += [{"name": "TOKENFUSE_ALLOW_STUB", "value": "1"}, {"name": "TOKENFUSE_WARDRYX_MODE", "value": "off"}]
-c["volumeMounts"] = [m for m in c["volumeMounts"] if m["name"] != "upstream"]
-sp["volumes"] = [v for v in sp["volumes"] if v["name"] != "upstream"]
-out.append(gw)
-out.append(find(planes, "Service", "tokenfuse-gateway"))
-busybox = find(bus, "Job", "bus-owner")["spec"]["template"]["spec"]["containers"][0]["image"]
-out.append({"apiVersion": "apps/v1", "kind": "Deployment",
-            "metadata": {"name": "genaryx-console", "namespace": "agent-stack", "labels": {"app": "genaryx-console", "stand-in": "console"}},
-            "spec": {"replicas": 1, "selector": {"matchLabels": {"app": "genaryx-console"}},
-                     "template": {"metadata": {"labels": {"app": "genaryx-console", "stand-in": "console"}},
-                                  "spec": {"automountServiceAccountToken": False, "terminationGracePeriodSeconds": 1,
-                                           "securityContext": {"runAsNonRoot": True, "runAsUser": 65534, "runAsGroup": 65534,
-                                                               "seccompProfile": {"type": "RuntimeDefault"}},
-                                           "containers": [{"name": "console",
-                                                           "image": "python:3.12-alpine@sha256:e064671ca452259bab50e8e2c7bd896e39e9a343bb06ca25234adf6fe18d0fc7",
-                                                           "command": ["sh", "-c", "exec sleep 1000000"],
-                                                           "env": [{"name": "GENARYX_COPILOT_FUSE_KEY",
-                                                                    "valueFrom": {"secretKeyRef": {"name": "felyx-client-key", "key": "client_key", "optional": True}}}],
-                                                           "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
-                                                                               "capabilities": {"drop": ["ALL"]}},
-                                                           "resources": {"limits": {"memory": "64Mi"}}}]}}}})
-print(json.dumps({"apiVersion": "v1", "kind": "List", "items": out}))
-PY
+python3 "$ROOT/evidence/per-agent-keys-k3s/objects.py" "$TREE" "$TD" "${IDM_GATEWAY_IMAGE:-}" >"$W/objects.json" || { echo "could not build the objects: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join(i["kind"]+" "+i["metadata"]["name"] for i in d["items"]))' "$W/objects.json"
 GW_IMAGE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next(c["image"] for i in d["items"] if i["metadata"]["name"]=="tokenfuse-gateway" and i["kind"]=="Deployment" for c in i["spec"]["template"]["spec"]["containers"]))' "$W/objects.json")"
 ok "the gateway runs $GW_IMAGE"
@@ -131,34 +73,7 @@ kc wait --for=condition=complete job/bus-owner --timeout=180s >/dev/null && ok "
   || { bad "the bus-owner Job did not complete"; kc logs job/bus-owner --tail=20; }
 
 # ---- the deploy path: the launchers' own libraries, sourced, in deploy.sh's order ----
-cat >"$W/deploy.sh" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-TREE="$1"
-die() { printf '!! %s\n' "$*" >&2; exit 1; }
-note() { printf '   %s\n' "$*"; }
-say() { printf '>> %s\n' "$*"; }
-k_() { eval "kubectl $1"; }
-. "$TREE/lib/gen.sh"
-[ ! -f "$TREE/lib/secret-doc.sh" ] || . "$TREE/lib/secret-doc.sh"
-. "$TREE/lib/vouchryx-mint.sh"
-. "$TREE/lib/vouchryx-federation.sh"
-. "$TREE/lib/static-keys.sh"
-. "$TREE/lib/identity-mint.sh"
-vouchryx_federation_check "$TREE"
-if declare -F identity_settings_check >/dev/null; then identity_settings_check; fi
-identity_mint_guard
-vouchryx_mint_settle
-vouchryx_federation_settle
-static_keys_settle
-if declare -F identity_settings_check >/dev/null; then
-  identity_mint_settle "$ROOT/agent-keys"
-  identity_mint_note "$ROOT/agent-keys"
-else
-  identity_mint_settle "$ROOT/agent-key"
-  identity_mint_note "$ROOT/agent-key"
-fi
-EOF
+cp "$ROOT/evidence/per-agent-keys-k3s/deploy-path.sh" "$W/deploy.sh"
 DEPLOY_RC=0
 deploy() { # LABEL [VAR=VALUE ...]
   local label="$1"; shift
@@ -328,6 +243,132 @@ grep -qF "check ok   each key speaks for one agent" "$W/verify-block.out" 2>/dev
 grep -qF "check ok   every unit of the identity map has a monthly budget" "$W/verify-block.out" 2>/dev/null || bad "verify.sh did not confirm a monthly budget on every unit"
 grep -qF "check ok   a key speaking as another agent is refused (403 identity_mismatch)" "$W/sec-block.out" 2>/dev/null || bad "security-tests.sh did not see a key speaking as another agent refused"
 grep -qF "refused 429 rate_limited" "$W/sec-block.out" 2>/dev/null || bad "security-tests.sh did not see a burst refused over the per-key rate"
+
+# ---- 7 and 8 only on a tree that feeds vouchryx a file (stack-k8s#287, #289 item 2) ----
+if grep -q 'VOUCHRYX_AGENTS_FILE' "$TREE/manifests/54-delegation.yaml" 2>/dev/null && [ "$TREE" = "$ROOT" ]; then
+step "7. the gateway on the DEFAULT per-key rate (2 a second, burst 10) and budgets: the limits the next two steps run on"
+# Every setting a deploy names is kept for the next, so the defaults are named out loud, which is what a deploy that never
+# set them reads.
+deploy "the defaults" AGENT_KEYS=alpha,beta KEY_RPS=2 KEY_BURST=10 KEY_CONCURRENCY=8 UNIT_BUDGETS=agents=100
+[ "$DEPLOY_RC" = 0 ] && ok "the deploy on the defaults ends green" || bad "the deploy on the defaults failed (exit $DEPLOY_RC)"
+settled && ok "the gateway runs on the defaults" || bad "the gateway did not settle on the defaults"
+forward || bad "no port-forward to the gateway"
+
+step "7a. an agent taken out of the registry loses its tokens at vouchryx's own reread, with no pod roll (#287)"
+vx_uid() { kc get pods -l app=vouchryx -o jsonpath='{.items[0].metadata.uid}' 2>/dev/null; }
+vx_env="$(kc get pod -l app=vouchryx -o jsonpath='{.items[0].spec.containers[0].env}')"
+grep -q VOUCHRYX_AGENTS_FILE <<<"$vx_env" \
+  && ok "vouchryx reads its registry from VOUCHRYX_AGENTS_FILE" || bad "vouchryx does not read VOUCHRYX_AGENTS_FILE"
+vx_names="$(kc get pod -l app=vouchryx -o jsonpath='{.items[0].spec.containers[*].name}')"
+grep -q agents-compose <<<"$vx_names" \
+  && ok "the agents-compose container is beside it" || bad "no agents-compose container in the vouchryx pod"
+for who in gone kept; do
+  python3 -c 'import secrets;print(secrets.token_urlsafe(24))' >"$W/probe-$who.secret"
+done
+digest() { printf %s "$(cat "$1")" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1; }
+op="$(kc get configmap vouchryx-agents -o jsonpath='{.data.agents}' | grep -v '^[[:space:]]*$' | grep '/agents/operator|' || true)"
+[ -n "$op" ] || bad "the operator's enrolled line is not in vouchryx-agents"
+{ printf '%s\n' "$op"; printf 'agent://%s/agents/probe-gone|agents|stack|sha256:%s\n' "$TD" "$(digest "$W/probe-gone.secret")"
+  printf 'agent://%s/agents/probe-kept|agents|stack|sha256:%s\n' "$TD" "$(digest "$W/probe-kept.secret")"; } >"$W/registry-with"
+{ printf '%s\n' "$op"; printf 'agent://%s/agents/probe-kept|agents|stack|sha256:%s\n' "$TD" "$(digest "$W/probe-kept.secret")"; } >"$W/registry-without"
+./agent-tokens/up.sh --registry "$W/registry-with" >"$W/up1.out" 2>&1; rc=$?
+sed 's/^/   up.sh | /' "$W/up1.out"
+[ "$rc" = 0 ] && ok "agent-tokens/up.sh enrols the two probes" || bad "agent-tokens/up.sh failed (exit $rc)"
+kc rollout status deployment/vouchryx --timeout=180s >/dev/null 2>&1 || bad "vouchryx is not rolled out"
+uid1="$(vx_uid)"
+# the kubelet syncs a ConfigMap volume on its own period, so the registry file may be a minute behind the edit
+kc port-forward svc/vouchryx 24310:4310 >"$W/pf-vx.log" 2>&1 &
+PFV=$!
+for i in $(seq 40); do python3 -c 'import socket; socket.create_connection(("127.0.0.1",24310),1)' 2>/dev/null && break; sleep 1; done
+got=0
+for i in $(seq 120); do
+  python3 - "$W" "$TD" <<'PY' >/dev/null 2>&1 && { got=1; break; }
+import base64, json, os, sys, urllib.parse, urllib.request
+sys.path.insert(0, "evidence/agent-tokens-kind"); import dpop
+W, td = sys.argv[1], sys.argv[2]
+a = f"agent://{td}/agents/probe-gone"; sec = open(W + "/probe-gone.secret").read().strip()
+basic = "Basic " + base64.b64encode((urllib.parse.quote(a, safe="") + ":" + urllib.parse.quote(sec, safe="")).encode()).decode()
+k = dpop.Key(W + "/dpop-gone.pem")
+r = urllib.request.Request("http://127.0.0.1:24310/v1/token", data=urllib.parse.urlencode({"grant_type": "client_credentials", "resource": "https://vouchryx.agent-stack.invalid"}).encode(),
+    method="POST", headers={"content-type": "application/x-www-form-urlencoded", "DPoP": dpop.proof(k, "POST", "http://vouchryx:4310/v1/token"), "Authorization": basic})
+sys.exit(0 if urllib.request.urlopen(r, timeout=10).status == 200 else 1)
+PY
+  sleep 2
+done
+[ "$got" = 1 ] && ok "the enrolled probe gets a token once the registry file reaches the pod" || bad "the enrolled probe never got a token"
+TD="$TD" python3 evidence/per-agent-keys-k3s/removal-timing.py "$W" "$W/registry-without" 2>&1 | tee "$W/removal.out" | sed 's/^/   /'
+grep -q '^FAIL' "$W/removal.out" && bad "the removal timing run failed" || ok "the removal was timed: see the numbers above"
+grep '^MEASURED' "$W/removal.out" | sed 's/^/   /'
+./agent-tokens/up.sh --registry "$W/registry-without" >"$W/up2.out" 2>&1; rc=$?
+sed 's/^/   up.sh | /' "$W/up2.out"
+[ "$rc" = 0 ] && grep -q 'vouchryx was not restarted' "$W/up2.out" && ok "agent-tokens/up.sh with the same registry restarts nothing" || bad "agent-tokens/up.sh restarted vouchryx for a registry change, or failed"
+[ "$(vx_uid)" = "$uid1" ] && ok "the vouchryx pod is the same one from before the enrolment settled to after the removal: no roll" \
+  || bad "the vouchryx pod changed during the removal"
+kc logs deploy/vouchryx -c vouchryx 2>/dev/null | grep -iE 'enrolled agents changed|removed \[' | sed 's/^/   vouchryx | /'
+kill "$PFV" 2>/dev/null
+
+step "8. the gateway drills (the CronJob drills, as shipped) on the default per-key rate (#289 item 2)"
+python3 evidence/per-agent-keys-k3s/drills-objects.py "$TREE" >"$W/drills.json" && kubectl apply -f "$W/drills.json" >/dev/null && ok "the CronJob drills and drills-scenarios are applied as shipped" \
+  || bad "could not apply the drills objects"
+kc create job drills-now --from=cronjob/drills >/dev/null 2>&1 || bad "could not create the drills-now job"
+kc wait --for=condition=complete job/drills-now --timeout=300s >/dev/null 2>&1 || kc wait --for=condition=failed job/drills-now --timeout=10s >/dev/null 2>&1 || true
+kc logs job/drills-now --tail=-1 >"$W/drills.log" 2>&1 || true
+n429="$(grep -ciE '429|rate_limited' "$W/drills.log" || true)"
+lines="$(wc -l <"$W/drills.log" | tr -d ' ')"
+sed 's/^/   drills | /' "$W/drills.log" | tail -60
+printf '   drills-now: %s log lines, %s mention 429 or rate_limited\n' "$lines" "$n429"
+if [ "$lines" -gt 0 ] && [ "$n429" = 0 ]; then
+  ok "one drills-now on the default rate (2 a second, burst 10) met no 429"
+elif [ "$lines" -gt 0 ]; then
+  echo "   the defaults held the drills back $n429 time(s): KEY_RPS and KEY_BURST are set for the run and the drills run again"
+  deploy "a rate the drills fit" AGENT_KEYS=alpha,beta KEY_RPS=20 KEY_BURST=60 KEY_CONCURRENCY=8 UNIT_BUDGETS=agents=100
+  settled || bad "the gateway did not settle on the raised rate"
+  kc delete job drills-now --wait=true >/dev/null 2>&1
+  kc create job drills-again --from=cronjob/drills >/dev/null 2>&1
+  kc wait --for=condition=complete job/drills-again --timeout=300s >/dev/null 2>&1 || kc wait --for=condition=failed job/drills-again --timeout=10s >/dev/null 2>&1 || true
+  kc logs job/drills-again --tail=-1 >"$W/drills2.log" 2>&1 || true
+  m429="$(grep -ciE '429|rate_limited' "$W/drills2.log" || true)"
+  sed 's/^/   drills again | /' "$W/drills2.log" | tail -60
+  [ "$m429" = 0 ] && ok "on KEY_RPS=20 KEY_BURST=60 the same drills met no 429 ($n429 on the defaults)" \
+    || bad "the drills still met $m429 429s on KEY_RPS=20 KEY_BURST=60"
+else
+  bad "the drills job left no log: measured nothing"
+fi
+
+step "9. the gateway's trace directory on a claim of its own survives a pod restart (#296): traces/up.sh, on k3s local-path"
+BB="$(grep -m1 -o 'busybox@sha256:[0-9a-f]*' "$TREE/manifests/54-delegation.yaml")"
+claimpod() { # NAME SHELL-COMMAND: a restricted pod that mounts the claim at /t and runs the command; its output
+  kc delete pod "$1" --ignore-not-found --wait=true >/dev/null 2>&1
+  kc run "$1" --restart=Never --image="$BB" --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":20010,"runAsGroup":20010,"fsGroup":10001,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$1"'","image":"'"$BB"'","command":["sh","-c","'"$2"'"],"securityContext":{"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true,"capabilities":{"drop":["ALL"]}},"volumeMounts":[{"name":"t","mountPath":"/t"}]}],"volumes":[{"name":"t","persistentVolumeClaim":{"claimName":"gateway-traces"}}]}}' >/dev/null 2>&1
+  kc wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$1" --timeout=120s >/dev/null 2>&1
+  kc logs "$1" 2>&1; kc delete pod "$1" --wait=false >/dev/null 2>&1
+}
+before="$(kc get deployment tokenfuse-gateway -o jsonpath='{.spec.template.spec.volumes[?(@.name=="traces")]}')"
+printf '   the trace volume before: %s\n' "$before"
+./traces/up.sh >"$W/traces-up.out" 2>&1; rc=$?
+sed 's/^/   traces/up.sh | /' "$W/traces-up.out"
+[ "$rc" = 0 ] && ok "traces/up.sh created the claim and rolled the gateway onto it" || bad "traces/up.sh failed (exit $rc)"
+kc get pvc gateway-traces -o jsonpath='{.status.phase} {.spec.storageClassName} {.spec.resources.requests.storage}{"\n"}' | sed 's/^/   claim: /'
+settled || bad "the gateway did not settle on the claim"
+forward || bad "no port-forward"
+sleep 3
+r="$(ask "$A" "agent://$TD/agents/alpha" trace-1)"; echo "   a call on the claim: $r"
+out="$(claimpod trace-mark 'echo kept-across-a-restart > /t/restart-marker && find /t -type f | wc -l')"
+printf '   files in the claim after the call (the marker and what the gateway wrote): %s\n' "$out"
+uid_old="$(live_uid tokenfuse-gateway)"
+kc delete pod -l app=tokenfuse-gateway --wait=true >/dev/null 2>&1
+settled && ok "the gateway pod was deleted and came back" || bad "the gateway did not come back after its pod was deleted"
+[ -n "$(live_uid tokenfuse-gateway)" ] && [ "$(live_uid tokenfuse-gateway)" != "$uid_old" ] && ok "a new gateway pod is running" || bad "the gateway pod was not replaced"
+out="$(claimpod trace-check 'cat /t/restart-marker; find /t -type f | wc -l')"
+printf '   after the restart: %s\n' "$(printf '%s' "$out" | tr '\n' ' ')"
+first_line="$(printf '%s\n' "$out" | head -n 1)"
+[ "$first_line" = "kept-across-a-restart" ] && ok "what was in the trace directory survived the gateway pod's restart" \
+  || bad "the marker in the claim did not survive the restart"
+./traces/down.sh >"$W/traces-down.out" 2>&1; sed 's/^/   traces\/down.sh | /' "$W/traces-down.out"
+[ "$(kc get deployment tokenfuse-gateway -o jsonpath='{.spec.template.spec.volumes[?(@.name=="traces")].emptyDir}')" != "" ] && ok "traces/down.sh put the emptyDir back, and kept the claim" || bad "traces/down.sh did not put the emptyDir back"
+kc get pvc gateway-traces >/dev/null 2>&1 && ok "the claim is kept by down.sh without --delete-claim" || bad "down.sh deleted the claim"
+
+fi
 
 echo
 [ "$fail" = 0 ] && echo "RUN_EXIT=0" || echo "RUN_EXIT=1"

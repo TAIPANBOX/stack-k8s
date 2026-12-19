@@ -1111,11 +1111,14 @@ A revocation is one call to vouchryx's `/v1/revoke`, with the bearer in the `rev
 `vouchryx-keys` Secret. The Secret is read there, and never printed by these scripts.
 
 Taking an agent out of the registry (`agent-tokens/up.sh` with a registry that no longer names it) ends the
-tokens it holds once vouchryx restarts, which `up.sh` does: from vouchryx v0.11.0 the start compares the
-registry with the record it keeps beside the revocation store (`revocations.ndjson.enrolled` on the same
-volume) and revokes every agent the record names and the registry does not. The first start of v0.11.0 has
-no record yet, so an agent removed in the same deploy as the upgrade to it keeps its tokens until they
-expire: revoke it with `/v1/revoke` as above.
+tokens it holds with no restart. vouchryx reads the registry as a file (`VOUCHRYX_AGENTS_FILE`), which the
+`agents-compose` container in its pod keeps equal to the two ConfigMaps' lines, and reads that file again every 5 s
+(`VOUCHRYX_AGENTS_RELOAD_SECONDS`): the reread that drops the agent also puts a subject revocation for it on the list the
+doors poll every 3 s. Kubelet syncs a ConfigMap into a pod on its own period, so the file can lag the edit by up to about a
+minute; the numbers measured on a real k3s cluster are in `evidence/per-agent-keys-k3s/output.txt`. A registry of no agents
+is valid and refuses every agent. `up.sh` restarts vouchryx only when the workload issuer changed, which is read once at start.
+An agent removed in the same deploy as an upgrade from a vouchryx older than v0.11.0 is not revoked by that start (it has no
+record of who was enrolled): revoke it with `/v1/revoke` as above.
 
 **Reachable from the gateway, the MCP broker, wardryx, the console and the agent pods only.** The
 NetworkPolicies in `manifests/54-delegation.yaml` and `manifests/58-agent-tokens-network.yaml` admit port
@@ -1178,6 +1181,17 @@ No named exception remains. The scheduled CostCrew run (the CronJob `costcrew-cr
 `49-costcrew.yaml`, which is opt-in) presents its own client key, `costcrew-client-key`, and holds no
 provider key. CLAUDE.md invariant 53 holds the rule and the gate that checks it.
 
+## Keeping the gateway's trail across a restart (opt-in, a billed disk)
+
+The gateway writes its trace directory, the cost and audit trail the FOCUS export and the budget check read, to an
+`emptyDir`, so a pod restart or a reschedule loses what was in it. `./traces/up.sh [--size 2Gi] [--storage-class NAME]`
+gives it a claim of its own, `gateway-traces` (ReadWriteOnce), and rolls the gateway onto it; `./traces/down.sh` puts the
+`emptyDir` back and keeps the claim, and `--delete-claim` deletes it. It is opt-in because the claim is a **billed disk**: on k3s
+with local-path it costs only the node's disk, but on AWS or GCP it creates an EBS volume or a persistent disk that bills hourly until
+it is deleted. Nothing prunes the directory, so the claim keeps what the gateway writes until it is deleted or full: the size is
+the retention. A later `kubectl apply -k manifests/` puts the `emptyDir` back, so run `traces/up.sh` again after one.
+CLAUDE.md invariant 105 holds it; `evidence/per-agent-keys-k3s/` shows the trail surviving a deleted gateway pod on k3s.
+
 ## The Bedrock door (opt-in)
 
 A second gateway can sit in front of Amazon Bedrock, on the OpenAI wire, for agents that should run on
@@ -1229,8 +1243,8 @@ the MCP broker require it in the default install (`TOKENFUSE_AGENT_TOKENS=requir
 key is admitted only from a named list. wardryx checks the token and its proof itself and answers 403
 when the agent it is asked about is not the token's subject (CLAUDE.md invariants 54, 62 and 63).
 
-Enrol more agents, or add an agent pod, with the registry tool. It writes the registry and rolls vouchryx,
-and it switches nothing:
+Enrol more agents, or add an agent pod, with the registry tool. It writes the registry (vouchryx rereads it itself, no
+restart) and switches nothing:
 
 ```sh
 ./agent-tokens/up.sh --registry agents.txt --check-only   # what it would check

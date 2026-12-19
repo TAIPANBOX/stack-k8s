@@ -9,7 +9,7 @@
 # so vouchryx is part of it. Trusting an upstream identity provider stays a separate, opt-in decision,
 # made by delegation/up.sh with three inputs named in advance (invariant 24).
 #
-# VOUCHRYX_AGENTS is REQUIRED: vouchryx refuses to start with neither an upstream issuer nor an enrolled
+# VOUCHRYX_AGENTS_FILE is REQUIRED (composed in the pod, may hold no agents): vouchryx refuses to start with neither an upstream issuer nor an enrolled
 # agent, and the default install enrols the operator's agent at deploy time. VOUCHRYX_TRUSTED_ISSUERS and
 # the workload issuers are optional: an install with no IdP starts with the registry alone.
 #
@@ -94,6 +94,14 @@ spec:
           securityContext: { runAsNonRoot: true, runAsUser: 20002, runAsGroup: 20002, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
           command: ["sh", "-c", "umask 077; mkdir -p /var/lib/stack/delegation/audit; chmod 0700 /var/lib/stack/delegation/audit; for f in /var/lib/stack/delegation/revocations.ndjson; do if [ ! -e \"$f\" ]; then umask 027; : > \"$f\"; fi; done; ls -ln /var/lib/stack/delegation"]
           volumeMounts: [{ name: delegation-state, mountPath: /var/lib/stack/delegation }]
+        - name: agents-compose-once
+          image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+          securityContext: { runAsNonRoot: true, runAsUser: 20002, runAsGroup: 20002, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          command: ["sh", "-c", "compose() { { cat /in/enrolled/agents && echo && cat /in/peer/peer_agents; } > /out/.raw 2>/dev/null || return 0; grep -v '^[[:space:]]*$' /out/.raw > /out/.next; if [ ! -f /out/agents ] || ! cmp -s /out/.next /out/agents; then mv /out/.next /out/agents; fi; };  compose; [ -f /out/agents ] || { echo 'the agent registry could not be composed'; exit 1; }; ls -ln /out"]
+          volumeMounts:
+            - { name: agents-enrolled, mountPath: /in/enrolled, readOnly: true }
+            - { name: agents-peer, mountPath: /in/peer, readOnly: true }
+            - { name: agents-file, mountPath: /out }
       containers:
         - name: vouchryx
           image: ghcr.io/taipanbox/vouchryx:v1.0.1@sha256:676219b7f0b448b24df7c57fee46bc2113e518d8f30474ae0542bff0139a550c
@@ -140,17 +148,15 @@ spec:
             - name: FEDERATION_PEER_AUDIENCE_ENTRY
               valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_audience_entry } }
             - { name: VOUCHRYX_ALLOWED_AUDIENCES, value: "https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)" }
-            # The agent registry: one line per enrolled agent, written by lib/vouchryx-mint.sh (the operator's
-            # agent at deploy time) and replaced by agent-tokens/up.sh. Required: see the header. A federation
-            # adds one line per peer agent, in unit peer and bound workload:<peer>#<the peer token's sub>
-            # (lib/vouchryx-federation.sh), from its own
-            # key, so agent-tokens/up.sh replacing the registry never drops them. Lines are newline-separated and
-            # blank lines are skipped.
-            - name: FEDERATION_ENROLLED_AGENTS
-              valueFrom: { configMapKeyRef: { name: vouchryx-agents, key: agents } }
-            - name: FEDERATION_PEER_AGENTS
-              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_agents } }
-            - { name: VOUCHRYX_AGENTS, value: "$(FEDERATION_ENROLLED_AGENTS)\n$(FEDERATION_PEER_AGENTS)" }
+            # The agent registry is a FILE, VOUCHRYX_AGENTS_FILE (vouchryx invariant 33, stack-k8s#287): vouchryx reads it
+            # again every VOUCHRYX_AGENTS_RELOAD_SECONDS, so an agent taken out of it loses its tokens at that reread, with no
+            # pod roll. The variable form is read once at start, and a removal then took effect only at the next start. The
+            # file is composed by the agents-compose container below from the enrolled agents (ConfigMap vouchryx-agents, key
+            # agents: written by lib/vouchryx-mint.sh, replaced by agent-tokens/up.sh) and the peer's (ConfigMap
+            # vouchryx-federation, key peer_agents, lib/vouchryx-federation.sh), so agent-tokens/up.sh replacing the registry
+            # never drops a peer's agent. A registry of no agents is valid and refuses every agent (vouchryx invariant 35).
+            - { name: VOUCHRYX_AGENTS_FILE, value: "/etc/vouchryx/agents/agents" }
+            - { name: VOUCHRYX_AGENTS_RELOAD_SECONDS, value: "5" }
             # The cluster's own workload issuer, for an agent pod's projected token, and the peer site's vouchryx
             # marked |peer (vouchryx invariant 34). Both references are required: a $(VAR) that does not resolve
             # stays in the value as written, so lib/vouchryx-federation.sh creates vouchryx-workload empty when
@@ -186,6 +192,7 @@ spec:
             - { name: trusted-issuer-jwks, mountPath: /etc/vouchryx/trusted, readOnly: true }
             - { name: workload-jwks, mountPath: /etc/vouchryx/workload, readOnly: true }
             - { name: peer-jwks, mountPath: /etc/vouchryx/peer, readOnly: true }
+            - { name: agents-file, mountPath: /etc/vouchryx/agents, readOnly: true }
             - { name: delegation-state, mountPath: /var/lib/stack/delegation }
             - { name: events, mountPath: /var/lib/stack/events, subPath: streams }
           # Stop taking traffic before stopping: the endpoint leaves the
@@ -201,6 +208,20 @@ spec:
           resources:
             requests: { cpu: 50m, memory: 64Mi }
             limits: { memory: 256Mi }
+        # agents-compose: keeps the agents file (VOUCHRYX_AGENTS_FILE) equal to the two ConfigMaps' lines, joined, blank lines
+        # dropped, written to a temporary name and renamed over the file (the write vouchryx's reread needs). It reads the
+        # ConfigMaps as directory mounts, so kubelet's own update reaches it (a subPath mount never updates).
+        - name: agents-compose
+          image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+          securityContext: { runAsNonRoot: true, runAsUser: 20002, runAsGroup: 20002, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          command: ["sh", "-c", "compose() { { cat /in/enrolled/agents && echo && cat /in/peer/peer_agents; } > /out/.raw 2>/dev/null || return 0; grep -v '^[[:space:]]*$' /out/.raw > /out/.next; if [ ! -f /out/agents ] || ! cmp -s /out/.next /out/agents; then mv /out/.next /out/agents; fi; };  while :; do sleep 2; compose; done"]
+          volumeMounts:
+            - { name: agents-enrolled, mountPath: /in/enrolled, readOnly: true }
+            - { name: agents-peer, mountPath: /in/peer, readOnly: true }
+            - { name: agents-file, mountPath: /out }
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { memory: 32Mi }
       volumes:
         - name: signing-key
           secret:
@@ -220,6 +241,12 @@ spec:
         # the file VOUCHRYX_PEER_JWKS_FILE names, or an empty key set when there is no peer.
         - name: peer-jwks
           configMap: { name: vouchryx-peer-jwks, defaultMode: 0444, items: [{ key: jwks.json, path: jwks.json }] }
+        - name: agents-enrolled
+          configMap: { name: vouchryx-agents, defaultMode: 0444, items: [{ key: agents, path: agents }] }
+        - name: agents-peer
+          configMap: { name: vouchryx-federation, defaultMode: 0444, items: [{ key: peer_agents, path: peer_agents }] }
+        - name: agents-file
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
         - name: delegation-state
           persistentVolumeClaim: { claimName: vouchryx-state }
         - name: events

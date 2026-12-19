@@ -150,6 +150,8 @@ jobs:
         run: ./scripts/vouchryx-runs-agents-only.sh
       - name: closing a retained reservation is off by default (invariant 36)
         run: ./scripts/closure-off-by-default.sh
+      - name: the gateway's trace claim is opt-in (invariant 105)
+        run: ./scripts/gateway-traces-claim-is-opt-in.sh
 
       # Added 2026-10-04 (estate audit, wave 1), tokenfuse v1.5.0 invariant 73.
       # A run's budget came from the header the agent sends and the next call

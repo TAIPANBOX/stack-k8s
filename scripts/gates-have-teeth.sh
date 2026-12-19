@@ -6641,6 +6641,32 @@ run_case "vouchryx-issuer: the gateway is given a literal issuer again" fail \
 	"$VXF" \
 	"$(py 'edit("manifests/10-planes.yaml", "            - name: TOKENFUSE_DELEGATION_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - \x7b name: TOKENFUSE_DELEGATION_ISSUER, value: \"http://vouchryx:4310\" \x7d\n")')" \
 	"to something other than the one reference"
+# The gateway's trace claim is opt-in (CLAUDE.md invariant 105).
+TRC=./scripts/gateway-traces-claim-is-opt-in.sh
+run_case "traces-claim: the gateway's traces become a claim in the default manifest" fail \
+	"$TRC" \
+	"$(py 'edit("manifests/10-planes.yaml", "        - name: traces\n          emptyDir: \x7b\x7d\n", "        - name: traces\n          persistentVolumeClaim: \x7b claimName: gateway-traces \x7d\n")')" \
+	"is not an emptyDir by default"
+run_case "traces-claim: the claim is made with apply, which would replace a kept one" fail \
+	"$TRC" \
+	"$(py 'edit("traces/up.sh", "kubectl create -f -", "kubectl apply -f -")')" \
+	"does not create the claim with kubectl create -f -"
+run_case "traces-claim: down.sh deletes the claim without being asked" fail \
+	"$TRC" \
+	"$(py 'edit("traces/down.sh", "if [ \"$DEL\" = 1 ]; then\n  k delete pvc", "if true; then\n  k delete pvc")')" \
+	"deletes the claim without --delete-claim"
+run_case "traces-claim: a launcher runs traces/up.sh" fail \
+	"$TRC" \
+	"$(py 'edit("deploy.sh", "#!/usr/bin/env bash\n", "#!/usr/bin/env bash\n./traces/up.sh\n")')" \
+	"runs traces/up.sh"
+run_case "vouchryx-issuer: the registry goes back to the VOUCHRYX_AGENTS variable" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/54-delegation.yaml", "\x7b name: VOUCHRYX_AGENTS_FILE, value: \"/etc/vouchryx/agents/agents\" \x7d", "\x7b name: VOUCHRYX_AGENTS, value: \"x\" \x7d")')" \
+	"does not feed the registry through VOUCHRYX_AGENTS_FILE"
+run_case "vouchryx-issuer: the agents-compose sidecar is dropped" fail \
+	"$VXF" \
+	"$(py 'edit("manifests/54-delegation.yaml", "        - name: agents-compose\n", "        - name: agents-composer\n")')" \
+	"has no agents-compose container"
 run_case "vouchryx-issuer: wardryx's derived issuer is replaced by another ConfigMap's key" fail \
 	"$VXF" \
 	"$(py 'edit("manifests/10-planes.yaml", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: vouchryx-federation, key: issuer \x7d \x7d\n", "            - name: WARDRYX_AGENT_TOKEN_ISSUER\n              valueFrom: \x7b configMapKeyRef: \x7b name: stack-wiring, key: VOUCHRYX_ISSUER \x7d \x7d\n")')" \
