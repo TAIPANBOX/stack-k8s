@@ -102,6 +102,7 @@ step "every workflow checkout of another repository is a full commit (invariant 
 step "the console's proof engines are the stack's own, digest for digest (invariant 79)" "./scripts/console-engines-are-the-stacks.sh"
 step "a tool call nothing grants waits for a person, and a cluster with a history is asked first (invariant 83)" "./scripts/tool-hold-is-seeded.sh"
 step "every image this repository builds from is pinned whole (invariant 80)" "./scripts/base-images-are-pinned.sh"
+step "vouchryx stays one instance (invariant 104)" "./scripts/vouchryx-is-single-instance.sh"
 step "no tracked file is a compiled executable (invariant 86)" "./scripts/no-binary-is-tracked.sh"
 step "nothing another project publishes is applied or run unverified (invariant 87)" "./scripts/remote-fetches-are-verified.sh"
 step "a deploy whose own proof failed ends red (invariant 88)" "./scripts/deploy-ends-red-when-its-proof-fails.sh"

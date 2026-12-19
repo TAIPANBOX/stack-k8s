@@ -822,7 +822,7 @@ run_case "gateway-cache-is-off: a subcommand sidecar is not a gateway container"
 # matching container from every manifest kustomization.yaml includes.
 run_case "gateway-cache-is-off: no gateway container left to judge" fail \
 	'./scripts/gateway-cache-is-off.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495658f920d7f63caf0a46d5a9fa3897d0bd12ba82057cb96f52744e24da69\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.34.0@sha256:15755aec97d0e1f66ee21a36a90c6bdb00a880902958f37bf39a6b4dc21c6c4a\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the"
 
 # The gateway's declassify key (invariant 27). POST /v1/fuse/declassify lifts a
@@ -882,7 +882,7 @@ run_case "declassify-is-keyed: an installer never gives an existing Secret the k
 # Each must say it measured nothing, never OK.
 run_case "declassify-is-keyed: no gateway container left to judge" fail \
 	'./scripts/declassify-is-keyed.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495658f920d7f63caf0a46d5a9fa3897d0bd12ba82057cb96f52744e24da69\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.34.0@sha256:15755aec97d0e1f66ee21a36a90c6bdb00a880902958f37bf39a6b4dc21c6c4a\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the declassify key"
 
 run_case "declassify-is-keyed: no installer left to read" fail \
@@ -1299,6 +1299,45 @@ run_case "agent-tokens-are-required: the broker's tool-call check fails open" fa
 	"$AGT" \
 	"$TEETH_EDIT_32" \
 	"TOKENFUSE_MCP_TAINT_FAILMODE must be exactly"
+
+# 104: vouchryx stays one instance, replaced and never doubled.
+VXS=./scripts/vouchryx-is-single-instance.sh
+run_case "vouchryx-single: two replicas" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "  replicas: 1\n  # One RWO state volume", "  replicas: 2\n  # One RWO state volume")')" \
+	"does not set \`replicas: 1\`"
+run_case "vouchryx-single: a rolling update" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "  strategy: { type: Recreate }\n  selector: { matchLabels: { app: vouchryx } }", "  strategy: { type: RollingUpdate }\n  selector: { matchLabels: { app: vouchryx } }")')" \
+	"is not \`type: Recreate\`"
+run_case "vouchryx-single: an autoscaler names vouchryx" fail \
+	"$VXS" \
+	"$(py 'open("manifests/59-vouchryx-hpa.yaml", "w").write("apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: vouchryx\n")')" \
+	"an autoscaler names vouchryx"
+run_case "vouchryx-single: no audit journal path" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "name: VOUCHRYX_AUDIT_PATH, value: \"/var/lib/stack/delegation/audit/audit.ndjson\"", "name: VOUCHRYX_AUDIT_PATH, value: \"/tmp/audit.ndjson\"")')" \
+	"VOUCHRYX_AUDIT_PATH is not a literal path"
+run_case "vouchryx-single: no peer revocation line" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "key: peer_revocations", "key: peer_workload")')" \
+	"VOUCHRYX_PEER_REVOCATIONS is not read"
+run_case "vouchryx-single: the Deployment is gone" fail \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "kind: Deployment\nmetadata:\n  name: vouchryx\n", "kind: Deployment\nmetadata:\n  name: vouchryx-x\n")')" \
+	"measured NOTHING"
+run_case "vouchryx-single: a comment mentioning replicas: 2 (must pass)" pass \
+	"$VXS" \
+	"$(py 'edit("manifests/54-delegation.yaml", "  replicas: 1\n  # One RWO state volume", "  replicas: 1\n  # replicas: 2 would be refused by the store lock\n  # One RWO state volume")')"
+
+run_case "agent-tokens-are-required: the gateway polls the revocation list every 12 s" fail \
+	"$AGT" \
+	"$(py 'edit("manifests/10-planes.yaml", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"3000\" }", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"12000\" }")')" \
+	"REVOCATIONS_INTERVAL_MS must be exactly"
+run_case "agent-tokens-are-required: the broker polls the revocation list every 12 s" fail \
+	"$AGT" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"3000\" }", "{ name: TOKENFUSE_DELEGATION_REVOCATIONS_INTERVAL_MS, value: \"12000\" }")')" \
+	"REVOCATIONS_INTERVAL_MS must be exactly"
 
 TEETH_EDIT_33="$(py 'edit("manifests/54-delegation.yaml", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.agent-stack.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)\" }", "{ name: VOUCHRYX_ALLOWED_AUDIENCES, value: \"https://vouchryx.other.invalid$(FEDERATION_PEER_AUDIENCE_ENTRY)\" }")')"
 run_case "agent-tokens-are-required: vouchryx allows an audience the doors do not check" fail \
@@ -1941,8 +1980,8 @@ run_case "run-budget-ceiling-is-set: a comment next to the ceiling changes" pass
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "# The operator\x27s ceiling on a run\x27s budget (tokenfuse v1.5.0,", "# The operator\x27s ceiling on the budget of a run (tokenfuse v1.5.0,")')"
 
-TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495658f920d7f63caf0a46d5a9fa3897d0bd12ba82057cb96f52744e24da69\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
-edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495658f920d7f63caf0a46d5a9fa3897d0bd12ba82057cb96f52744e24da69\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
+TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.34.0@sha256:15755aec97d0e1f66ee21a36a90c6bdb00a880902958f37bf39a6b4dc21c6c4a\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.34.0@sha256:15755aec97d0e1f66ee21a36a90c6bdb00a880902958f37bf39a6b4dc21c6c4a\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
 run_case "run-budget-ceiling-is-set: no gateway container left to judge" fail \
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$TEETH_EDIT_68" \
@@ -2172,7 +2211,7 @@ run_case "chain-verifier: the verifier shares the money plane's uid" fail \
 
 run_case "chain-verifier: the image has no watch-dir" fail \
 	'./scripts/chain-verifier-watches-the-bus.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.0.3", "image: ghcr.io/taipanbox/agent-conform:v1.0.2")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.1.0", "image: ghcr.io/taipanbox/agent-conform:v1.0.2")')" \
 	"older than v1.1.0"
 
 run_case "chain-verifier: the verifier is in an opt-in file" fail \
@@ -2194,7 +2233,7 @@ run_case "chain-verifier: a comment on the verifier changes" pass \
 
 run_case "chain-verifier: no verifier left to judge" fail \
 	'./scripts/chain-verifier-watches-the-bus.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.0.3", "image: ghcr.io/taipanbox/agent-conform-other:v1.1.0")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.1.0", "image: ghcr.io/taipanbox/agent-conform-other:v1.1.0")')" \
 	"measured nothing about the verifier"
 
 # The bus file names (invariant 30). heraldyx v0.3.0 and idryx v1.1.0 refuse an event
@@ -3156,8 +3195,8 @@ run_case "wardryx-key-is-pep: the migration writes the key on the command line" 
 
 run_case "wardryx-key-is-pep: a pin moves back to the old wardryx" fail \
 	'./scripts/wardryx-gateway-key-is-pep.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.8.0", "image: ghcr.io/taipanbox/wardryx:v1.5.0")')" \
-	"does not pin wardryx v2.8.0"
+	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.9.0", "image: ghcr.io/taipanbox/wardryx:v1.5.0")')" \
+	"does not pin wardryx v2.9.0"
 
 run_case "wardryx-key-is-pep: a reworded comment is not a fault" pass \
 	'./scripts/wardryx-gateway-key-is-pep.sh' \
@@ -3575,7 +3614,7 @@ run_case "broker-blocks-raw-secrets: the broker cannot reach wardryx" fail \
 
 run_case "broker-blocks-raw-secrets: the broker image cannot be pulled" fail \
 	'./scripts/broker-blocks-raw-secrets.sh' \
-	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495658f920d7f63caf0a46d5a9fa3897d0bd12ba82057cb96f52744e24da69\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.34.0@sha256:15755aec97d0e1f66ee21a36a90c6bdb00a880902958f37bf39a6b4dc21c6c4a\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
 	"could not pull ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag"
 
 run_case "broker-blocks-raw-secrets: no broker left to judge" fail \
@@ -4048,7 +4087,7 @@ run_case "verified-images: a policy's glob moved onto another repository's image
 	"covered by two policies"
 run_case "verified-images: a manifest names a TAIPANBOX image with no signer row" fail \
 	'./scripts/verified-images-are-enforced.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.8.0@sha256:", "image: ghcr.io/taipanbox/wardryx-new:v2.5.0@sha256:")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "image: ghcr.io/taipanbox/wardryx:v2.9.0@sha256:", "image: ghcr.io/taipanbox/wardryx-new:v2.5.0@sha256:")')" \
 	"has no signer row in BINDINGS"
 run_case "verified-images: the default install stops turning admission on" fail \
 	'./scripts/verified-images-are-enforced.sh' \
@@ -4154,7 +4193,7 @@ run_case "keyryx: the custody policy grants trailryx nothing" fail \
 	"does not grant trailryx-node the sign operation"
 run_case "keyryx: the wardryx patch rolls wardryx back to v2.3.0" fail \
 	'./scripts/keyryx-is-default.sh' \
-	"$(py 'edit("keyryx/wardryx-patch.yaml", "ghcr.io/taipanbox/wardryx:v2.8.0@sha256:f9b86a82114698f64a3251816ee0be6f80b4a6b2c239082b7035f1b4228f06aa", "ghcr.io/taipanbox/wardryx:v2.3.0@sha256:eaa8cff9fe3722f7040e9f9b3aac2f57c5e66afb7a012a0eda1a62e63b647543")')" \
+	"$(py 'edit("keyryx/wardryx-patch.yaml", "ghcr.io/taipanbox/wardryx:v2.9.0@sha256:497b015c525d641e24fcb603e739723b170cd9f0431493fbf99e3d909c380354", "ghcr.io/taipanbox/wardryx:v2.3.0@sha256:eaa8cff9fe3722f7040e9f9b3aac2f57c5e66afb7a012a0eda1a62e63b647543")')" \
 	"would roll wardryx back"
 run_case "keyryx: the witness is pointed at no stream directory" fail \
 	'./scripts/keyryx-is-default.sh' \
@@ -4363,7 +4402,7 @@ run_case "preview: wardryx gets a literal recipient" fail \
 	"does not read WARDRYX_PREVIEW_RECIPIENT"
 run_case "preview: wardryx is pinned back to 2.6.2" fail \
 	'./scripts/preview-key-is-minted.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.8.0@sha256:", "wardryx:v2.6.2@sha256:")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.9.0@sha256:", "wardryx:v2.6.2@sha256:")')" \
 	"before the argument preview"
 run_case "preview: a cloud launcher never mints the preview key" fail \
 	'./scripts/preview-key-is-minted.sh' \
@@ -4428,7 +4467,7 @@ run_case "approver: WARDRYX_ALLOW_KEY_APPROVALS is set on wardryx" fail \
 	"sets WARDRYX_ALLOW_KEY_APPROVALS"
 run_case "approver: wardryx is pinned before the approver statements" fail \
 	'./scripts/approver-key-is-minted.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.8.0@sha256:", "wardryx:v2.3.0@sha256:")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "wardryx:v2.9.0@sha256:", "wardryx:v2.3.0@sha256:")')" \
 	"before the approver statements"
 run_case "approver: the mint rewrites a kept pair" fail \
 	'./scripts/approver-key-is-minted.sh' \
@@ -4462,7 +4501,7 @@ run_case "tokenfuse-door-origins: the gateway is left on tokenfuse v1.22.0" fail
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the control plane digest is not the release pin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "8a686209d294fab71ffb918a1bee8ce48f54987b919f60231af21c4d42fd224d", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "326d25e3838948f38ea096fa9c5bcb946fced969d055cd097e6b7a1bf8555123", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the gateway's list names the broker's origin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
@@ -4605,7 +4644,8 @@ run_case "workflow-checkouts: another repository checked out at a full commit (m
 # run with GATE_OFFLINE=1; the live case reads the image's labels from the registry.
 run_case "console-engines: the stack moves wardryx and the console's stays behind, with no lag recorded" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/wardryx:v2.8.0@sha256:f9b86a82", "ghcr.io/taipanbox/wardryx:v2.8.0@sha256:2101d23c")')" \
+	"$(py 'import json
+d = json.load(open("images/console-engines.json")); del d["lag"]["wardryx"]; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"gives no reason under lag"
 run_case "console-engines: the tokenfuse lag loses its reason" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4615,11 +4655,11 @@ d = json.load(open("images/console-engines.json")); d["lag"]["tokenfuse"] = " ";
 run_case "console-engines: a lag is recorded for an engine that matches" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["lag"]["wardryx"] = "no reason left"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = "v2.9.0@sha256:497b015c525d641e24fcb603e739723b170cd9f0431493fbf99e3d909c380354"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495658", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.34.0@sha256:15755aec", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
 	"name 2 references for ghcr.io/taipanbox/tokenfuse"
 run_case "console-engines: one console reference moves alone" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4637,8 +4677,7 @@ os.remove("images/console-engines.json")')" \
 run_case "console-engines: the file records a wardryx the image does not carry, and the stack runs it too" fail \
 	'./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("f9b86a82", "f9b86a83"); open("images/console-engines.json", "w").write(json.dumps(d))
-edit("manifests/10-planes.yaml", "wardryx:v2.8.0@sha256:f9b86a82", "wardryx:v2.8.0@sha256:f9b86a83")')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("f9b86a82", "f9b86a83"); open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"its label dev.taipanbox.engine.wardryx is"
 run_case "console-engines: the lag reason reworded (must pass)" pass \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \

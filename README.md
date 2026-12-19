@@ -132,9 +132,9 @@ Two more binaries sit in that image, and they are not tools in this table:
 console's policy and budget proofs, copied into the image by digest and named
 by its `dev.taipanbox.engine.*` labels. `images/console-engines.json` records
 those labels, and a gate holds them to the planes the manifests run (CLAUDE.md
-invariant 79): wardryx is the stack's own, v2.8.0 digest for digest; tokenfuse
-is v1.25.0 in the console while the gateway runs v1.33.0, a recorded lag that a
-genaryx release built with tokenfuse v1.33.0 closes. On a cluster the
+invariant 79): wardryx is v2.8.0 in the console while the policy plane runs v2.9.0, and tokenfuse
+is v1.25.0 while the gateway runs v1.34.0, both recorded lags that a genaryx
+release built with the current engines closes. On a cluster the
 budget proof has no trace directory to read, because the gateway's traces are
 a pod-local `emptyDir` that no other pod can mount.
 
@@ -1131,7 +1131,7 @@ sides use one secret, and it is off unless you turn it on:
 ```
 
 A re-run of `up.sh` reuses the secret. It needs tokenfuse v1.9.0 or later and
-console v1.1.34 or later. The images pinned here are tokenfuse v1.33.0 and, since 1.19.0, the console
+console v1.1.34 or later. The images pinned here are tokenfuse v1.34.0 and, since 1.19.0, the console
 from genaryx v0.1.0 (which replaced genaryx-console, last pinned as v1.14.0);
 tokenfuse is later than its minimum, and an older image
 ignores the setting.
@@ -1242,8 +1242,15 @@ which opens the two egress rules it needs (vouchryx and the gateway). It asks vo
 one, is refused, and vouchryx does not fall back to its own issuer.
 
 A stop is one call: `POST /v1/revoke` on vouchryx with `ban:true`. The gateway and the broker poll the
-revocation list every 12 s and refuse a list older than 60 s, so a stopped agent is refused at every door
+revocation list every 3 s and refuse a list older than 60 s, so a stopped agent is refused at every door
 within one poll while vouchryx answers.
+
+vouchryx 1.0 is one instance per issuer: its store is locked, so the Deployment stays at one replica with the
+`Recreate` strategy, and an outage while it restarts is the high availability there is. wardryx polls at the same
+3 s as the two tokenfuse doors (`WARDRYX_AGENT_TOKEN_REVOCATION_INTERVAL_SECONDS`). Every operator revoke, ban, lift
+and agent removal is also a line of the audit journal, `audit.ndjson` on the `vouchryx-state` claim. A site that
+trusts a peer site's vouchryx writes `<peer>|unread` as its revocation line, because no carrier runs here: a
+revocation at the peer does not reach this site by list (CLAUDE.md invariant 104).
 
 **Static keys still admitted, by name.** The gateway's list is the stack's own, `felyx,drills,costcrew,broker,drills-broker,broker-caller`, each with
 its reason in `manifests/10-planes.yaml`, then one `agent-<name>` per agent a deploy minted a key for (read from the ConfigMap
@@ -1377,7 +1384,7 @@ start, and a deploy that changes one rolls them.
 | `KEY_CONCURRENCY` | `8` | calls one key may have in flight |
 | `UNIT_BUDGETS` | `console=50,agents=100,peer=50,drills=10,broker=25,costcrew=50,bedrock=100` | US dollars a month per unit; a unit past its budget is refused 402 `unit_budget_exceeded`, whatever key or run id a call names. Name only the units you change |
 
-The run id stays the caller's: TokenFuse v1.33.0 neither assigns one nor binds one
+The run id stays the caller's: TokenFuse v1.34.0 neither assigns one nor binds one
 in its map, so an agent that names a new run id per call escapes the per-run
 ceiling (`--run-budget-ceiling`) but not its unit's monthly budget or its key's rate.
 

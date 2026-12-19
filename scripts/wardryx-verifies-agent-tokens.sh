@@ -83,6 +83,7 @@ want = {
     "WARDRYX_AGENT_TOKEN_AUDIENCES": [AUDIENCE],
     "WARDRYX_AGENT_TOKEN_JWKS_URL": [JWKS_URL],
     "WARDRYX_AGENT_TOKEN_REVOCATION_URL": [REVOCATION_URL],
+    "WARDRYX_AGENT_TOKEN_REVOCATION_INTERVAL_SECONDS": ["3"],
 }
 for name, value in want.items():
     got = flow_values(name)

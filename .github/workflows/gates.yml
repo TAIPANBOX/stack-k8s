@@ -443,6 +443,8 @@ jobs:
       # Mac sat in this repository (images/uapi-proxy/uapi-proxy); the installers applied Longhorn, Calico and
       # Hetzner's CCM by URL and piped get.k3s.io into a shell on every node; deploy.sh threw away the exit
       # code of its own proof and printed Done. See CLAUDE.md invariants 86, 87 and 88.
+      - name: vouchryx stays one instance (invariant 104)
+        run: ./scripts/vouchryx-is-single-instance.sh
       - name: no tracked file is a compiled executable (invariant 86)
         run: ./scripts/no-binary-is-tracked.sh
       - name: nothing another project publishes is applied or run unverified (invariant 87)

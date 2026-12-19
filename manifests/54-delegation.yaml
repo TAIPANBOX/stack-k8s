@@ -92,11 +92,11 @@ spec:
         - name: precreate-streams
           image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
           securityContext: { runAsNonRoot: true, runAsUser: 20002, runAsGroup: 20002, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
-          command: ["sh", "-c", "for f in /var/lib/stack/delegation/revocations.ndjson; do if [ ! -e \"$f\" ]; then umask 027; : > \"$f\"; fi; done; ls -ln /var/lib/stack/delegation"]
+          command: ["sh", "-c", "umask 077; mkdir -p /var/lib/stack/delegation/audit; chmod 0700 /var/lib/stack/delegation/audit; for f in /var/lib/stack/delegation/revocations.ndjson; do if [ ! -e \"$f\" ]; then umask 027; : > \"$f\"; fi; done; ls -ln /var/lib/stack/delegation"]
           volumeMounts: [{ name: delegation-state, mountPath: /var/lib/stack/delegation }]
       containers:
         - name: vouchryx
-          image: ghcr.io/taipanbox/vouchryx:v0.11.0@sha256:b55adca31d67d76e9899508cd12701af360fbbf425f640f5f06314e630c6e74b
+          image: ghcr.io/taipanbox/vouchryx:v1.0.0@sha256:55fe2bd77766b5e85d522802144772757913fd779ac60ffbb3e64243eca1b292
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/vouchryx"]
           env:
@@ -159,6 +159,11 @@ spec:
               valueFrom: { configMapKeyRef: { name: vouchryx-workload, key: issuers } }
             - name: FEDERATION_PEER_WORKLOAD_ISSUER
               valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_workload } }
+            # vouchryx 1.0 (its invariant 36): every |peer line needs one revocation line, a file a carrier writes or
+            # `<peer>|unread`. This launcher runs no carrier, so lib/vouchryx-federation.sh writes `<peer>|unread` (empty with
+            # no peer): a revocation at the peer site does not reach this site by list, and vouchryx says so at every start.
+            - name: VOUCHRYX_PEER_REVOCATIONS
+              valueFrom: { configMapKeyRef: { name: vouchryx-federation, key: peer_revocations } }
             - { name: VOUCHRYX_WORKLOAD_ISSUERS, value: "$(FEDERATION_LOCAL_WORKLOAD_ISSUERS)\n$(FEDERATION_PEER_WORKLOAD_ISSUER)" }
             - name: VOUCHRYX_REVOKE_KEYS
               valueFrom: { secretKeyRef: { name: vouchryx-keys, key: revoke_key } }
@@ -166,6 +171,12 @@ spec:
             # restart. Losing this path is not a smaller version of
             # delegation, it is delegation that forgets what it revoked.
             - { name: VOUCHRYX_REVOCATIONS_PATH, value: "/var/lib/stack/delegation/revocations.ndjson" }
+            # The audit journal (vouchryx invariant 39, CLAUDE.md invariant 104): every revoke, ban, lift and agent removal, one
+            # synced line before the answer, never compacted, never served. On the same private claim as the revocation store.
+            # vouchryx makes it mode 600; after a restart kubelet's fsGroup makes it 660 and vouchryx takes group bits on a
+            # volume mounted with a group. vouchryx 1.0 refuses a journal in a directory others can write, and a volume root can be
+            # mode 777 (k3s local-path), so the journal lives in audit/, which the precreate-streams init makes 0700 as uid 20002.
+            - { name: VOUCHRYX_AUDIT_PATH, value: "/var/lib/stack/delegation/audit/audit.ndjson" }
             # Journalled on the same shared bus every other plane's history
             # lives on (README, "Fact 1").
             - { name: VOUCHRYX_EVENTS_PATH, value: "/var/lib/stack/events/vouchryx.ndjson" }
