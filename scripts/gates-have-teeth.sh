@@ -2184,7 +2184,7 @@ run_case "chain-verifier: the verifier shares the money plane's uid" fail \
 
 run_case "chain-verifier: the image has no watch-dir" fail \
 	'./scripts/chain-verifier-watches-the-bus.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.0.3", "image: ghcr.io/taipanbox/agent-conform:v1.0.2")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.1.0", "image: ghcr.io/taipanbox/agent-conform:v1.0.2")')" \
 	"older than v1.1.0"
 
 run_case "chain-verifier: the verifier is in an opt-in file" fail \
@@ -2206,7 +2206,7 @@ run_case "chain-verifier: a comment on the verifier changes" pass \
 
 run_case "chain-verifier: no verifier left to judge" fail \
 	'./scripts/chain-verifier-watches-the-bus.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.0.3", "image: ghcr.io/taipanbox/agent-conform-other:v1.1.0")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "image: ghcr.io/taipanbox/agent-conform:v2.1.0", "image: ghcr.io/taipanbox/agent-conform-other:v1.1.0")')" \
 	"measured nothing about the verifier"
 
 # The bus file names (invariant 30). heraldyx v0.3.0 and idryx v1.1.0 refuse an event
