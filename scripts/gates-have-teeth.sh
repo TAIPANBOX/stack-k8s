@@ -4648,7 +4648,12 @@ d = json.load(open("images/console-engines.json")); d["lag"]["tokenfuse"] = d["l
 # Every image this repository builds from is pinned whole (CLAUDE.md invariant 80).
 run_case "base-images: a moving tag comes back on the runtime base" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/caddy.Dockerfile", "FROM caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9", "FROM caddy:2.11.8-alpine")')" \
+	"$(py 'import re
+p = "images/caddy.Dockerfile"
+s = open(p).read()
+t = re.sub(r"(FROM caddy:[0-9.]+-alpine)@sha256:[0-9a-f]{64}", "\\1", s, count=1)
+assert t != s, "pattern not found in " + p
+open(p, "w").write(t)')" \
 	"has no digest"
 run_case "base-images: a digest one character short" fail \
 	'./scripts/base-images-are-pinned.sh' \
@@ -4700,7 +4705,12 @@ run_case "base-images: the tag moves and the digest and assertion stay" fail \
 	"asserts go1.27.4 on a golang:1.27.5 base"
 run_case "base-images: xcaddy loses Caddy's version" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/caddy.Dockerfile", "xcaddy build v2.11.8 --with", "xcaddy build --with")')" \
+	"$(py 'import re
+p = "images/caddy.Dockerfile"
+s = open(p).read()
+t = re.sub(r"xcaddy build v[0-9.]+ --with", "xcaddy build --with", s, count=1)
+assert t != s, "pattern not found in " + p
+open(p, "w").write(t)')" \
 	"names no Caddy version"
 run_case "base-images: the DNS plugin loses its version" fail \
 	'./scripts/base-images-are-pinned.sh' \
@@ -4712,7 +4722,12 @@ run_case "base-images: go install asks for latest" fail \
 	"can install something else"
 run_case "base-images: the runtime base moves without the build" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/caddy.Dockerfile", "FROM caddy:2.11.8-alpine@", "FROM caddy:2.11.9-alpine@")')" \
+	"$(py 'import re
+p = "images/caddy.Dockerfile"
+s = open(p).read()
+t = re.sub(r"FROM caddy:[0-9.]+-alpine@", "FROM caddy:0.0.1-alpine@", s, count=1)
+assert t != s, "pattern not found in " + p
+open(p, "w").write(t)')" \
 	"names two Caddies"
 run_case "base-images: every Dockerfile is gone, which must say it measured nothing" fail \
 	'./scripts/base-images-are-pinned.sh' \
@@ -4722,7 +4737,12 @@ for f in glob.glob("images/*Dockerfile*"):
 	"measured NOTHING"
 run_case "base-images: no xcaddy build is left, which must say it measured nothing" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/caddy.Dockerfile", "RUN xcaddy build v2.11.8 --with github.com/caddy-dns/cloudflare@v0.2.4 --output /usr/bin/caddy\n", "")')" \
+	"$(py 'import re
+p = "images/caddy.Dockerfile"
+s = open(p).read()
+t = re.sub(r"RUN xcaddy build [^\n]*\n", "", s, count=1)
+assert t != s, "pattern not found in " + p
+open(p, "w").write(t)')" \
 	"measured NOTHING"
 run_case "base-images: a later stage built on an earlier one (must pass)" pass \
 	'./scripts/base-images-are-pinned.sh' \
