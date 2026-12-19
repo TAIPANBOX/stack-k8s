@@ -1245,6 +1245,13 @@ A stop is one call: `POST /v1/revoke` on vouchryx with `ban:true`. The gateway a
 revocation list every 3 s and refuse a list older than 60 s, so a stopped agent is refused at every door
 within one poll while vouchryx answers.
 
+vouchryx 1.0 is one instance per issuer: its store is locked, so the Deployment stays at one replica with the
+`Recreate` strategy, and an outage while it restarts is the high availability there is. wardryx polls at the same
+3 s as the two tokenfuse doors (`WARDRYX_AGENT_TOKEN_REVOCATION_INTERVAL_SECONDS`). Every operator revoke, ban, lift
+and agent removal is also a line of the audit journal, `audit.ndjson` on the `vouchryx-state` claim. A site that
+trusts a peer site's vouchryx writes `<peer>|unread` as its revocation line, because no carrier runs here: a
+revocation at the peer does not reach this site by list (CLAUDE.md invariant 104).
+
 **Static keys still admitted, by name.** The gateway's list is the stack's own, `felyx,drills,costcrew,broker,drills-broker,broker-caller`, each with
 its reason in `manifests/10-planes.yaml`, then one `agent-<name>` per agent a deploy minted a key for (read from the ConfigMap
 `gateway-identity-settings`, key `agent_key_ids`, so a deploy keeps it in step), then the operator's additions; the broker's is
