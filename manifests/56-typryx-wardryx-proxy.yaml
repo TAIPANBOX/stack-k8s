@@ -138,7 +138,7 @@ spec:
         - name: proxy
           # The typryx image, as pinned for typryx itself (51-typryx.yaml): the
           # `wardryx-proxy` subcommand ships in v0.4.0 and later.
-          image: ghcr.io/taipanbox/typryx:v0.7.0@sha256:77d785bfcd319d517a0adb26e9f37cb23be8bcf86ecee32845ca6174389ea6fc
+          image: ghcr.io/taipanbox/typryx:v0.7.1@sha256:25bc77adf003229268e1c3bd11bb0a4ffb262ba36c1a51a56f951498398da6a8
           imagePullPolicy: IfNotPresent
           args: ["wardryx-proxy"]
           env:
