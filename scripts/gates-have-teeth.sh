@@ -2872,7 +2872,8 @@ run_case "identity-files: verify.sh stops asking for a call with no key" fail \
 
 run_case "identity-files: verify.sh stops comparing the running map" fail \
 	'IDENTITY_SECTIONS=E ./scripts/identity-files-are-checked.sh' \
-	"$(py 'edit("verify.sh", "annotations.taipanbox\\.dev/identity-map-sha256", "annotations.taipanbox\\.dev/identity-map")')" \
+	"$(py 'edit("verify.sh", "annotations.taipanbox\\.dev/identity-map-sha256", "annotations.taipanbox\\.dev/identity-map")
+edit("verify.sh", "annotations.taipanbox\\.dev/identity-map-sha256", "annotations.taipanbox\\.dev/identity-map")')" \
 	"compares what the gateway's pod template says"
 
 # Invariant 40: every flag the GCP launcher takes, the AWS launcher takes too, or
