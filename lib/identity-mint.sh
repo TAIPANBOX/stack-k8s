@@ -178,6 +178,7 @@ idm_agent_list() {
   while [ -n "$rest" ]; do
     n="${rest%%,*}"
     rest="${rest#*,}"
+    [ "$n" != none ] || die "AGENT_KEYS names 'none' inside a list: none alone means no agent keys, and an agent is not called none. Nothing was installed."
     idm_name_ok "$n" || die "AGENT_KEYS names '$n', not an agent name (lower-case letters, digits and -, not at either end, at most 48). Nothing was installed."
     case "$seen" in *" $n "*) die "AGENT_KEYS names '$n' twice. Nothing was installed." ;; esac
     seen="$seen$n "

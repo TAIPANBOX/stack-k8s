@@ -40,6 +40,9 @@ jobs:
       - name: every image is pinned or built here
         run: ./scripts/pinned-images.sh
 
+      - name: the agent registry may be empty and is still checked (stack-k8s#287)
+        run: ./scripts/agent-registry-may-be-empty.sh
+
       - name: teardown's terraform destroy has every variable it needs (stack-k8s#295)
         run: ./scripts/teardown-destroy-has-its-variables.sh
 
