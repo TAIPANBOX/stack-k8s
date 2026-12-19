@@ -325,7 +325,7 @@ printf '   drills-now: %s log lines, %s mention 429 or rate_limited\n' "$lines" 
 # minimal cluster (a stub gateway with no scanners behind it) may report what the stub lacks; that is not the rate.
 paced_ok=1
 for d in runaway-budget token-flood; do
-  grep -qE "^ *drills \| passed +$d " "$W/drills.log" || paced_ok=0
+  grep -qE "^passed +$d "  "$W/drills.log" || paced_ok=0
 done
 if [ "$lines" -gt 0 ] && [ "$paced_ok" = 1 ] && [ "$n429" = 0 ]; then
   ok "one drills-now on the default rate (2 a second, burst 10): runaway-budget and token-flood reached their expected 402 and no finding is a 429"
