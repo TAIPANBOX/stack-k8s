@@ -1289,7 +1289,7 @@ run_case "vouchryx-single: an autoscaler names vouchryx" fail \
 	"an autoscaler names vouchryx"
 run_case "vouchryx-single: no audit journal path" fail \
 	"$VXS" \
-	"$(py 'edit("manifests/54-delegation.yaml", "name: VOUCHRYX_AUDIT_PATH, value: \"/var/lib/stack/delegation/audit.ndjson\"", "name: VOUCHRYX_AUDIT_PATH, value: \"/tmp/audit.ndjson\"")')" \
+	"$(py 'edit("manifests/54-delegation.yaml", "name: VOUCHRYX_AUDIT_PATH, value: \"/var/lib/stack/delegation/audit/audit.ndjson\"", "name: VOUCHRYX_AUDIT_PATH, value: \"/tmp/audit.ndjson\"")')" \
 	"VOUCHRYX_AUDIT_PATH is not a literal path"
 run_case "vouchryx-single: no peer revocation line" fail \
 	"$VXS" \
@@ -4617,7 +4617,8 @@ run_case "workflow-checkouts: another repository checked out at a full commit (m
 # run with GATE_OFFLINE=1; the live case reads the image's labels from the registry.
 run_case "console-engines: the stack moves wardryx and the console's stays behind, with no lag recorded" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/wardryx:v2.9.0@sha256:497b015c", "ghcr.io/taipanbox/wardryx:v2.9.0@sha256:2101d23c")')" \
+	"$(py 'import json
+d = json.load(open("images/console-engines.json")); del d["lag"]["wardryx"]; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"gives no reason under lag"
 run_case "console-engines: the tokenfuse lag loses its reason" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4627,7 +4628,7 @@ d = json.load(open("images/console-engines.json")); d["lag"]["tokenfuse"] = " ";
 run_case "console-engines: a lag is recorded for an engine that matches" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["lag"]["wardryx"] = "no reason left"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = "v2.9.0@sha256:497b015c525d641e24fcb603e739723b170cd9f0431493fbf99e3d909c380354"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4649,8 +4650,7 @@ os.remove("images/console-engines.json")')" \
 run_case "console-engines: the file records a wardryx the image does not carry, and the stack runs it too" fail \
 	'./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("497b015c", "497b015d"); open("images/console-engines.json", "w").write(json.dumps(d))
-edit("manifests/10-planes.yaml", "wardryx:v2.9.0@sha256:497b015c", "wardryx:v2.9.0@sha256:497b015d")')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("f9b86a82", "f9b86a83"); open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"its label dev.taipanbox.engine.wardryx is"
 run_case "console-engines: the lag reason reworded (must pass)" pass \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \

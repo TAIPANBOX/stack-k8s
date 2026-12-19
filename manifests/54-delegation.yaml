@@ -92,7 +92,7 @@ spec:
         - name: precreate-streams
           image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
           securityContext: { runAsNonRoot: true, runAsUser: 20002, runAsGroup: 20002, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
-          command: ["sh", "-c", "for f in /var/lib/stack/delegation/revocations.ndjson; do if [ ! -e \"$f\" ]; then umask 027; : > \"$f\"; fi; done; ls -ln /var/lib/stack/delegation"]
+          command: ["sh", "-c", "umask 077; mkdir -p /var/lib/stack/delegation/audit; chmod 0700 /var/lib/stack/delegation/audit; for f in /var/lib/stack/delegation/revocations.ndjson; do if [ ! -e \"$f\" ]; then umask 027; : > \"$f\"; fi; done; ls -ln /var/lib/stack/delegation"]
           volumeMounts: [{ name: delegation-state, mountPath: /var/lib/stack/delegation }]
       containers:
         - name: vouchryx
@@ -174,8 +174,9 @@ spec:
             # The audit journal (vouchryx invariant 39, CLAUDE.md invariant 104): every revoke, ban, lift and agent removal, one
             # synced line before the answer, never compacted, never served. On the same private claim as the revocation store.
             # vouchryx makes it mode 600; after a restart kubelet's fsGroup makes it 660 and vouchryx takes group bits on a
-            # volume mounted with a group, so no init container is needed.
-            - { name: VOUCHRYX_AUDIT_PATH, value: "/var/lib/stack/delegation/audit.ndjson" }
+            # volume mounted with a group. vouchryx 1.0 refuses a journal in a directory others can write, and a volume root can be
+            # mode 777 (k3s local-path), so the journal lives in audit/, which the precreate-streams init makes 0700 as uid 20002.
+            - { name: VOUCHRYX_AUDIT_PATH, value: "/var/lib/stack/delegation/audit/audit.ndjson" }
             # Journalled on the same shared bus every other plane's history
             # lives on (README, "Fact 1").
             - { name: VOUCHRYX_EVENTS_PATH, value: "/var/lib/stack/events/vouchryx.ndjson" }

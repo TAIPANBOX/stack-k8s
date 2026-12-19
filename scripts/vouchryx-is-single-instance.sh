@@ -50,8 +50,8 @@ if not re.search(r"(?m)^  strategy:\s*\{\s*type:\s*Recreate\s*\}\s*$", d):
 
 # 1.0's other launcher-side property: the audit journal sits on the same private claim as the revocation store,
 # so it survives a restart. Unset, those actions keep only a log line.
-if not re.search(r'name: VOUCHRYX_AUDIT_PATH, value: "/var/lib/stack/delegation/[^"/]+"', d):
-    problems.append(f"{VX}: VOUCHRYX_AUDIT_PATH is not a literal path under /var/lib/stack/delegation (the vouchryx-state claim), so operator actions leave no durable record")
+if not re.search(r'name: VOUCHRYX_AUDIT_PATH, value: "/var/lib/stack/delegation/audit/[^"/]+"', d):
+    problems.append(f"{VX}: VOUCHRYX_AUDIT_PATH is not a literal path under /var/lib/stack/delegation/audit (a directory of its own on the vouchryx-state claim, which vouchryx 1.0 requires not to be world-writable), so operator actions leave no durable record")
 if not re.search(r"name: VOUCHRYX_PEER_REVOCATIONS\n\s*valueFrom: \{ configMapKeyRef: \{ name: vouchryx-federation, key: peer_revocations \} \}", d):
     problems.append(f"{VX}: VOUCHRYX_PEER_REVOCATIONS is not read from vouchryx-federation, so a site with a peer refuses to start on 1.0")
 
