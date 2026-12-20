@@ -20,10 +20,10 @@
 #
 # Nothing about the agents' own path goes through here.
 
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 # A digest outranks the tag beside it, so a bump that moved the tag alone would
 # keep the old Go under the new name. This line stops that build (invariant 80).
-RUN test "$(go env GOVERSION)" = go1.27.4
+RUN test "$(go env GOVERSION)" = go1.27.5
 # `git` first: `go install` fetches this module over git and fails with a bare
 # exit 1 without it.
 RUN apk add --no-cache git
