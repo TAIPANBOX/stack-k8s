@@ -33,10 +33,10 @@
 # Go, xcaddy, Caddy and the plugin are each named, so a rebuild of one tag compiles
 # the same inputs (invariant 80). XCADDY_SETCAP is what the builder image set, and
 # the published binary carries it: cap_net_bind_service.
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 # A digest outranks the tag beside it, so a bump that moved the tag alone would
 # keep the old Go under the new name. This line stops that build (invariant 80).
-RUN test "$(go env GOVERSION)" = go1.27.4
+RUN test "$(go env GOVERSION)" = go1.27.5
 RUN apk add --no-cache git libcap
 ENV XCADDY_SETCAP=1
 RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@v0.4.7

@@ -330,7 +330,7 @@ jobs:
       # way to learn the runner image changed under you.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       # uapi-proxy is Go source in this repository, built into the wg image and
       # run beside the WireGuard daemon, where it is the thing standing between
@@ -370,7 +370,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin/kubeconform
-          key: kubeconform-v0.8.0-go1.27.4-${{ runner.os }}-${{ runner.arch }}
+          key: kubeconform-v0.8.0-go1.27.5-${{ runner.os }}-${{ runner.arch }}
 
       - name: install kubeconform
         if: steps.kubeconform.outputs.cache-hit != 'true'
@@ -384,7 +384,7 @@ jobs:
           info="$(go version -m "$(go env GOPATH)/bin/kubeconform")"
           printf '%s\n' "$info" | head -1
           grep -Eq '^[[:space:]]mod[[:space:]]github\.com/yannh/kubeconform[[:space:]]v0\.8\.0[[:space:]]' <<<"$info"
-          grep -q ': go1\.27\.4$' <<<"$(printf '%s\n' "$info" | head -1)"
+          grep -q ': go1\.27\.5$' <<<"$(printf '%s\n' "$info" | head -1)"
 
       - name: every manifest is a document Kubernetes would accept
         run: PATH="$PATH:$(go env GOPATH)/bin" ./scripts/manifests-valid.sh
@@ -604,14 +604,14 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: restore kubeconform
         id: kubeconform
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin/kubeconform
-          key: kubeconform-v0.8.0-go1.27.4-${{ runner.os }}-${{ runner.arch }}
+          key: kubeconform-v0.8.0-go1.27.5-${{ runner.os }}-${{ runner.arch }}
 
       - name: install kubeconform
         if: steps.kubeconform.outputs.cache-hit != 'true'
@@ -625,7 +625,7 @@ jobs:
           info="$(go version -m "$(go env GOPATH)/bin/kubeconform")"
           printf '%s\n' "$info" | head -1
           grep -Eq '^[[:space:]]mod[[:space:]]github\.com/yannh/kubeconform[[:space:]]v0\.8\.0[[:space:]]' <<<"$info"
-          grep -q ': go1\.27\.4$' <<<"$(printf '%s\n' "$info" | head -1)"
+          grep -q ': go1\.27\.5$' <<<"$(printf '%s\n' "$info" | head -1)"
 
       # Last inside each shard, because it mutates tracked files and restores
       # them. It needs a clean tree and says so plainly, so it also reports any

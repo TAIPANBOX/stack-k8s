@@ -4755,16 +4755,16 @@ run_case "base-images: one tag carries two digests" fail \
 	"carries 2 digests"
 run_case "base-images: one image moves to another Go alone" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/wg.Dockerfile", "FROM golang:1.27.4-alpine@", "FROM golang:1.27.5-alpine@"); edit("images/wg.Dockerfile", "= go1.27.4", "= go1.27.5")')" \
+	"$(py 'edit("images/wg.Dockerfile", "FROM golang:1.27.5-alpine@", "FROM golang:1.27.4-alpine@"); edit("images/wg.Dockerfile", "= go1.27.5", "= go1.27.4")')" \
 	"more than one Go"
 run_case "base-images: a golang stage loses its assertion" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/go-service.Dockerfile", "RUN test \"$(go env GOVERSION)\" = go1.27.4\n", "")')" \
+	"$(py 'edit("images/go-service.Dockerfile", "RUN test \"$(go env GOVERSION)\" = go1.27.5\n", "")')" \
 	"does not start with"
 run_case "base-images: the tag moves and the digest and assertion stay" fail \
 	'./scripts/base-images-are-pinned.sh' \
-	"$(py 'edit("images/caddy.Dockerfile", "FROM golang:1.27.4-alpine@", "FROM golang:1.27.5-alpine@")')" \
-	"asserts go1.27.4 on a golang:1.27.5 base"
+	"$(py 'edit("images/caddy.Dockerfile", "FROM golang:1.27.5-alpine@", "FROM golang:1.27.4-alpine@")')" \
+	"asserts go1.27.5 on a golang:1.27.4 base"
 run_case "base-images: xcaddy loses Caddy's version" fail \
 	'./scripts/base-images-are-pinned.sh' \
 	"$(py 'import re
