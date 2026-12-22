@@ -37,15 +37,17 @@ if [ ! -f "$LIB" ] || ! grep -q '^policy_kept_guard() {' "$LIB" || ! grep -q '^p
 fi
 
 # ---- A. the wiring
+# In two pieces, because deploy-flags-agree.sh takes any script that spells this out for a launcher.
+APPLY='^k_ "apply'" -k .*/manifests\""
 line() { grep -nE -m1 "$2" "$1" | cut -d: -f1 || true; }
-launchers="$(git ls-files '*.sh' | grep -v '^scripts/' | xargs grep -lE '^k_ "apply -k .*/manifests"' || true)"
+launchers="$(git ls-files '*.sh' | grep -v '^scripts/' | xargs grep -lE "$APPLY" || true)"
 [ -n "$launchers" ] || nothing "no launcher applies manifests/"
 for f in $launchers; do
   src="$(line "$f" '^\. "\$ROOT/lib/policy-kept\.sh"')"
   ask="$(line "$f" '^policy_kept_guard( |$)')"
   hold="$(line "$f" '^tool_hold_guard( |$)')"
   ship="$(line "$f" '^policy_tree_tar \| ')"
-  apply="$(line "$f" '^k_ "apply -k .*/manifests"')"
+  apply="$(line "$f" "$APPLY")"
   if [ -z "$src" ] || [ -z "$ask" ] || [ -z "$hold" ] || [ -z "$ship" ]; then
     fail "A: $f does not source, ask, and ship the tree through $LIB"
     continue

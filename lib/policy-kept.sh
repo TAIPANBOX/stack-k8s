@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # The operator's own policy file survives a deploy (CLAUDE.md invariant 106). Sourced by deploy.sh,
 # cloud/gcp/deploy-gcp.sh and cloud/aws/deploy-aws.sh, not run.
 #
