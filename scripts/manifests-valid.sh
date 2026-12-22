@@ -52,7 +52,8 @@ fi
 # They are NOT the same kind of fragment, and one uniform rule got that wrong
 # when this script was written. A kustomize patch DOES carry `apiVersion` and
 # `kind`: that is how it names the object it merges into. A `kubectl patch
-# --patch-file` body carries neither. So each exclusion is justified by a fact
+# --patch-file` body carries neither, or, like the two of the tunnel, carries them
+# for a reader. So each exclusion is justified by a fact
 # that is true of THAT file and is checked on every run, rather than by a
 # property they were assumed to share.
 #
@@ -61,12 +62,13 @@ fi
 # silently exclude any future file somebody named that way.
 
 # tunnel/console-{patch,unpatch}.yaml: strategic-merge patches that name their
-# object. The checkable fact is that up.sh and down.sh hand each to `kubectl patch
-# --patch-file`. If that stops, the file is either dead or a manifest, and either
+# object. The checkable fact is that up.sh hands the first to `kubectl patch
+# --patch-file` and down.sh pipes the second into one. If that stops, the file is either dead or a manifest, and either
 # way this gate must stop skipping it.
-for pair in up.sh:console-patch.yaml down.sh:console-unpatch.yaml; do
-	if ! grep -qE "^[^#]*patch deployment genaryx-console .*--patch-file \"\\\$HERE/${pair#*:}\"" "tunnel/${pair%%:*}" 2>/dev/null; then
-		echo "FAIL: tunnel/${pair#*:} is skipped as a patch, but tunnel/${pair%%:*}"
+for pair in 'up.sh:console-patch.yaml:patch deployment genaryx-console .*--patch-file' 'down.sh:console-unpatch.yaml:cat'; do
+	by="${pair%%:*}" how="${pair##*:}" file="${pair#*:}" && file="${file%%:*}"
+	if ! grep -qE "^[^#]*$how \"\\\$HERE/$file\"" "tunnel/$by" 2>/dev/null; then
+		echo "FAIL: tunnel/$file is skipped as a patch, but tunnel/$by"
 		echo "      no longer hands it to kubectl patch."
 		echo "      It is now either dead or a manifest, and neither may be skipped."
 		exit 1

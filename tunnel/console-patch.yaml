@@ -7,7 +7,8 @@
 #
 # Applied by up.sh with `kubectl patch --type strategic`, so every other value on
 # the console, a launcher's included, stays, and a later `kubectl apply -k
-# manifests/` leaves these alone (GOTCHAS 113). console-unpatch.yaml takes back
+# manifests/` leaves these alone (GOTCHAS 113; once not, right after an upgrade
+# from 1.23.0 or older, GOTCHAS 173). console-unpatch.yaml takes back
 # exactly what this adds; scripts/tunnel-applies-only-its-own.sh runs the pair.
 #
 # Every addition is allowed under PodSecurity `restricted`. The console keeps

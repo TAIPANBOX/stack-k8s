@@ -27,7 +27,9 @@ command -v kubectl >/dev/null || die "kubectl not found"
 kubectl version -o json >/dev/null 2>&1 || die "no cluster: set KUBECONFIG"
 
 # The console is patched, not created, so without one there is nothing to put a tunnel in front of.
-kubectl -n "$SRC_NS" get deployment genaryx-console >/dev/null \
+FOUND="$(kubectl -n "$SRC_NS" get deployment genaryx-console --ignore-not-found -o name)" \
+  || die "could not read the cluster. Nothing was applied."
+[ -n "$FOUND" ] \
   || die "no genaryx-console in $SRC_NS, so there is no stack here to bring a tunnel to. Nothing was applied.
    Deploy the stack first: ./deploy.sh, or kubectl apply -k manifests/"
 

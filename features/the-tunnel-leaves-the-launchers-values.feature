@@ -13,6 +13,8 @@ Feature: The tunnel leaves the launcher's values
     # -> gates-have-teeth.sh "tunnel-own: up.sh applies something more"
     # -> gates-have-teeth.sh "deploy-flags-agree: the tunnel is built on manifests/ again"
     # -> gates-have-teeth.sh "deploy-flags-agree: another script applies manifests/ after the launcher"
+    # -> gates-have-teeth.sh "deploy-flags-agree: the same apply inside a substitution"
+    # -> gates-have-teeth.sh "deploy-flags-agree: the same apply through a render"
 
   Scenario: Taking the tunnel down gives the console back
     Given a cluster with a tunnel
@@ -20,6 +22,10 @@ Feature: The tunnel leaves the launcher's values
     Then the console is what it was before, and the launcher's values stay, with no apply of manifests/ after it
     # -> evidence/tunnel-keeps-values-k3s/run.sh
     # -> gates-have-teeth.sh "tunnel-own: down.sh leaves the console pointing at the tunnel"
+    # -> gates-have-teeth.sh "tunnel-own: down.sh takes an origin a launcher wrote"
+    # -> gates-have-teeth.sh "tunnel-own: down.sh leaves the tunnel's origin"
+    # -> gates-have-teeth.sh "tunnel-own: a failed deletion reads as done"
+    # -> gates-have-teeth.sh "tunnel-own: up.sh hides which file it patched with"
     # -> gates-have-teeth.sh "tunnel-own: the unpatch names the mount by name"
     # -> gates-have-teeth.sh "tunnel-own: the patch adds a variable the unpatch does not know"
 

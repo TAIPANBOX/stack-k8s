@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Take the tunnel away and leave the stack as it was.
+# Take the tunnel away and what it gave the console, and nothing else.
 #
 #   ./tunnel/down.sh
 #
@@ -18,16 +18,26 @@ say "the console, back to what it was before the tunnel"
 FOUND="$(kubectl -n "$SRC_NS" get deployment genaryx-console --ignore-not-found -o name)" \
   || die "could not read the cluster. Nothing was removed."
 if [ -n "$FOUND" ]; then
-  kubectl -n "$SRC_NS" patch deployment genaryx-console --type strategic --patch-file "$HERE/console-unpatch.yaml" \
+  # The origin goes only when it is the tunnel's: cloud/gcp/deploy-gcp.sh writes its own over it on every run.
+  ORIGIN="$(kubectl -n "$SRC_NS" get deployment genaryx-console \
+    -o jsonpath='{.spec.template.spec.containers[?(@.name=="console")].env[?(@.name=="GENARYX_WEB_ORIGIN")].valueFrom.configMapKeyRef.name}')" \
+    || die "could not read the console. Nothing was removed."
+  if [ "$ORIGIN" = stack-tunnel ]; then
+    cat "$HERE/console-unpatch.yaml"
+  else
+    grep -vE 'GENARYX_WEB_(RP_ID|ORIGIN)' "$HERE/console-unpatch.yaml"
+  fi | kubectl -n "$SRC_NS" patch deployment genaryx-console --type strategic --patch-file /dev/stdin \
     || die "the console still points at the tunnel (tunnel/console-unpatch.yaml was refused). Nothing was removed."
 fi
 
 say "removing the tunnel from $TUN_NS"
-kubectl delete namespace "$TUN_NS" --wait=true 2>&1 | sed 's/^/  /' || true
+kubectl delete namespace "$TUN_NS" --ignore-not-found --wait=true 2>&1 | sed 's/^/  /' \
+  || die "the namespace $TUN_NS was not removed. Run this again."
 
-say "the console's own policies, which live in agent-stack"
-kubectl -n "$SRC_NS" delete networkpolicy console-egress-tunnel console-ingress-tunnel \
-  --ignore-not-found 2>&1 | sed 's/^/  /' || true
+say "the console's own policies and the two names, which live in $SRC_NS"
+kubectl -n "$SRC_NS" delete networkpolicy/console-egress-tunnel networkpolicy/console-ingress-tunnel configmap/stack-tunnel \
+  --ignore-not-found 2>&1 | sed 's/^/  /' \
+  || die "the tunnel's objects in $SRC_NS were not all removed. Run this again."
 
 cat <<'TXT'
 
@@ -40,5 +50,5 @@ cat <<'TXT'
   the road down.
 
   On a stack cloud/gcp/deploy-gcp.sh made, run that script again before you use
-  its SSH tunnel on a port other than 7420: it writes the console's origin.
+  its SSH tunnel: it writes the console's origin (http://localhost:17420).
 TXT

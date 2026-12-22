@@ -2724,8 +2724,9 @@ immediately refused its own author's assumption, which is the argument for
 writing that kind of guard at all.
 
 So each exclusion now carries a fact checked on every run, and they are
-different facts: the kustomize patch must still be **listed under `patches:`**
-in a kustomization, and the patch body must still carry **no `apiVersion`**. An
+different facts: the kustomize patch had to be **listed under `patches:`** in a
+kustomization (since invariant 107 it is applied by `tunnel/up.sh` with `kubectl
+patch`, and that line is the fact), and the patch body must still carry **no `apiVersion`**. An
 exclusion that stops being true is red, so the list cannot become somewhere to
 put an inconvenient file.
 
@@ -5070,3 +5071,7 @@ launcher had written as a plain value the apply was refused, so that hiding was 
 
 **Resolved by** invariant 107: the tunnel's kustomization holds its own objects, and the console is given its settings by a patch that
 `tunnel/down.sh` takes back.
+
+**Once, after an upgrade from 1.23.0 or older:** the old script put the console's tunnel settings into the annotation apply reads, so the
+first `apply -k manifests/` after the upgrade still takes them off. `deploy.sh` runs `tunnel/up.sh` after its apply and puts them back; after
+`deploy.sh --no-tunnel`, a cloud launcher or an apply by hand, run `./tunnel/up.sh` once. From then on they stay.

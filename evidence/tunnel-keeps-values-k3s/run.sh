@@ -141,26 +141,24 @@ take up
 python3 "$HERE/objects.py" without-tunnel "$work/up.json" "$work/up-own.json" || nothing "could not take the tunnel's additions out"
 tunnel down.sh || { cat "$work/out.txt"; fail "tunnel/down.sh failed"; }
 take down
-# Left by design: the ConfigMap with the two names, which nothing reads any more.
-python3 - "$work/down.json" <<'PY' || nothing "could not read what was left"
-import json, sys
-d = json.load(open(sys.argv[1]))
-d.pop("ConfigMap/stack-tunnel", None)
-json.dump(d, open(sys.argv[1], "w"), indent=1, sort_keys=True)
-PY
 same "down.sh alone takes the tunnel's additions away and nothing else" up-own down
 is "the tunnel's namespace is gone" "" "$("$REAL" get namespace agent-tunnel --ignore-not-found -o name)"
 
 # ---- the GCP launcher names the console's origin itself -----------------------------------------------------------
 head_ "a console whose origin a launcher wrote (cloud/gcp/deploy-gcp.sh)"
-k set env deploy/genaryx-console GENARYX_WEB_ORIGIN=http://localhost:7420 GENARYX_WEB_RP_ID=localhost >/dev/null || nothing "could not write the origin"
+k set env deploy/genaryx-console GENARYX_WEB_ORIGIN=http://localhost:17420 GENARYX_WEB_RP_ID=localhost >/dev/null || nothing "could not write the origin"
 if tunnel up.sh; then pass "tunnel/up.sh ends green"; else fail "tunnel/up.sh ended red"; tail -5 "$work/out.txt" | sed 's/^/     /'; fi
 is "the console's origin is the tunnel's name" '{"name":"GENARYX_WEB_ORIGIN","valueFrom":{"configMapKeyRef":{"key":"console_origin","name":"stack-tunnel"}}}' "$(con_env GENARYX_WEB_ORIGIN)"
+
+k set env deploy/genaryx-console -c console GENARYX_WEB_ORIGIN=http://localhost:17420 GENARYX_WEB_RP_ID=localhost >/dev/null || nothing "could not write the origin again"
+tunnel down.sh || { cat "$work/out.txt"; fail "tunnel/down.sh failed"; }
+is "down.sh leaves the origin the launcher wrote over the tunnel's" '{"name":"GENARYX_WEB_ORIGIN","value":"http://localhost:17420"}' "$(con_env GENARYX_WEB_ORIGIN)"
 
 # ---- a refusal is not a success -----------------------------------------------------------------------------------
 head_ "an API server that refuses"
 if tunnel up.sh REFUSE_APPLY=1; then fail "tunnel/up.sh ended green over a refused apply"; else pass "a refused apply ends the run red"; fi
-if tunnel up.sh REFUSE_PATCH=1; then fail "tunnel/up.sh ended green over a refused patch"; else pass "a refused patch ends the run red"; fi
+if ! grep -q ' patch deployment ' "$work/tree/tunnel/up.sh"; then echo "     this tree's up.sh patches nothing, so a refused patch is not asked about"
+elif tunnel up.sh REFUSE_PATCH=1; then fail "tunnel/up.sh ended green over a refused patch"; else pass "a refused patch ends the run red"; fi
 
 # ---- a cluster whose tunnel an older release brought up --------------------------------------------------------------
 if [ -n "${OLD_TREE:-}" ]; then
@@ -169,8 +167,11 @@ if [ -n "${OLD_TREE:-}" ]; then
   k set env deploy/genaryx-console GENARYX_WEB_ORIGIN- GENARYX_WEB_RP_ID- >/dev/null
   tunnel up.sh || { tail -5 "$work/out.txt"; nothing "the old tunnel/up.sh failed"; }
   rm -rf "$work/tree/tunnel" && mv "$work/tunnel-new" "$work/tree/tunnel"
-  launch
   tunnel up.sh || fail "tunnel/up.sh failed over an older tunnel"
+  launch
+  # GOTCHAS 173: the older script put these in the annotation apply reads, so the first apply takes them off, once.
+  is "the first apply after the upgrade takes the console's way off, once" "" "$(con_env GENARYX_WG_UAPI_SOCKET)"
+  tunnel up.sh || fail "tunnel/up.sh failed after the upgrade"
   launch
   is "the console reaches the daemon after the upgrade" '{"name":"GENARYX_WG_UAPI_SOCKET","value":"wg-uapi.agent-tunnel:9090"}' "$(con_env GENARYX_WG_UAPI_SOCKET)"
   is "the run ceiling after the upgrade" 2.50 "$(gw_env TOKENFUSE_MAX_RUN_BUDGET_USD)"

@@ -5800,6 +5800,14 @@ run_case "deploy-flags-agree: another script applies manifests/ after the launch
 	'./scripts/deploy-flags-agree.sh' \
 	"$(py 'edit("tunnel/down.sh", "\ncat <<", "\nkubectl apply -k \"$HERE/../manifests\" >/dev/null\n\ncat <<")')" \
 	"applied by something other than a launcher"
+run_case "deploy-flags-agree: the same apply inside a substitution" fail \
+	'./scripts/deploy-flags-agree.sh' \
+	"$(py 'edit("tunnel/down.sh", "\ncat <<", "\nX=\"$(kubectl apply -k \"$HERE/../manifests\" 2>&1)\"\n\ncat <<")')" \
+	"applied by something other than a launcher"
+run_case "deploy-flags-agree: the same apply through a render" fail \
+	'./scripts/deploy-flags-agree.sh' \
+	"$(py 'edit("tunnel/down.sh", "\ncat <<", "\nkubectl kustomize manifests | kubectl apply -f -\n\ncat <<")')" \
+	"applied by something other than a launcher"
 run_case "deploy-flags-agree: a script that only prints the command (must pass)" pass \
 	'./scripts/deploy-flags-agree.sh' \
 	"$(py 'edit("tunnel/down.sh", "  Left behind on purpose", "  By hand: kubectl apply -k manifests/\n  Left behind on purpose")')"
@@ -5825,12 +5833,28 @@ run_case "tunnel-own: a refused console patch reads as done" fail \
 	"green over a refused patch"
 run_case "tunnel-own: a tunnel to a cluster with no console" fail \
 	'./scripts/tunnel-applies-only-its-own.sh' \
-	"$(py 'edit("tunnel/up.sh", "kubectl -n \"$SRC_NS\" get deployment genaryx-console >/dev/null", "true")')" \
+	"$(py 'edit("tunnel/up.sh", "[ -n \"$FOUND\" ] ", "true ")')" \
 	"with no console in the cluster"
 run_case "tunnel-own: down.sh leaves the console pointing at the tunnel" fail \
 	'./scripts/tunnel-applies-only-its-own.sh' \
 	"$(py 'edit("tunnel/down.sh", "if [ -n \"$FOUND\" ]; then", "if false; then")')" \
 	"does not take the console back first"
+run_case "tunnel-own: down.sh takes an origin a launcher wrote" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/down.sh", "[ \"$ORIGIN\" = stack-tunnel ]", "true")')" \
+	"takes away an origin a launcher wrote"
+run_case "tunnel-own: down.sh leaves the tunnel's origin" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/down.sh", "[ \"$ORIGIN\" = stack-tunnel ]", "false")')" \
+	"something other than tunnel/console-unpatch.yaml"
+run_case "tunnel-own: a failed deletion reads as done" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/down.sh", "  || die \"the namespace $TUN_NS was not removed. Run this again.\"\n", "  || true\n"); edit("tunnel/down.sh", "  || die \"the tunnel\x27s objects in $SRC_NS were not all removed. Run this again.\"\n", "  || true\n")')" \
+	"green when nothing was deleted"
+run_case "tunnel-own: up.sh hides which file it patched with" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/up.sh", "$HERE/console-patch.yaml", "$HERE/console-unpatch.yaml")')" \
+	"writes something other than"
 run_case "tunnel-own: the unpatch names the mount by name" fail \
 	'./scripts/tunnel-applies-only-its-own.sh' \
 	"$(py 'edit("tunnel/console-unpatch.yaml", "mountPath: /etc/wg-uapi", "name: wg-uapi-ca")')" \

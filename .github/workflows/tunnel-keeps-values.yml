@@ -5,7 +5,7 @@
 # tunnel's own scripts and compares every object in agent-stack before and after. No pod starts: the node is cordoned.
 # Public repository, GitHub's standard runners: nothing is billed.
 #
-# The control: the same run with the tunnel as main had it before invariant 107, which has to go red on the values a
+# The control: the same run with the tunnel of release 1.23.0, before invariant 107, which has to go red on the values a
 # launcher set. Not a gate and in neither caller, because it starts a cluster; the gates that hold the text are
 # scripts/tunnel-applies-only-its-own.sh and scripts/deploy-flags-agree.sh.
 name: tunnel-keeps-values
@@ -17,6 +17,9 @@ on:
       - manifests/**
       - keyryx/**
       - deploy.sh
+      - install.sh
+      - lib/verified-fetch.sh
+      - evidence/per-agent-keys-k3s/k3s-up.sh
       - evidence/tunnel-keeps-values-k3s/**
       - .github/workflows/tunnel-keeps-values.yml
   push:
@@ -26,6 +29,9 @@ on:
       - manifests/**
       - keyryx/**
       - deploy.sh
+      - install.sh
+      - lib/verified-fetch.sh
+      - evidence/per-agent-keys-k3s/k3s-up.sh
       - evidence/tunnel-keeps-values-k3s/**
       - .github/workflows/tunnel-keeps-values.yml
   workflow_dispatch:
@@ -40,7 +46,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # main at its last commit before invariant 107: tunnel/kustomization.yaml was built on manifests/.
+  # Release 1.23.0, before invariant 107: tunnel/kustomization.yaml was built on manifests/.
   OLD_REF: 3c68603
 
 jobs:

@@ -151,11 +151,18 @@ for f in $scripts; do
 	done <<<"$FLAGS"
 done
 
-# A line that starts with a kubectl, in any of the spellings used here, is an invocation; one inside a printed
-# instruction starts with something else. The launchers' own applies are the subjects above.
+# A kubectl, in any of the spellings used here, at the start of a command is an invocation: at the start of the
+# line, or after $( ( ! if then && | or ;. One inside a printed instruction follows something else. The
+# launchers' own applies are the subjects above. Not seen: a `cd` into manifests/ first, an eval, or a command
+# sent over ssh as text.
+kc='(^|\$\(|\(|!|if|then|[&][&]|[|;])[[:space:]]*(k|k_|su_|sh_|kubectl|"?\$\{?KUBECTL\}?"?)[[:space:]]'
+end='([[:space:]|>;&)]|$)'
 others=$(git ls-files '*.sh' | grep -vE '^(scripts|evidence)/' | while IFS= read -r f; do
 	! grep -qxF "./$f" <<<"$scripts" || continue
-	[ ! -f "$f" ] || grep -HnE '^[[:space:]]*\(?(k|k_|su_|sh_|kubectl|"?\$\{?KUBECTL\}?"?)[[:space:]].*\bapply\b.*[[:space:]"/]manifests/?["'"'"']*([[:space:]|>;&)]|$)' "$f" || true
+	[ -f "$f" ] || continue
+	sed -E 's/(^|[[:space:]])#.*//' "$f" \
+		| grep -nE "${kc}[^|]*apply [^|]*[[:space:]\"/]manifests/?[\"']*$end|${kc}kustomize [^|]*manifests[^|]*\|.*apply " \
+		| sed "s|^|$f:|" || true
 done)
 built=$(git ls-files '*kustomization.yaml' '*kustomization.yml' | grep -v '^manifests/' | while IFS= read -r f; do
 	[ ! -f "$f" ] || grep -HnE '^[^#]*\.\./manifests' "$f" || true

@@ -28,7 +28,7 @@ One name cannot do both jobs. It would have to resolve to a public address for
 the handshake and to a private one for the console, on the same device, at the
 same time.
 
-Set them in `resources.yaml` before the first run. `up.sh` prints both, resolves
+Set them with `./tunnel/configure.sh`, which writes `site.yaml`, before the first run. `up.sh` prints both, resolves
 both, and refuses to create anything if they do not match reality, which is
 worth knowing about in advance rather than in the error:
 
@@ -119,8 +119,8 @@ way.
 ./tunnel/down.sh
 ```
 
-`down.sh` takes the console's tunnel settings back, and nothing else on it, then
-deletes the namespace, and with it the volume holding `peers.conf`. No apply of
+`down.sh` takes the console's tunnel settings back (its origin only when the
+tunnel's is the one there), then deletes the namespace, and with it the volume holding `peers.conf`. No apply of
 `manifests/` follows: it would put every declared value back over the ones your
 deploy flags set.
 
