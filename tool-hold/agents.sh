@@ -23,6 +23,8 @@ say() { printf '\n>> %s\n' "$*"; }
 k_() { eval "$KUBECTL $*"; }
 # shellcheck source=../lib/tool-hold.sh
 . "$ROOT/lib/tool-hold.sh" || die "no lib/tool-hold.sh in $ROOT"
+# shellcheck source=../lib/policy-kept.sh
+. "$ROOT/lib/policy-kept.sh" || die "no lib/policy-kept.sh in $ROOT"
 
 usage() {
   awk 'NR>1 && /^#/ {print; next} NR>1 {exit}' "$0" | sed -E 's/^# ?//'
@@ -72,6 +74,7 @@ list_grants() {
 list_preview() { # with the hold off: what it would stop
   local d
   d="$(mktemp -d)" || return 0
+  policy_in_force
   if tool_hold_ask "$d"; then
     if [ -n "$(tool_hold_rows "$d/report.json")" ]; then
       printf '\n   With the hold on, these calls would wait for a person:\n\n'

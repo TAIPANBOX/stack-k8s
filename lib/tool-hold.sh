@@ -150,7 +150,7 @@ tool_hold_image() { # the wardryx these manifests pin: the one pin, read and nev
 tool_hold_starter() { # the policy file this run serves, at the depth a ConfigMap's block scalar wants
   # The operator's own, when lib/policy-kept.sh keeps it: the question is about what will be in force.
   if [ -n "${POLICY_KEPT:-}" ]; then
-    printf '%s\n' "$POLICY_KEPT" | sed 's/^/    /'
+    printf '%s\n' "$POLICY_FILE" | sed 's/^/    /'
     return 0
   fi
   awk '/^  name: wardryx-policy$/ { c = 1 }

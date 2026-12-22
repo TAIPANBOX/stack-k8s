@@ -960,7 +960,13 @@ kubectl -n agent-stack edit configmap wardryx-policy
 kubectl -n agent-stack rollout restart deployment/wardryx     # wardryx reads the file once, at start
 ```
 
-`deploy.sh` and the two cloud launchers leave an edited file as it is, say so, and name any rule of this release's starter it does not have. They replace only a file this repository shipped. `security-tests.sh` probes the starter's drill rules (`agent://mockryx.local/*`), so keep those, or expect that check to be red. `kubectl apply -k manifests/` by hand does put the starter back. To return to the starter, delete the ConfigMap and deploy again.
+`deploy.sh`, the two cloud launchers and `tunnel/up.sh` leave an edited file as it is, say so, and name any rule of this release's starter they do not find in it. They replace only a file this repository shipped and nobody changed since. A few things follow:
+
+- **`security-tests.sh` asks for the starter's drill rules** (`agent://mockryx.local/*`). Without them, or with them narrowed, that check is red and the run ends with it.
+- **A file the pinned wardryx refuses** stops the rollout on the new pod, and the old one answers until it is restarted. Check yours against a new release as its notes say.
+- **You can keep the policy in `manifests/00-base.yaml` instead.** Then it replaces the one applied before it. If the cluster's file was edited as well, the run stops and asks you to make the two the same.
+- **`kubectl apply -k manifests/` by hand** still puts the starter back.
+- **To return to the starter,** save a copy, delete the ConfigMap and deploy again at once: a wardryx that restarts in between does not start without it.
 
 ### An agent's tool call waits for a person until something grants the tool
 

@@ -725,6 +725,7 @@ k_ "-n agent-stack delete job bus-owner --ignore-not-found"
 su_ "$FIRST" 'KUBECTL="/usr/local/bin/k3s kubectl" bash /root/stack-k8s/policy/refresh.sh' \
   || die "could not bring this release's admission policies in before its manifests (policy/refresh.sh)"
 k_ "apply -k /root/stack-k8s/manifests"
+policy_kept_settle   # CLAUDE.md invariant 106: wardryx reads its policy file at start only
 
 # Admission (CLAUDE.md invariant 58), the step deploy.sh runs after its apply: from here on
 # the stack's namespace admits an image only when its signature verifies for its own

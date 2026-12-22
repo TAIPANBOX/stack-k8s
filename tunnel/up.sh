@@ -24,6 +24,14 @@ die() { printf '\n!! %s\n' "$*" >&2; exit 1; }
 command -v kubectl >/dev/null || die "kubectl not found"
 kubectl version -o json >/dev/null 2>&1 || die "no cluster: set KUBECONFIG"
 
+# This applies the whole stack with the tunnel on top, so it keeps an operator's own policy file the way
+# the launchers do (CLAUDE.md invariant 106), and asks before it creates anything.
+ROOT="$(cd "$HERE/.." && pwd)"
+k_() { eval "kubectl $*"; }
+# shellcheck source=../lib/policy-kept.sh
+. "$ROOT/lib/policy-kept.sh"
+policy_kept_guard
+
 # ---- the two names, checked BEFORE anything is created ---------------------
 # This block exists because the alternative is a silent wrong answer.
 #
@@ -165,7 +173,11 @@ else
 fi
 
 say "applying"
-kubectl apply -k "$HERE" 2>&1 | grep -vE 'unchanged$' || true
+TREE="$(mktemp -d)" && policy_tree_make "$TREE" && cp -R "$HERE" "$TREE/tunnel" \
+  || die "could not make the tree this applies"
+kubectl apply -k "$TREE/tunnel" 2>&1 | grep -vE 'unchanged$' || true
+rm -rf "$TREE"
+policy_kept_settle
 
 say "waiting for the tunnel"
 kubectl -n "$TUN_NS" rollout status deploy/genaryx-tunnel --timeout=300s || {
@@ -309,6 +321,8 @@ $(printf '\033[1m')Afterwards$(printf '\033[0m')
   does not mint a peer nobody asked for.
 
   Going back: ./tunnel/down.sh, then kubectl apply -k manifests/
+  That apply also puts the starter over a policy file of your own (README,
+  "Your own policy file"): save it first.
   That deletes the volume holding the issued peers, so every device ever
   issued here stops working. tunnel/README.md says why that is deliberate.
 EOF
