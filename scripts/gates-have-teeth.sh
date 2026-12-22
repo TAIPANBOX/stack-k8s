@@ -5705,6 +5705,56 @@ run_case "tool-hold-is-seeded: a comment that names the hold is not a fault" pas
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("deploy.sh", "# ---- 1. the cluster ---", "# The tool hold is written by tool_hold_settle, further down.\n# ---- 1. the cluster ---")')"
 
+# invariant 106: a deploy leaves the operator's own policy file in the cluster. Braces and single
+# quotes are \x7b, \x7d and \x27, for the reason in the head.
+run_case "operator-policy-is-kept: a launcher ships the starter over the edit" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("deploy.sh", "policy_tree_tar | sh_", "tar -cz -C \"$ROOT\" manifests policy | sh_")')" \
+	"does not source, ask, and ship"
+run_case "operator-policy-is-kept: a cloud launcher never asks" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "\npolicy_kept_guard ", "\n# policy_kept_guard ")')" \
+	"does not source, ask, and ship"
+run_case "operator-policy-is-kept: the question comes after the tool hold's" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "\npolicy_kept_guard ", "\n# asked below "); edit("cloud/gcp/deploy-gcp.sh", "\npolicy_tree_tar |", "\npolicy_kept_guard\npolicy_tree_tar |")')" \
+	"does not ask before the tool hold"
+run_case "operator-policy-is-kept: a changed starter is not on the list" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("manifests/00-base.yaml", "        min_probability: 1\n", "        min_probability: 0.9\n")')" \
+	"is not in POLICY_STARTERS"
+run_case "operator-policy-is-kept: every file is taken for a starter" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/policy-kept.sh", "case \"$POLICY_STARTERS\" in *\"$sum\"*)", "case \"$POLICY_STARTERS\" in *)")')" \
+	"kept with no word"
+run_case "operator-policy-is-kept: a starter is taken for the operator's" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/policy-kept.sh", "  sum=\"$(printf \x27%s\\n\x27 \"$live\"", "  sum=\"$(printf \x27%s\x27 \"$live\"")')" \
+	"is called the operator"
+run_case "operator-policy-is-kept: the starter stays in the tree" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/policy-kept.sh", "  if [ -z \"$POLICY_KEPT\" ]; then\n", "  if true; then\n")')" \
+	"still in the tree applied"
+run_case "operator-policy-is-kept: the policy takes its neighbours with it" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/policy-kept.sh", "function out() \x7b if (doc !~ /\\n  name: wardryx-policy\\n/)", "function out() \x7b if (doc !~ /ConfigMap/)")')" \
+	"stopped the run"
+run_case "operator-policy-is-kept: the hold asks about the starter" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "  if [ -n \"$\x7bPOLICY_KEPT:-\x7d\" ]; then\n", "  if false; then\n")')" \
+	"asks about the starter"
+run_case "operator-policy-is-kept: a cluster that cannot be read is taken for a new one" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/policy-kept.sh", "    || die \"could not read ConfigMap wardryx-policy", "    || true # \"could not read ConfigMap wardryx-policy")')" \
+	"cannot be read goes on"
+run_case "operator-policy-is-kept: a comment in the starter's manifest is not a fault" pass \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("manifests/00-base.yaml", "data:\n  # The same starter policy", "data:\n  # The very same starter policy")')"
+run_case "operator-policy-is-kept: no library measured nothing" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/policy-kept.sh", "policy_kept_guard() \x7b\n", "policy_kept_gone() \x7b\n")')" \
+	"measured NOTHING"
+
 # invariant 84: Chromium keeps its own sandbox on a cluster, under the filter stack-single runs, in
 # the form a node reads, which every installer writes to every node before k3s starts there. Every
 # brace in these blocks is \x7b or \x7d and every single quote \x27, for the reason in the head.

@@ -943,13 +943,24 @@ door is the one NetworkPolicy that admits the broker alone.
 
 On by default. Every six hours a sidecar of the gateway's pod (`verdryx-slo`) measures each agent's error budget over the last 28 days of traffic. When a budget is spent, wardryx puts that agent's calls to a person, and the console shows them like any other hold. A granted approval lets that one call through.
 
-**What spends a budget.** A run that something had to stop, and a run that cost more than three times the fleet's median. So an agent you attack on purpose spends its budget, and so does one that does far heavier work than the rest of the fleet. A rehearsal identity is an agent too. To narrow it, change the target of `slo-burn-hold` in the `wardryx-policy` ConfigMap, and to measure and hold nobody, delete the rule. A hold itself spends nothing: an agent on hold can earn its budget back while it keeps working.
+**What spends a budget.** A run that something had to stop, and a run that cost more than three times the fleet's median. So an agent you attack on purpose spends its budget, and so does one that does far heavier work than the rest of the fleet. A rehearsal identity is an agent too. To narrow it, change the target of `slo-burn-hold` in the `wardryx-policy` ConfigMap, and to measure and hold nobody, delete the rule. The next deploy keeps your file (see "Your own policy file"). A hold itself spends nothing: an agent on hold can earn its budget back while it keeps working.
 
 **How it ends.** The sidecar writes a line while a budget is spent, and wardryx lets the agent go once the newest line is older than 48 hours (`WARDRYX_SIGNAL_EVENTS_MAX_AGE`). A bad spell stops counting once the window has passed it. The traces are the pod's `emptyDir`, so a gateway restart starts the measurement again.
 
 **What you can see.** wardryx's `/readyz` carries `"signal_events": "ok"`, `"unreadable"` or `"broken"`. Every decision records the signal, whether or not it held anything, and heraldyx alerts on each `slo_burn` line. A sidecar that cannot measure stops, and the pod shows it, because a routine that cannot measure must not look like a fleet with nothing to report.
 
 **What guards the file.** It is `verdryx.ndjson` on `stack-events`, the bus owner's file in group 20020, which only the sidecar carries (uid and group 20020), so no other plane can write or truncate it, and nobody but the owner can rename or replace it. A file wardryx cannot believe holds nobody, on purpose: this signal can only add a hold, and every other control stands without it.
+
+### Your own policy file
+
+The ConfigMap `wardryx-policy` starts with a small starter policy, and it is yours to edit:
+
+```bash
+kubectl -n agent-stack edit configmap wardryx-policy
+kubectl -n agent-stack rollout restart deployment/wardryx     # wardryx reads the file once, at start
+```
+
+`deploy.sh` and the two cloud launchers leave an edited file as it is, say so, and name any rule of this release's starter it does not have. They replace only a file this repository shipped. `security-tests.sh` probes the starter's drill rules (`agent://mockryx.local/*`), so keep those, or expect that check to be red. `kubectl apply -k manifests/` by hand does put the starter back. To return to the starter, delete the ConfigMap and deploy again.
 
 ### An agent's tool call waits for a person until something grants the tool
 
@@ -968,7 +979,7 @@ These are stack-single's `./install.sh agent-allow`, `agent-deny` and `agent-lis
 
 A grant asks for an agent token, so a holder of a static key cannot borrow a granted name: the broker reports the static key, and the call is refused. An agent that really calls with a static key takes `--static-key`, and then its id is the caller's word. A grant also lists `none`, the source scopyx sends when it asks about the same agent's fetch.
 
-**What a new cluster comes with.** One block in the ConfigMap `wardryx-tool-hold`, which wardryx's policy directory projects beside `wardryx-policy`. It is a ConfigMap of its own because every launcher run applies `wardryx-policy` from this tree. The block is stack-single's, rule for rule:
+**What a new cluster comes with.** One block in the ConfigMap `wardryx-tool-hold`, which wardryx's policy directory projects beside `wardryx-policy`. It is a ConfigMap of its own, so a launcher can update it whether or not `wardryx-policy` is yours. The block is stack-single's, rule for rule:
 
 | Rule | What it is for |
 | --- | --- |
