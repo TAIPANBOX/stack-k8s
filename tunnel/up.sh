@@ -10,8 +10,10 @@
 # original to catch drift. The console now reaches the daemon over an
 # authenticated network channel and stays where it was, so all of that is gone.
 #
-# What is left: one Secret the tunnel needs on its own side, an apply, and a
-# check that the thing actually carries traffic rather than merely exists.
+# What is left: one Secret the tunnel needs on its own side, an apply of the
+# tunnel's own objects, a patch of the console, and a check that the thing
+# actually carries traffic rather than merely exists. The stack itself is not
+# applied here (CLAUDE.md invariant 107): it has to be there already.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
@@ -24,13 +26,10 @@ die() { printf '\n!! %s\n' "$*" >&2; exit 1; }
 command -v kubectl >/dev/null || die "kubectl not found"
 kubectl version -o json >/dev/null 2>&1 || die "no cluster: set KUBECONFIG"
 
-# This applies the whole stack with the tunnel on top, so it keeps an operator's own policy file the way
-# the launchers do (CLAUDE.md invariant 106), and asks before it creates anything.
-ROOT="$(cd "$HERE/.." && pwd)"
-k_() { eval "kubectl $*"; }
-# shellcheck source=../lib/policy-kept.sh
-. "$ROOT/lib/policy-kept.sh"
-policy_kept_guard
+# The console is patched, not created, so without one there is nothing to put a tunnel in front of.
+kubectl -n "$SRC_NS" get deployment genaryx-console >/dev/null \
+  || die "no genaryx-console in $SRC_NS, so there is no stack here to bring a tunnel to. Nothing was applied.
+   Deploy the stack first: ./deploy.sh, or kubectl apply -k manifests/"
 
 # ---- the two names, checked BEFORE anything is created ---------------------
 # This block exists because the alternative is a silent wrong answer.
@@ -172,12 +171,17 @@ else
   echo "   ceremony will fail on any device that has not been told to trust it"
 fi
 
-say "applying"
-TREE="$(mktemp -d)" && policy_tree_make "$TREE" && cp -R "$HERE" "$TREE/tunnel" \
-  || die "could not make the tree this applies"
-kubectl apply -k "$TREE/tunnel" 2>&1 | grep -vE 'unchanged$' || true
-rm -rf "$TREE"
-policy_kept_settle
+# Its own objects and nothing of the stack's, and the console by a patch: an apply of manifests/ from here
+# would put every declared value back over the ones a launcher set after its own (GOTCHAS 173).
+say "applying the tunnel's own objects"
+APPLIED="$(kubectl apply -k "$HERE" 2>&1)" \
+  || die "the tunnel's objects were not all applied:
+$APPLIED"
+printf '%s\n' "$APPLIED" | grep -vE 'unchanged$' || true
+
+say "telling the console where the daemon is"
+kubectl -n "$SRC_NS" patch deployment genaryx-console --type strategic --patch-file "$HERE/console-patch.yaml" \
+  || die "the console was not patched, so it cannot reach the daemon"
 
 say "waiting for the tunnel"
 kubectl -n "$TUN_NS" rollout status deploy/genaryx-tunnel --timeout=300s || {
@@ -320,9 +324,7 @@ $(printf '\033[1m')Afterwards$(printf '\033[0m')
   Re-running this script is safe. FIRST_DEVICE=0 skips the issuance so it
   does not mint a peer nobody asked for.
 
-  Going back: ./tunnel/down.sh, then kubectl apply -k manifests/
-  That apply also puts the starter over a policy file of your own (README,
-  "Your own policy file"): save it first.
+  Going back: ./tunnel/down.sh
   That deletes the volume holding the issued peers, so every device ever
   issued here stops working. tunnel/README.md says why that is deliberate.
 EOF

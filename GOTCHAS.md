@@ -5047,3 +5047,26 @@ deploy that took it away unasked would refuse every agent that holds it. Red fir
 main from before this change goes red on each, and the gateway of TokenFuse #582 refuses the map main minted at the preflight.
 What stays open is upstream: TokenFuse does not assign a run id or bind one to a key, so the run id is still the caller's, and
 the unit budget and the key's rate are what bound a caller that names a new one per call.
+
+## 173. The tunnel came last and applied the whole stack again, so the values a launcher had just set went back to the declared ones
+
+**Ours, and fixed.** `deploy.sh` applies `manifests/` and then sets what the operator asked for with `set env` and `patch`, because an
+apply puts a declared value back (GOTCHAS 90). Its last step runs `tunnel/up.sh`, and `tunnel/kustomization.yaml` listed `../manifests`
+to have a console to patch, so the whole stack was applied a second time, after every one of those values. The deploy had printed each
+as set, and nothing was red at the end but what `verify.sh` had already looked at, one step earlier. `tunnel/up.sh` run by itself, weeks
+later, did the same.
+
+`scripts/deploy-flags-agree.sh` existed for exactly this order and had looked at the tunnel: it counted the launchers' own applies and
+set this one aside, because "the tunnel overlay carries no trust domain". A kustomization carries what it is built on. Found in the
+review of stack-k8s#315, which had just taught the same script to keep one object, the policy file, out of the same apply.
+
+**Measured** on k3s by `.github/workflows/tunnel-keeps-values.yml` (`evidence/tunnel-keeps-values-k3s/`, 2026-12-22), comparing every
+object in `agent-stack` before and after: the run ceiling 2.50 went back to 5.00, the firewall
+from shadow to enforce, the PII scanners from mask to shadow, the trust domain from the operator's to `set-me.invalid` (every event
+then refused as foreign, in silence), a Deployment scaled to zero came back, and the gateway's `traces` volume went from its claim
+back to an emptyDir. What an apply does not manage stayed: the Keyryx patches, annotations, `COSTCREW_CEILING`. The same run found
+two more in the script: a refused apply ended it green, hidden by `| grep -v unchanged || true`, and on a console whose origin the GCP
+launcher had written as a plain value the apply was refused, so that hiding was not idle.
+
+**Resolved by** invariant 107: the tunnel's kustomization holds its own objects, and the console is given its settings by a patch that
+`tunnel/down.sh` takes back.

@@ -48,6 +48,17 @@
 # list, and it is silently useless: the apply that follows reverts it. A check
 # that only counted the flag would pass a script that had moved the patch up.
 #
+# THE THIRD CHECK: NOTHING ELSE APPLIES manifests/ AFTER THEM (CLAUDE.md invariant 107)
+#
+# Until 2026-12-22 this gate counted only the launchers' own `k_ "apply -k"`, and
+# `deploy.sh` ended by running `tunnel/up.sh`, whose kustomization was built on
+# `../manifests`: a second apply of the whole stack, after every flag above, by a
+# script this gate had looked at and set aside because it "carries no trust
+# domain". It carried all of them. So no other tracked script outside scripts/ and
+# evidence/ may run an apply of manifests/, and no other kustomization may be built
+# on it. scripts/tunnel-applies-only-its-own.sh runs the tunnel and reads what it
+# applied.
+#
 # WHAT IT DOES NOT DO
 #
 # It reads text. It cannot tell that the patch names the right ConfigMap key, or
@@ -67,8 +78,8 @@
 # failure inside a gate. Searching for the STRING `apply -k` in code then found
 # `build.sh`, `install.sh` and both tunnel scripts, where it sits inside a
 # printed instruction telling the operator what to type next, plus `tunnel/up.sh`
-# where it genuinely runs but against the tunnel overlay, which carries no trust
-# domain. A mention is not an invocation and an invocation is not this subject.
+# where it genuinely runs, against the tunnel's own objects. A mention is not an
+# invocation and an invocation is not this subject.
 #
 # A fourth cloud arriving with its own deploy script is then checked the day it
 # lands, whatever it is called. A hand-written list would pass it in silence,
@@ -140,10 +151,26 @@ for f in $scripts; do
 	done <<<"$FLAGS"
 done
 
+# A line that starts with a kubectl, in any of the spellings used here, is an invocation; one inside a printed
+# instruction starts with something else. The launchers' own applies are the subjects above.
+others=$(git ls-files '*.sh' | grep -vE '^(scripts|evidence)/' | while IFS= read -r f; do
+	! grep -qxF "./$f" <<<"$scripts" || continue
+	[ ! -f "$f" ] || grep -HnE '^[[:space:]]*\(?(k|k_|su_|sh_|kubectl|"?\$\{?KUBECTL\}?"?)[[:space:]].*\bapply\b.*[[:space:]"/]manifests/?["'"'"']*([[:space:]|>;&)]|$)' "$f" || true
+done)
+built=$(git ls-files '*kustomization.yaml' '*kustomization.yml' | grep -v '^manifests/' | while IFS= read -r f; do
+	[ ! -f "$f" ] || grep -HnE '^[^#]*\.\./manifests' "$f" || true
+done)
+if [ -n "$others$built" ]; then
+	printf 'FAIL: manifests/ is applied by something other than a launcher, so what a launcher set after its\n'
+	printf '      own apply is put back to the declared value:\n%s\n' "$others$built"
+	problems=$((problems + 1))
+fi
+
 if [ "$problems" -gt 0 ]; then
 	printf '\n%d problem(s) across %d deploy script(s).\n' "$problems" "$checked"
 	exit 1
 fi
 
 printf 'OK: %d deploy script(s), each parsing --trust-domain, --run-budget-ceiling, --firewall and --pii-mode and\n' "$checked"
-printf '    applying each after its own `apply -k`, which is the only position where it survives.\n'
+printf '    applying each after its own `apply -k`, which is the only position where it survives, and\n'
+printf '    nothing else in the repository applies manifests/ over them.\n'

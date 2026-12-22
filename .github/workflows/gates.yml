@@ -420,6 +420,11 @@ jobs:
       - name: a deploy leaves the operator's own policy file in the cluster (invariant 106)
         run: ./scripts/operator-policy-is-kept.sh
 
+      # Added 2026-12-22 with invariant 107, in BOTH callers. The live half, the same two scripts on k3s, is
+      # .github/workflows/tunnel-keeps-values.yml.
+      - name: the tunnel applies its own objects and leaves the launcher's values (invariant 107)
+        run: ./scripts/tunnel-applies-only-its-own.sh
+
       # Added 2026-11-08 with invariant 84, in BOTH callers. The live half, a cluster rendering a page,
       # is .github/workflows/browser-sandbox.yml; this holds the text it ran.
       - name: Chromium keeps its own sandbox on a cluster, under the profile every installer writes (invariant 84)

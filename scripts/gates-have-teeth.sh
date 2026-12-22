@@ -635,10 +635,10 @@ run_case "manifests-valid: a misspelled field Kubernetes would silently ignore" 
 # The other half: the exclusion list must not become a place to hide a
 # manifest. A patch that stops being listed as a patch is either dead or a
 # manifest, and both must stop being skipped.
-run_case "manifests-valid: a skipped patch is no longer listed as one" fail \
+run_case "manifests-valid: a skipped patch is no longer applied as one" fail \
 	'./scripts/manifests-valid.sh' \
-	"$(py 'edit("tunnel/kustomization.yaml", "path: console-patch.yaml", "path: somewhere-else.yaml")')" \
-	"no longer lists it"
+	"$(py 'edit("tunnel/up.sh", "--patch-file \"$HERE/console-patch.yaml\"", "--patch-file \"$HERE/somewhere-else.yaml\"")')" \
+	"no longer hands it"
 
 # Invariant 14, three cases, and the middle one is the reason the gate compares
 # line numbers instead of counting a flag. A `--trust-domain` parsed and applied
@@ -5727,10 +5727,6 @@ run_case "operator-policy-is-kept: a launcher forgets what it found" fail \
 	'./scripts/operator-policy-is-kept.sh' \
 	"$(py 'edit("deploy.sh", "\npolicy_tree_tar |", "\nPOLICY_KEPT=\"\"\npolicy_tree_tar |")')" \
 	"sets what lib/policy-kept.sh found"
-run_case "operator-policy-is-kept: the tunnel applies its own tree" fail \
-	'./scripts/operator-policy-is-kept.sh' \
-	"$(py 'edit("tunnel/up.sh", "apply -k \"$TREE/tunnel\"", "apply -k \"$HERE\"")')" \
-	"from another tree"
 run_case "operator-policy-is-kept: agent-list asks about the starter" fail \
 	'./scripts/operator-policy-is-kept.sh' \
 	"$(py 'edit("tool-hold/agents.sh", "  policy_in_force\n", "")')" \
@@ -5793,6 +5789,66 @@ run_case "operator-policy-is-kept: a comment above the starter is not a fault" p
 run_case "operator-policy-is-kept: no library measured nothing" fail \
 	'./scripts/operator-policy-is-kept.sh' \
 	"$(py 'edit("lib/policy-kept.sh", "policy_kept_guard() \x7b\n", "policy_kept_gone() \x7b\n")')" \
+	"measured NOTHING"
+
+# invariant 107: the tunnel applies its own objects, so what a launcher set after its apply stays.
+run_case "deploy-flags-agree: the tunnel is built on manifests/ again" fail \
+	'./scripts/deploy-flags-agree.sh' \
+	"$(py 'edit("tunnel/kustomization.yaml", "resources:\n", "resources:\n  - ../manifests\n")')" \
+	"applied by something other than a launcher"
+run_case "deploy-flags-agree: another script applies manifests/ after the launcher" fail \
+	'./scripts/deploy-flags-agree.sh' \
+	"$(py 'edit("tunnel/down.sh", "\ncat <<", "\nkubectl apply -k \"$HERE/../manifests\" >/dev/null\n\ncat <<")')" \
+	"applied by something other than a launcher"
+run_case "deploy-flags-agree: a script that only prints the command (must pass)" pass \
+	'./scripts/deploy-flags-agree.sh' \
+	"$(py 'edit("tunnel/down.sh", "  Left behind on purpose", "  By hand: kubectl apply -k manifests/\n  Left behind on purpose")')"
+run_case "tunnel-own: the tunnel applies the stack again" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/kustomization.yaml", "resources:\n", "resources:\n  - ../manifests\n")')" \
+	"so a launcher"
+run_case "tunnel-own: the tunnel declares one object of the stack's" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/resources.yaml", "\napiVersion: v1\n", "\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: stack-wiring\n  namespace: agent-stack\n---\napiVersion: v1\n")')" \
+	"ConfigMap agent-stack/stack-wiring"
+run_case "tunnel-own: up.sh applies something more" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/up.sh", "\nsay \"waiting for the tunnel\"", "\nkubectl apply -f \"$HERE/../manifests/10-planes.yaml\"\nsay \"waiting for the tunnel\"")')" \
+	"writes something other than"
+run_case "tunnel-own: a refused apply reads as done" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/up.sh", "  || die \"the tunnel\x27s objects were not all applied:\n$APPLIED\"\n", "  || true\n")')" \
+	"green over a refused apply"
+run_case "tunnel-own: a refused console patch reads as done" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/up.sh", "  || die \"the console was not patched, so it cannot reach the daemon\"\n", "  || true\n")')" \
+	"green over a refused patch"
+run_case "tunnel-own: a tunnel to a cluster with no console" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/up.sh", "kubectl -n \"$SRC_NS\" get deployment genaryx-console >/dev/null", "true")')" \
+	"with no console in the cluster"
+run_case "tunnel-own: down.sh leaves the console pointing at the tunnel" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/down.sh", "if [ -n \"$FOUND\" ]; then", "if false; then")')" \
+	"does not take the console back first"
+run_case "tunnel-own: the unpatch names the mount by name" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/console-unpatch.yaml", "mountPath: /etc/wg-uapi", "name: wg-uapi-ca")')" \
+	"does not take the console manifests/ renders back"
+run_case "tunnel-own: the patch adds a variable the unpatch does not know" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/console-patch.yaml", "          env:\n", "          env:\n            - name: GENARYX_WG_EXTRA\n              value: \"1\"\n")')" \
+	"does not take the console manifests/ renders back"
+run_case "tunnel-own: a launcher's origin meets the tunnel's" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/console-patch.yaml", "            - name: GENARYX_WEB_ORIGIN\n              value: null\n", "            - name: GENARYX_WEB_ORIGIN\n")')" \
+	"a value and a source on GENARYX_WEB_ORIGIN"
+run_case "tunnel-own: a comment in the kustomization names manifests/ (must pass)" pass \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("tunnel/kustomization.yaml", "resources:\n", "# not ../manifests\nresources:\n")')"
+run_case "tunnel-own: no console to patch measured nothing" fail \
+	'./scripts/tunnel-applies-only-its-own.sh' \
+	"$(py 'edit("manifests/20-console.yaml", "kind: Deployment\nmetadata:\n  name: genaryx-console\n", "kind: Deployment\nmetadata:\n  name: genaryx-other\n")')" \
 	"measured NOTHING"
 
 # invariant 84: Chromium keeps its own sandbox on a cluster, under the filter stack-single runs, in

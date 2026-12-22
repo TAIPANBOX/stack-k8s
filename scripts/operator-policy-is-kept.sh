@@ -4,9 +4,9 @@
 #
 # WHAT IS CHECKED
 #
-# A. The wiring. Every script that applies a directory of manifests (a launcher, and tunnel/up.sh, whose
-#    kustomization is built on manifests/) sources lib/policy-kept.sh, asks before it applies (a launcher:
-#    before tool_hold_guard, whose question is about the file kept here), makes its tree with the library,
+# A. The wiring. Every script that applies manifests/ (a launcher; the tunnel does not, invariant 107)
+#    sources lib/policy-kept.sh, asks before it applies (before tool_hold_guard, whose question is about the
+#    file kept here), makes its tree with the library,
 #    and restarts wardryx after the apply when the file changed. After the question nothing else in it
 #    ships or applies manifests/ whole, and nothing outside the library sets what the library found.
 # B. The list: every starter this repository has shipped is on it, by the sums written out below, and so is
@@ -52,26 +52,22 @@ for path in files:
     if path.startswith(("scripts/", "evidence/")):
         continue
     lines = [re.sub(r"(^|\s)#.*", "", l) for l in open(path).read().split("\n")]
-    applies = [i for i, l in enumerate(lines) if re.search(RUN + r"apply -k .*(?:manifests|tunnel|HERE)", l)]
+    applies = [i for i, l in enumerate(lines) if re.search(RUN + r"apply -k .*manifests", l)]
     if path != "lib/policy-kept.sh" and any(re.search(r"\bPOLICY_(?:KEPT|FILE|RESTART)=", l) for l in lines):
         bad.append(f"{path} sets what lib/policy-kept.sh found")
     if not applies:
         continue
     found += 1
-    launcher = path != "tunnel/up.sh"
     def at(pattern):
         return next((i for i, l in enumerate(lines) if re.search(pattern, l)), None)
     order = [at(r'^\. "\$ROOT/lib/policy-kept\.sh"'), at(r"^policy_kept_guard\s*$")]
-    if launcher:
-        order += [at(r"^tool_hold_guard\s*$"), at(r"^policy_tree_tar \| ")]
-    else:
-        order += [at(r'policy_tree_make "\$TREE" && cp -R "\$HERE" "\$TREE/tunnel"')]
+    order += [at(r"^tool_hold_guard\s*$"), at(r"^policy_tree_tar \| ")]
     order += [applies[0], at(r"^policy_kept_settle\s*$")]
     if None in order or order != sorted(order):
         bad.append(f"{path} does not source, ask, make the tree with the library, apply and settle, in that order")
         continue
-    if len(applies) != 1 or (not launcher and '"$TREE/tunnel"' not in lines[applies[0]]):
-        bad.append(f"{path} applies manifests/ in another place or from another tree too")
+    if len(applies) != 1:
+        bad.append(f"{path} applies manifests/ in another place too")
     for i, l in enumerate(lines[order[1]:], order[1]):
         if re.search(r"\btar\b.*\s-?c\w*\b.*\bmanifests\b", l) or re.search(r"\bapply\b.*(?:00-base|-f \S*manifests/?[\"'\s]*$)", l):
             bad.append(f"{path}:{i + 1} ships or applies the starter past the library")
@@ -246,6 +242,6 @@ for case in "ours replaced" "older replaced" "edited-and-applied replaced" "edit
 done
 
 if [ "$status" = 0 ]; then
-  echo 'OK: the launchers and the tunnel leave an operator policy file out of the apply, replace only a file this repository shipped and last applied, and stop when they cannot tell (invariant 106).'
+  echo 'OK: the launchers leave an operator policy file out of the apply, replace only a file this repository shipped and last applied, and stop when they cannot tell (invariant 106).'
 fi
 exit "$status"

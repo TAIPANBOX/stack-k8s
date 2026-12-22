@@ -80,6 +80,12 @@ not free. Count with the CT log, and count `entry_timestamp` rather than
 
 ## What it builds
 
+Only its own objects. The stack has to be there first, from `deploy.sh` or
+`kubectl apply -k manifests/`; `up.sh` does not install or upgrade it, and leaves
+every value on it alone except the console's way to the daemon, which it patches
+in. On a stack `cloud/gcp/deploy-gcp.sh` made, run `up.sh` again after each run of
+that script: it writes the console's origin for its own SSH tunnel.
+
 Two namespaces, and the split is the point.
 
 - **`agent-tunnel`**, PodSecurity `privileged`: `wireguard-go`, which needs
@@ -111,10 +117,13 @@ way.
 
 ```bash
 ./tunnel/down.sh
-kubectl apply -k manifests/
 ```
 
-`down.sh` deletes the namespace, and with it the volume holding `peers.conf`.
+`down.sh` takes the console's tunnel settings back, and nothing else on it, then
+deletes the namespace, and with it the volume holding `peers.conf`. No apply of
+`manifests/` follows: it would put every declared value back over the ones your
+deploy flags set.
+
 Every device ever issued through this tunnel stops working, and their configs
 stay valid-looking and simply never complete a handshake again. That is the
 intended meaning of taking the road down, and it is worth saying out loud

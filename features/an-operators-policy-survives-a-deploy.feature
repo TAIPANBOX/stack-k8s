@@ -10,7 +10,7 @@ Feature: An operator's policy survives a deploy
     # -> gates-have-teeth.sh "operator-policy-is-kept: a cloud launcher never asks"
     # -> gates-have-teeth.sh "operator-policy-is-kept: a second tar puts the starter back"
     # -> gates-have-teeth.sh "operator-policy-is-kept: a launcher forgets what it found"
-    # -> gates-have-teeth.sh "operator-policy-is-kept: the tunnel applies its own tree"
+    # -> gates-have-teeth.sh "tunnel-own: the tunnel applies the stack again"
     # -> gates-have-teeth.sh "operator-policy-is-kept: a rule deleted as the README says comes back"
     # -> gates-have-teeth.sh "operator-policy-is-kept: every file is taken for a starter"
     # -> gates-have-teeth.sh "operator-policy-is-kept: a key of the operator's own is lost"

@@ -105,7 +105,8 @@ head_ "a launcher: manifests/, then the values it sets after them"
 launch
 others
 # install.sh makes this one; what it holds is not read here.
-k create secret generic stack-tunnel-proxy --from-literal=ca.crt=x --from-literal=tls.crt=x --from-literal=tls.key=x --from-literal=token=x >/dev/null || nothing "no proxy Secret"
+printf 'apiVersion: v1\nkind: Secret\nmetadata: { name: stack-tunnel-proxy }\nstringData: { ca.crt: x, tls.crt: x, tls.key: x, token: x }\n' \
+  | k create -f - >/dev/null || nothing "no proxy Secret"
 is "the launcher's ceiling is on the gateway" 2.50 "$(gw_env TOKENFUSE_MAX_RUN_BUDGET_USD)"
 take before
 
