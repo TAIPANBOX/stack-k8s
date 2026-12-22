@@ -108,7 +108,8 @@ k_() {
 . "$LIBS/tool-hold.sh"
 SH
 lib() { # LIVE SCRIPT [TREE]
-  LIBS="$ROOT/lib" ROOT="${3:-$ROOT}" LIVE="$1" OUT="$scratch/out" bash -c ". '$scratch/run.sh'; $2" 2>&1 || printf 'stopped\n'
+  local tree="${3:-$ROOT}"
+  LIBS="$PWD/lib" ROOT="$tree" LIVE="$1" OUT="$scratch/out" bash -c ". '$scratch/run.sh'; $2" 2>&1 || printf 'stopped\n'
 }
 python3 - "$scratch" <<'PY' || exit 1
 import hashlib, json, re, sys
