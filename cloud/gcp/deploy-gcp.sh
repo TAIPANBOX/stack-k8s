@@ -396,6 +396,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../.." && pwd)"
 # SIGPIPE is set to. Sourced here, once the checkout is known, for the operator password.
 . "$ROOT/lib/gen.sh" || die "no lib/gen.sh in $ROOT"
 . "$ROOT/lib/policy-store.sh" || die "no lib/policy-store.sh in $ROOT"
+. "$ROOT/lib/policy-kept.sh" || die "no lib/policy-kept.sh in $ROOT"
 . "$ROOT/lib/identity-mint.sh" || die "no lib/identity-mint.sh in $ROOT"
 . "$ROOT/lib/approver-mint.sh" || die "no lib/approver-mint.sh in $ROOT"
 . "$ROOT/lib/preview-mint.sh" || die "no lib/preview-mint.sh in $ROOT"
@@ -711,9 +712,10 @@ TUNNEL_PORT="${TUNNEL_PORT:-17420}"
 # ---- 3. the workload --------------------------------------------------------
 say "step 3/5: the workload"
 policy_store_guard   # CLAUDE.md invariant 43, GOTCHAS 129: refuse before anything is applied
+policy_kept_guard    # CLAUDE.md invariant 106: a policy file of your own is left out of the apply
 tool_hold_guard      # CLAUDE.md invariant 83: a call the hold would stop ends the run here, with the list
 identity_mint_guard  # CLAUDE.md invariant 85: the operator's own client keys must hold drills-broker and broker-caller first
-tar -cz -C "$ROOT" manifests policy | su_ "$FIRST" 'sh -c "mkdir -p /root/stack-k8s && tar -xz -C /root/stack-k8s"'
+policy_tree_tar | su_ "$FIRST" 'sh -c "mkdir -p /root/stack-k8s && tar -xz -C /root/stack-k8s"'
 # The bus owner runs on every apply (CLAUDE.md invariants 89 and 95), but a Job that finished less than ten
 # minutes ago is still there, and apply leaves an unchanged Job alone: a new directory in its script (focus/,
 # 1.17) would then never be made and the pods that wait for it would wait for ever. So the old one goes first.
@@ -723,6 +725,7 @@ k_ "-n agent-stack delete job bus-owner --ignore-not-found"
 su_ "$FIRST" 'KUBECTL="/usr/local/bin/k3s kubectl" bash /root/stack-k8s/policy/refresh.sh' \
   || die "could not bring this release's admission policies in before its manifests (policy/refresh.sh)"
 k_ "apply -k /root/stack-k8s/manifests"
+policy_kept_settle   # CLAUDE.md invariant 106: wardryx reads its policy file at start only
 
 # Admission (CLAUDE.md invariant 58), the step deploy.sh runs after its apply: from here on
 # the stack's namespace admits an image only when its signature verifies for its own

@@ -381,8 +381,8 @@ for launcher in LAUNCHERS:
     # the node must hold policy/ for policy/up.sh to run there: the tar that ships the
     # manifests to the node ships policy/ too
     if launcher != "deploy.sh" and enforce_at is not None:
-        ships = [l for l in launcher_lines if re.search(r"tar -cz -C \"\$ROOT\" manifests", l)]
-        if not any(re.search(r"manifests policy\b", l) for l in ships):
+        ships = [l for l in launcher_lines if re.match(r"policy_tree_tar \| ", l)]
+        if not ships or not re.search(r"^ +tar -cz -C \"\$d\" manifests policy\b", read("lib/policy-kept.sh") or "", re.M):
             bad.append(f"{launcher} ships manifests to the node without policy/, so policy/up.sh has nothing to run there")
 
 # 7b. refresh.sh applies this tree's policies only where a controller already runs, and removes nothing;

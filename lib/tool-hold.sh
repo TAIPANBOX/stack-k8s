@@ -10,7 +10,8 @@
 #
 # In the ConfigMap wardryx-tool-hold, key tool-hold.yaml, which manifests/10-planes.yaml projects
 # into wardryx's policy directory beside wardryx-policy. Not in wardryx-policy, because every
-# launcher run applies that ConfigMap from this tree and would put the file back over any edit
+# launcher run applies that ConfigMap from this tree, unless the operator has edited it
+# (lib/policy-kept.sh), so a block written there would be lost to one or stale in the other
 # (the reason wardryx-typed-hold is a ConfigMap of its own). Not in the kustomization either: a
 # floor a plain `apply -k` installs is a floor nobody was asked about. A launcher writes it, after
 # it has asked the cluster's own history, and `kubectl apply -k` by hand leaves the hold off.
@@ -146,7 +147,12 @@ tool_hold_empty_document() { # the same ConfigMap with no key: what says the ope
 tool_hold_image() { # the wardryx these manifests pin: the one pin, read and never repeated
   sed -nE 's/^ +image: (ghcr\.io\/taipanbox\/wardryx:v[^ ]+@sha256:[0-9a-f]{64})$/\1/p' "$ROOT/manifests/10-planes.yaml" | sed -n 1p
 }
-tool_hold_starter() { # the starter policy this tree applies, at the depth a ConfigMap's block scalar wants
+tool_hold_starter() { # the policy file this run serves, at the depth a ConfigMap's block scalar wants
+  # The operator's own, when lib/policy-kept.sh keeps it: the question is about what will be in force.
+  if [ -n "${POLICY_KEPT:-}" ]; then
+    printf '%s\n' "$POLICY_FILE" | sed 's/^/    /'
+    return 0
+  fi
   awk '/^  name: wardryx-policy$/ { c = 1 }
        c && /^  policy\.yaml: \|$/ { on = 1; next }
        on && !/^    / && !/^$/ { exit }

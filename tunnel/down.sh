@@ -28,4 +28,6 @@ cat <<'TXT'
   the road down.
 
   Now: kubectl apply -k manifests/
+  It also puts the starter over a policy file of your own, so save yours first:
+  kubectl -n agent-stack get configmap wardryx-policy -o jsonpath='{.data.policy\.yaml}' > policy.yaml
 TXT
