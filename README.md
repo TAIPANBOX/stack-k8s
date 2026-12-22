@@ -401,6 +401,10 @@ kubectl apply -k manifests/
 KUBECONFIG=./kubeconfig.yaml ./tunnel/up.sh
 ```
 
+`tunnel/up.sh` brings up the tunnel and nothing else: it needs the stack to be there, does not upgrade it, and leaves
+every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--trust-domain`) as it is.
+`tunnel/down.sh` takes it away the same way. `kubectl apply -k manifests/` by hand puts the declared values back.
+
 Every one of them is idempotent, and that is now true rather than merely
 claimed: the first time anyone ran this twice on the same machine it broke six
 times, each a step correct once and impossible the second time. GOTCHAS 56-62.
@@ -960,7 +964,7 @@ kubectl -n agent-stack edit configmap wardryx-policy
 kubectl -n agent-stack rollout restart deployment/wardryx     # wardryx reads the file once, at start
 ```
 
-`deploy.sh`, the two cloud launchers and `tunnel/up.sh` leave an edited file as it is, say so, and name any rule of this release's starter they do not find in it. They replace only a file this repository shipped and nobody changed since. A few things follow:
+`deploy.sh` and the two cloud launchers leave an edited file as it is, say so, and name any rule of this release's starter they do not find in it. They replace only a file this repository shipped and nobody changed since. A few things follow:
 
 - **`security-tests.sh` asks for the starter's drill rules** (`agent://mockryx.local/*`). Without them, or with them narrowed, that check is red and the run ends with it.
 - **A file the pinned wardryx refuses** stops the rollout on the new pod, and the old one answers until it is restarted. Check yours against a new release as its notes say.

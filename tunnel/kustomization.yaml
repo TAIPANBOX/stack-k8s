@@ -2,12 +2,18 @@
 #
 #   ./tunnel/up.sh
 #
-# The base stack plus a tunnel in its own namespace. The console STAYS in
-# agent-stack under enforced `restricted` and gains only environment and one
-# read-only Secret projection: it reaches the daemon over an authenticated
-# network channel rather than a shared unix socket, which is what lets the
-# privileged half live apart. See DESIGN-uapi-transport.md, and namespace.yaml
-# for what the earlier shape cost.
+# The tunnel's OWN objects and nothing of the stack's (CLAUDE.md invariant 107).
+# `../manifests` was listed here until 2026-12-22, so bringing the tunnel up
+# applied the whole stack again and put every declared value back over the one a
+# launcher had set after its own apply: the run ceiling, the firewall, the trust
+# domain (GOTCHAS 173). The stack is applied by a launcher or by hand, first.
+#
+# The console STAYS in agent-stack under enforced `restricted` and gains only
+# environment and one read-only Secret projection: it reaches the daemon over an
+# authenticated network channel rather than a shared unix socket, which is what
+# lets the privileged half live apart. up.sh adds those with `kubectl patch`
+# (console-patch.yaml), not from here. See DESIGN-uapi-transport.md, and
+# namespace.yaml for what the earlier shape cost.
 #
 # NOT metered: the way in is a NodePort, free on any provider.
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -16,7 +22,6 @@ kind: Kustomization
 # No global `namespace:`: this build spans two, and every object states its own.
 
 resources:
-  - ../manifests
   - namespace.yaml
   - tunnel-pod.yaml
   - resources.yaml
@@ -24,7 +29,3 @@ resources:
   # names lived in resources.yaml, a `git pull` replaced them with ours.
   # up.sh writes it if it is missing (asking, or from site.example.yaml).
   - site.yaml
-
-patches:
-  - path: console-patch.yaml
-    target: { kind: Deployment, name: genaryx-console, namespace: agent-stack }

@@ -1,0 +1,26 @@
+# Reverses tunnel/console-patch.yaml (CLAUDE.md invariant 107). Applied by down.sh with `kubectl patch --type
+# strategic`: `kubectl apply -k manifests/` cannot take back what a patch added (GOTCHAS 113), and it would put
+# every declared value back over the ones a launcher set.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: genaryx-console
+  namespace: agent-stack
+spec:
+  template:
+    spec:
+      containers:
+        - name: console
+          env:
+            - { name: GENARYX_WG_IFACE, $patch: delete }
+            - { name: GENARYX_WG_UAPI_SOCKET, $patch: delete }
+            - { name: GENARYX_WG_UAPI_CERT, $patch: delete }
+            - { name: GENARYX_WG_UAPI_TOKEN, $patch: delete }
+            - { name: GENARYX_WG_ENDPOINT_HOST, $patch: delete }
+            - { name: GENARYX_WEB_RP_ID, $patch: delete }
+            - { name: GENARYX_WEB_ORIGIN, $patch: delete }
+          # Keyed by mountPath, not by name: a delete by name is refused and reverts nothing.
+          volumeMounts:
+            - { mountPath: /etc/wg-uapi, $patch: delete }
+      volumes:
+        - { name: wg-uapi-ca, $patch: delete }

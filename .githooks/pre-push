@@ -103,6 +103,7 @@ step "every workflow checkout of another repository is a full commit (invariant 
 step "the console's proof engines are the stack's own, digest for digest (invariant 79)" "./scripts/console-engines-are-the-stacks.sh"
 step "a tool call nothing grants waits for a person, and a cluster with a history is asked first (invariant 83)" "./scripts/tool-hold-is-seeded.sh"
 step "a deploy leaves the operator's own policy file in the cluster (invariant 106)" "./scripts/operator-policy-is-kept.sh"
+step "the tunnel applies its own objects and leaves the launcher's values (invariant 107)" "./scripts/tunnel-applies-only-its-own.sh"
 step "every image this repository builds from is pinned whole (invariant 80)" "./scripts/base-images-are-pinned.sh"
 step "vouchryx stays one instance (invariant 104)" "./scripts/vouchryx-is-single-instance.sh"
 step "no tracked file is a compiled executable (invariant 86)" "./scripts/no-binary-is-tracked.sh"

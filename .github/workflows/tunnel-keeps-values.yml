@@ -1,0 +1,98 @@
+# tunnel/up.sh and tunnel/down.sh over a cluster a launcher has set up, on a real API server (CLAUDE.md invariant 107).
+#
+# k3s is installed on the runner by the script .github/workflows/per-agent-keys.yml uses, at the version install.sh
+# pins. evidence/tunnel-keeps-values-k3s/run.sh then applies manifests/, sets what a launcher sets after them, runs the
+# tunnel's own scripts and compares every object in agent-stack before and after. No pod starts: the node is cordoned.
+# Public repository, GitHub's standard runners: nothing is billed.
+#
+# The control: the same run with the tunnel of release 1.23.0, before invariant 107, which has to go red on the values a
+# launcher set. Not a gate and in neither caller, because it starts a cluster; the gates that hold the text are
+# scripts/tunnel-applies-only-its-own.sh and scripts/deploy-flags-agree.sh.
+name: tunnel-keeps-values
+
+on:
+  pull_request:
+    paths:
+      - tunnel/**
+      - manifests/**
+      - keyryx/**
+      - deploy.sh
+      - install.sh
+      - lib/verified-fetch.sh
+      - evidence/per-agent-keys-k3s/k3s-up.sh
+      - evidence/tunnel-keeps-values-k3s/**
+      - .github/workflows/tunnel-keeps-values.yml
+  push:
+    branches: [main]
+    paths:
+      - tunnel/**
+      - manifests/**
+      - keyryx/**
+      - deploy.sh
+      - install.sh
+      - lib/verified-fetch.sh
+      - evidence/per-agent-keys-k3s/k3s-up.sh
+      - evidence/tunnel-keeps-values-k3s/**
+      - .github/workflows/tunnel-keeps-values.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new commit in a pull request cancels that pull request's older run; a run on
+# main or a tag gets a group of its own and is never cancelled (estate-gates C30).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Release 1.23.0, before invariant 107: tunnel/kustomization.yaml was built on manifests/.
+  OLD_REF: 3c68603
+
+jobs:
+  live:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: k3s on this runner, the version install.sh pins, from the verified install script
+        run: ./evidence/per-agent-keys-k3s/k3s-up.sh
+
+      - name: the two names the tunnel asks for, and the tree from before invariant 107
+        run: |
+          printf '10.9.0.1 box.stack.test\n127.0.0.1 gw.stack.test\n' | sudo tee -a /etc/hosts >/dev/null
+          mkdir -p "$RUNNER_TEMP/old"
+          git archive "$OLD_REF" | tar -x -C "$RUNNER_TEMP/old"
+
+      - name: this tree's tunnel, over what a launcher set
+        run: |
+          set -o pipefail
+          OLD_TREE="$RUNNER_TEMP/old" ./evidence/tunnel-keeps-values-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output.txt"
+
+      - name: the same run with the tunnel from before invariant 107, which has to go red
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          kubectl delete namespace agent-stack agent-tunnel --ignore-not-found --wait=true --timeout=300s
+          rc=0
+          TREE="$RUNNER_TEMP/old" ./evidence/tunnel-keeps-values-k3s/run.sh >"$RUNNER_TEMP/output-old-tree.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/output-old-tree.txt"
+          [ "$rc" -eq 1 ] || { echo "the control ended $rc, not 1 (red): it did not run, or the checks cannot fail"; exit 1; }
+          for want in "RUN_EXIT=1" "FAIL the run ceiling: '5.00', want '2.50'" "FAIL the firewall: 'enforce', want 'shadow'" \
+                      "FAIL the PII scanners: 'shadow', want 'mask'" "FAIL the trust domain: 'set-me.invalid', want 'run.example'"; do
+            grep -qF -- "$want" "$RUNNER_TEMP/output-old-tree.txt" || { echo "the control did not print: $want"; exit 1; }
+          done
+          echo "the control went red where the tunnel at $OLD_REF put the declared values back"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tunnel-keeps-values-k3s-output
+          path: |
+            ${{ runner.temp }}/output.txt
+            ${{ runner.temp }}/output-old-tree.txt

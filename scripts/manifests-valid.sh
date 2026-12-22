@@ -52,7 +52,8 @@ fi
 # They are NOT the same kind of fragment, and one uniform rule got that wrong
 # when this script was written. A kustomize patch DOES carry `apiVersion` and
 # `kind`: that is how it names the object it merges into. A `kubectl patch
-# --patch-file` body carries neither. So each exclusion is justified by a fact
+# --patch-file` body carries neither, or, like the two of the tunnel, carries them
+# for a reader. So each exclusion is justified by a fact
 # that is true of THAT file and is checked on every run, rather than by a
 # property they were assumed to share.
 #
@@ -60,15 +61,19 @@ fi
 # `postgres:16-alpine`. A pattern like `*-patch.yaml` would be shorter and would
 # silently exclude any future file somebody named that way.
 
-# tunnel/console-patch.yaml: a kustomize strategic-merge patch. The checkable
-# fact is that a kustomization LISTS it as one. If it stops being listed, it is
-# either dead or a manifest, and either way this gate must stop skipping it.
-if ! grep -q 'path: console-patch.yaml' tunnel/kustomization.yaml 2>/dev/null; then
-	echo "FAIL: tunnel/console-patch.yaml is skipped as a kustomize patch, but"
-	echo "      tunnel/kustomization.yaml no longer lists it under patches:."
-	echo "      It is now either dead or a manifest, and neither may be skipped."
-	exit 1
-fi
+# tunnel/console-{patch,unpatch}.yaml: strategic-merge patches that name their
+# object. The checkable fact is that up.sh hands the first to `kubectl patch
+# --patch-file` and down.sh pipes the second into one. If that stops, the file is either dead or a manifest, and either
+# way this gate must stop skipping it.
+for pair in 'up.sh:console-patch.yaml:patch deployment genaryx-console .*--patch-file' 'down.sh:console-unpatch.yaml:cat'; do
+	by="${pair%%:*}" how="${pair##*:}" file="${pair#*:}" && file="${file%%:*}"
+	if ! grep -qE "^[^#]*$how \"\\\$HERE/$file\"" "tunnel/$by" 2>/dev/null; then
+		echo "FAIL: tunnel/$file is skipped as a patch, but tunnel/$by"
+		echo "      no longer hands it to kubectl patch."
+		echo "      It is now either dead or a manifest, and neither may be skipped."
+		exit 1
+	fi
+done
 
 # manifests/55-copilot-cloud.yaml: a `kubectl patch --patch-file` body. The
 # checkable fact is that it carries no apiVersion, which is what makes it
@@ -131,6 +136,7 @@ fi
 
 FRAGMENTS=(
 	"tunnel/console-patch.yaml"
+	"tunnel/console-unpatch.yaml"
 	"manifests/55-copilot-cloud.yaml"
 	"manifests/54-delegation-console-patch.yaml"
 	"manifests/54-delegation-console-unpatch.yaml"
