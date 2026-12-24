@@ -1673,7 +1673,7 @@ Longhorn v1.7.2 server rejects (GOTCHAS 170), and after the host setup in
 
 The command output behind every sentence above is in `evidence/` and
 `cloud/*/evidence/`. Every trap the runs cost us is written up in
-`GOTCHAS.md`, now **172 items** (52 platform, 89 ours, 19 the stack's own
+`GOTCHAS.md`, now **173 items** (52 platform, 90 ours, 19 the stack's own
 contract, 12 upstream; `scripts/gotchas-classified.sh` prints the current split). Almost all are already fixed here, which is the whole
 point: the next person to run this should not meet any of them. A small
 number (69, 81) are recorded rather than solved, and say so plainly rather
