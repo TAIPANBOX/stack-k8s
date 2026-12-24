@@ -62,7 +62,7 @@ spec:
           volumeMounts: [{ name: vouchryx-jwks, mountPath: /jwks }]
       containers:
         - name: gateway
-          image: ghcr.io/taipanbox/tokenfuse:v1.35.0@sha256:5860a6c7e6482c672242f1c506c46dc9866b103cb58ba85b05ad5eafcb60537f
+          image: ghcr.io/taipanbox/tokenfuse:v1.36.0@sha256:cc8cf51fec191266aa0879ffe120037640cd5d97e4e39871725f6f73e73889c9
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse"]
           env:
@@ -152,7 +152,7 @@ spec:
         # the FinOps console reads beside the first gateway's folder. The same script as the first gateway's,
         # with this door's names.
         - name: focus-export
-          image: ghcr.io/taipanbox/tokenfuse:v1.35.0@sha256:5860a6c7e6482c672242f1c506c46dc9866b103cb58ba85b05ad5eafcb60537f
+          image: ghcr.io/taipanbox/tokenfuse:v1.36.0@sha256:cc8cf51fec191266aa0879ffe120037640cd5d97e4e39871725f6f73e73889c9
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
