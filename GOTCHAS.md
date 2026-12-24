@@ -5,11 +5,11 @@ cluster up, not a theoretical warning. Each one is FIXED in the files here, so
 following the README should not reproduce any of them. They are written down
 anyway, because a fix you cannot see is a fix you will undo by accident.
 
-**There are 70 of them.** Most carry a line saying which KIND of trap it is,
+`scripts/gotchas-classified.sh` prints how many there are. Most carry a line saying which KIND of trap it is,
 because the three kinds are worth very different amounts to you:
 
 - **Platform.** Kubernetes, Docker, k3s, WireGuard or the distro behaves this
-  way for everyone, and this is the largest group by some margin. These are the
+  way for everyone. These are the
   ones worth reading even if you never run this stack, because the next thing
   you deploy will hit them too.
 - **The stack's own contract.** A default or a coupling in our services. Not
