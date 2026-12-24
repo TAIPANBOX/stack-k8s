@@ -187,8 +187,7 @@ owns, or refuses everything as foreign, and neither is loud anywhere else.
 `--run-budget-ceiling USD` lowers the most one run may be allowed to carry
 (tokenfuse v1.5.0; the gateway ships with 5.00, its own built-in run budget, so
 an ordinary run is unchanged). Give it on every run: `apply -k` puts the declared
-figure back, and the flag is applied after it. See "The run-budget ceiling" in
-the root README.
+figure back, and the flag is applied after it. See ["The run-budget ceiling"](../../docs/running.md#the-run-budget-ceiling).
 
 The Genaryx console comes up by default: it is pulled, `ghcr.io/taipanbox/genaryx`,
 pinned by digest, and nothing builds it here (`--console-token` is gone since

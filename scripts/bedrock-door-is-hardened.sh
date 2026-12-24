@@ -21,7 +21,7 @@
 #      run's ceiling, firewall and PII mode onto it; a re-run keeps both Secrets; the key is never printed
 #      or an argument; a key file without the flag is refused.
 #   E. Each launcher parses both flags, sources the library, checks before it installs and settles after
-#      the kustomization; the README names the three models.
+#      the kustomization; docs/gateway.md names the three models.
 #
 # It refuses to report OK when the manifest, the library or the first gateway is gone.
 
@@ -361,10 +361,10 @@ for f in ("deploy.sh", "cloud/aws/deploy-aws.sh", "cloud/gcp/deploy-gcp.sh"):
     chk, apk, stl = s.find("bedrock_door_check"), s.find("apply -k"), s.find('bedrock_door_settle "$ROOT"')
     if chk < 0 or stl < 0 or apk < 0 or not (chk < apk < stl):
         fail(f"{f} does not check the door's flags before its `apply -k` and settle the door after it")
-readme = open("README.md").read()
+readme = open("docs/gateway.md").read()
 for model in ("openai.gpt-oss-20b-1:0", "openai.gpt-oss-120b-1:0", "amazon.nova-2-lite-v1:0"):
     if model not in readme:
-        fail(f"README.md does not name the Bedrock model {model}")
+        fail(f"docs/gateway.md does not name the Bedrock model {model}")
 
 if bad:
     for b in bad:

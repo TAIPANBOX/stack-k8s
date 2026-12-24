@@ -48,7 +48,7 @@ done
 if ! awk -F'|' 'NF == 4 && $1 ~ /^agent:\/\/[^ ]+\/[^ ]+$/ && ($4 ~ /^sha256:[0-9a-f]+$/ || $4 ~ /^workload:[^#]+#[^#]+$/) { ok++ } END { exit (ok == NR) ? 0 : 1 }' "$REGISTRY"; then
   die "$REGISTRY does not hold only lines of agent://<td>/<path>|<unit>|<org>|<credential>, with a sha256: or workload:<issuer>#<subject> credential. Nothing was written."
 fi
-# An agent outside agents/ is enrolled, and its tool calls are then refused at the gateway's tool-call check (README:
+# An agent outside agents/ is enrolled, and its tool calls are then refused at the gateway's tool-call check (docs/agent-tokens.md:
 # the gateway admits agent ids under agents/ only). Said now, at enrol time, which is cheaper than a refusal at work time.
 awk -F'|' '{ p = $1; sub(/^agent:\/\/[^\/]+\//, "", p); if (p !~ /^agents\//) print $1 }' "$REGISTRY" | while IFS= read -r outside; do
   printf 'warning: %s is not under agents/, so its tool calls will be refused at the gateway'"'"'s tool-call check. Enrolled anyway.\n' "$outside" >&2

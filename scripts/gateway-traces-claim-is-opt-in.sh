@@ -8,14 +8,14 @@
 #     volume `traces` onto it with emptyDir set to null; traces/down.sh puts the emptyDir back and deletes the claim only
 #     with --delete-claim.
 #  3. No launcher and no kustomization runs traces/up.sh.
-#  4. The README says the claim is a billed disk on a cloud.
+#  4. docs/gateway.md says the claim is a billed disk on a cloud.
 # It refuses to report OK on a missing subject. Not covered: a cluster; the k3s run (evidence/per-agent-keys-k3s, step 9)
 # holds that the trail survives a pod restart.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 fails=0
 fail() { echo "FAIL $*"; fails=$((fails + 1)); }
-for f in manifests/10-planes.yaml traces/up.sh traces/down.sh README.md manifests/kustomization.yaml; do
+for f in manifests/10-planes.yaml traces/up.sh traces/down.sh docs/gateway.md manifests/kustomization.yaml; do
   [ -f "$f" ] || { echo "MEASURED NOTHING: $f is absent"; exit 1; }
 done
 grep -qE '^        - name: traces$' manifests/10-planes.yaml || fail "manifests/10-planes.yaml has no volume named traces"
@@ -34,6 +34,6 @@ before_delete="$(grep -B1 'delete pvc' traces/down.sh)"
 grep -q 'DEL" = 1' <<<"$before_delete" || fail "traces/down.sh deletes the claim without --delete-claim"
 runs_up="$(git grep -l 'traces/up.sh' -- 'deploy.sh' 'install.sh' 'cloud' 'manifests' || true)"
 if [ -n "$runs_up" ]; then fail "a launcher or a manifest runs traces/up.sh: a billed disk must be asked for"; fi
-grep -qi 'gateway-traces' README.md && grep -qi 'billed' README.md || fail "README.md does not describe the gateway-traces claim as a billed disk"
+grep -qi 'gateway-traces' docs/gateway.md && grep -qi 'billed' docs/gateway.md || fail "docs/gateway.md does not describe the gateway-traces claim as a billed disk"
 if [ "$fails" -gt 0 ]; then echo "$fails problem(s). See CLAUDE.md invariant 105."; exit 1; fi
-echo "OK: the gateway's traces are an emptyDir unless traces/up.sh is run; the claim is created once, ReadWriteOnce, from no launcher, and the README names it a billed disk."
+echo "OK: the gateway's traces are an emptyDir unless traces/up.sh is run; the claim is created once, ReadWriteOnce, from no launcher, and docs/gateway.md names it a billed disk."
