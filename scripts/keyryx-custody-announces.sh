@@ -23,7 +23,7 @@
 #   3. no tracked file sets KEYRYX_ADMIN_KEYS, in a manifest's env or a shell assignment, in code;
 #   4. keyryx/heraldyx-findings-patch.yaml names the file in HERALDYX_EVENTS and mounts custody/ read only
 #      at its directory, and the unpatch takes both away again;
-#   5. the README names the two admin commands and how to reach them (kubectl exec into custody).
+#   5. docs/keyryx.md names the two admin commands and how to reach them (kubectl exec into custody).
 #
 # The owner's custody/ and its group are scripts/bus-writers-are-separate.sh's, the precreate init is
 # scripts/stream-files-are-precreated.sh's, the stem and heraldyx's version scripts/bus-names-match-the-
@@ -120,7 +120,7 @@ if CUSTODY_UID not in groups and gid != CUSTODY_UID:
 # 3. no network admin key, anywhere in code
 files = subprocess.run(["git", "ls-files"], capture_output=True, text=True).stdout.split()
 skip_prefix = ("docs/releases/", "evidence/", "features/")
-skip = {"GOTCHAS.md", "CLAUDE.md", "README.md", "scripts/keyryx-custody-announces.sh", "scripts/gates-have-teeth.sh"}
+skip = {"GOTCHAS.md", "CLAUDE.md", "README.md", "docs/keyryx.md", "scripts/keyryx-custody-announces.sh", "scripts/gates-have-teeth.sh"}
 seen = 0
 for f in files:
     if f in skip or f.startswith(skip_prefix) or not os.path.isfile(f):
@@ -169,10 +169,10 @@ for path, adds in ((PATCH, True), (UNPATCH, False)):
             bad.append(f"{path}: the unpatch does not delete the mount at {HERALDYX_DIR} (by mountPath, the merge key)")
 
 # 5. the operator is told how to rotate
-readme = open("README.md").read() if os.path.exists("README.md") else ""
+readme = open("docs/keyryx.md").read() if os.path.exists("docs/keyryx.md") else ""
 for cmd in ("keyryx admin rotate", "keyryx admin revoke"):
     if not re.search(r"kubectl[^\n`]*exec[^\n`]*keyryx-custody[^\n`]*" + re.escape(cmd), readme):
-        bad.append(f"README.md does not show `kubectl ... exec ... keyryx-custody ... {cmd}`, the one way to reach the admin socket")
+        bad.append(f"docs/keyryx.md does not show `kubectl ... exec ... keyryx-custody ... {cmd}`, the one way to reach the admin socket")
 
 if bad:
     for b in bad:

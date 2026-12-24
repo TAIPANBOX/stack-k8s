@@ -113,7 +113,7 @@ if judged == 0:
     print(
         "FAIL: measured nothing: found no literal TOKENFUSE_MCP_KEYS or "
         "TOKENFUSE_CLIENT_KEYS value in any tracked file to judge. The examples "
-        "in README.md and manifests/52-tokenfuse-mcp-broker.yaml are this gate's "
+        "in docs/running.md and manifests/52-tokenfuse-mcp-broker.yaml are this gate's "
         "subject; if they moved, this gate has to learn the new shape."
     )
     sys.exit(1)

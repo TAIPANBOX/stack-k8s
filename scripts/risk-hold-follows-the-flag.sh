@@ -222,7 +222,7 @@ for path in LAUNCHERS:
 # ---- 5. no prose beside the flag says it seeds nothing ----
 STALE = re.compile(r"seeds\s+no\s+policy|nothing\s+is\s+held\s+until\s+an?\s+operator|"
                    r"no\s+`?hold_if_signal`?\s+policy\s+is\s+seeded", re.I)
-PROSE = LAUNCHERS + ["manifests/56-typryx-wardryx-proxy.yaml", "README.md"]
+PROSE = LAUNCHERS + ["manifests/56-typryx-wardryx-proxy.yaml", "README.md", "docs/running.md"]
 for path in PROSE:
     text = read(path)
     if text is None:

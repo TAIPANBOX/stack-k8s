@@ -29,7 +29,7 @@
 # The Job runs on every apply: it is idempotent, refuses a streams/ or a stream it does not own, and
 # is deleted ten minutes after it finishes so that the next apply runs it again. A stream of the
 # layout before this change, at the claim's root, is copied in once so the chains continue
-# (README, "Upgrading the bus layout").
+# (docs/events-bus.md, "Upgrading the bus layout").
 apiVersion: v1
 kind: ConfigMap
 metadata:

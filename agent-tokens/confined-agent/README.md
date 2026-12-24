@@ -1,8 +1,8 @@
 # A client's agent pod, under the agent-pod network
 
 Optional, and in no default apply. For an operator who runs an agent inside this cluster and wants the
-NetworkPolicy to cover it. CLAUDE.md invariant 77 is the rule; `manifests/30-network-policy.yaml` and the README's
-section "What the NetworkPolicy confines, and where your agents run" say which side of the line the policy sits on.
+NetworkPolicy to cover it. CLAUDE.md invariant 77 is the rule; `manifests/30-network-policy.yaml` and the section of `docs/accounts.md`
+"What the NetworkPolicy confines, and where your agents run" say which side of the line the policy sits on.
 
 ## What it gives the pod
 

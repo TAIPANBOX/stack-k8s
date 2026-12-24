@@ -15,7 +15,7 @@
 # this door exactly as on the first (lib/bedrock-door.sh), because `apply` puts this file's values back.
 #
 # The models are Bedrock's own names, sent by the caller as `model`: openai.gpt-oss-20b-1:0,
-# openai.gpt-oss-120b-1:0 and amazon.nova-2-lite-v1:0 (README, "The Bedrock door"). tokenfuse's built-in
+# openai.gpt-oss-120b-1:0 and amazon.nova-2-lite-v1:0 (docs/gateway.md, "The Bedrock door"). tokenfuse's built-in
 # price book has no row for any of them yet, so each call is charged at the book's fallback price, which
 # overstates it; no price is written here.
 #

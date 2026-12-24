@@ -86,9 +86,9 @@ else
   fi
 fi
 
-# The text the launchers, the README and CLAUDE.md print about the crew must agree with the manifest. A line
+# The text the launchers, the README, the docs and CLAUDE.md print about the crew must agree with the manifest. A line
 # saying the crew ships, stays or is suspended is stale while the manifest runs it.
-for f in cloud/gcp/deploy-gcp.sh cloud/aws/deploy-aws.sh README.md CLAUDE.md; do
+for f in cloud/gcp/deploy-gcp.sh cloud/aws/deploy-aws.sh README.md docs/accounts.md docs/running.md docs/status.md CLAUDE.md; do
   if [ ! -f "$f" ]; then
     bad "$f is absent: its CostCrew text is measured NOTHING"
     continue

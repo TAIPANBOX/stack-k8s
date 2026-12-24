@@ -79,7 +79,7 @@
 # `openai-logprobs` and `jev`, both metered or external. `@decided 2026-09-30`:
 # the operator chooses where the data of a typed answer goes, and the launchers
 # ask. `typed/mode.sh` renders this file for the choice (jev, own-model or off;
-# README, "Typed answers: choose where your data goes") by rewriting exactly
+# docs/running.md, "Typed answers: choose where your data goes") by rewriting exactly
 # three lines below: TYPRYX_BACKEND, the `events` volumeMount and the
 # `stack-events` volume. It refuses if any of the three stops being unique, so
 # reword them only together with typed/mode.sh. The stub render is this file

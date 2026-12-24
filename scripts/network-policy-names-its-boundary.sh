@@ -17,7 +17,7 @@
 #      egress rules name the apps and ports an agent pod may reach. Those are the subject of everything below.
 #   2. the header of manifests/30-network-policy.yaml states the boundary (the heading, "no agent workload", "NOT in it"),
 #      names that label as key=value, names the overlay and the proof script, and no longer carries the old claim.
-#   3. README.md has the section "What the NetworkPolicy confines, and where your agents run", with the same statements,
+#   3. docs/accounts.md has the section "What the NetworkPolicy confines, and where your agents run", with the same statements,
 #      the same label, the manifests it names, the apps and ports 58 opens, and the evidence run it cites, which must
 #      end with RUN_EXIT=0 (its two outputs, with the policy enforced and with it not). Every repository path it names exists.
 #   4. the pods that carry the label (the overlay's agent, the example agent) carry exactly it, in the namespace the
@@ -55,7 +55,7 @@ def live(text):
 
 NET30 = "manifests/30-network-policy.yaml"
 NET58 = "manifests/58-agent-tokens-network.yaml"
-README = "README.md"
+README = "docs/accounts.md"  # where the section lives; the front page is checked for the old claims too
 OVERLAY_DIR = "agent-tokens/confined-agent"
 OVERLAY = OVERLAY_DIR + "/agent.yaml"
 OVERLAY_K = OVERLAY_DIR + "/kustomization.yaml"
@@ -158,6 +158,8 @@ if readme:
 for old in OLD_CLAIMS:
     if old in readme:
         fail(f"{README} carries the old claim {old!r}")
+    if old in read("README.md"):
+        fail(f"README.md carries the old claim {old!r}")
 if section:
     for need, why in (
         (NAMESPACE, "the namespace the policies apply to"),
@@ -253,6 +255,6 @@ if fails:
     for f in fails:
         print("  " + f)
     sys.exit(1)
-print(f"OK: {NET30} and the README state the boundary and agree with {NET58}: label {LABEL}, "
+print(f"OK: {NET30} and {README} state the boundary and agree with {NET58}: label {LABEL}, "
       f"{len(OPEN)} paths open ({', '.join(f'{a}:{p}' for a, p in sorted(OPEN))}), the overlay and the proof script carry the same label.")
 PY

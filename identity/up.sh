@@ -197,7 +197,7 @@ identity_resolve() {
   if [ -n "$KEYS_FILE" ]; then
     f="$KEYS_FILE"
     why="$(identity_file_why "$f" "$KEYS_MAX")"
-    [ -z "$why" ] || die "--client-keys-file $why. It must name a file of secret:key_id lines (README, \"Client keys and the identity map\"). $NOTHING"
+    [ -z "$why" ] || die "--client-keys-file $why. It must name a file of secret:key_id lines (docs/client-keys.md). $NOTHING"
     while IFS= read -r line || [ -n "$line" ]; do
       n=$((n + 1))
       line="${line%$'\r'}"
@@ -222,7 +222,7 @@ identity_resolve() {
   if [ -n "$MAP_FILE" ]; then
     f="$MAP_FILE"
     why="$(identity_file_why "$f" "$MAP_MAX")"
-    [ -z "$why" ] || die "--identity-map-file $why. It must name tokenfuse's identity map, a JSON file that fits in a ConfigMap (README, \"Client keys and the identity map\"). $NOTHING"
+    [ -z "$why" ] || die "--identity-map-file $why. It must name tokenfuse's identity map, a JSON file that fits in a ConfigMap (docs/client-keys.md). $NOTHING"
     python3 -c 'import sys; open(sys.argv[1], "rb").read().decode("utf-8")' "$f" 2>/dev/null \
       || die "--identity-map-file is not UTF-8, which JSON and a ConfigMap both require. $NOTHING"
     first="$(sed -n '/[^[:space:]]/{s/^[[:space:]]*//;s/^\(.\).*/\1/p;q;}' "$f")"

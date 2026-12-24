@@ -1433,27 +1433,27 @@ run_case "network-policy-names-its-boundary: a harmless comment in the header is
 
 run_case "network-policy-names-its-boundary: the README section is gone" fail \
 	"$NPB" \
-	"$(py 'edit("README.md", "### What the NetworkPolicy confines, and where your agents run", "### Something else")')" \
+	"$(py 'edit("docs/accounts.md", "## What the NetworkPolicy confines, and where your agents run", "## Something else")')" \
 	"has no section 'What the NetworkPolicy confines, and where your agents run'"
 
 run_case "network-policy-names-its-boundary: the README drops the overlay" fail \
 	"$NPB" \
-	"$(py 'p = "README.md"; s = open(p).read(); assert "agent-tokens/confined-agent" in s; open(p, "w").write(s.replace("agent-tokens/confined-agent", "the overlay"))')" \
+	"$(py 'p = "docs/accounts.md"; s = open(p).read(); assert "agent-tokens/confined-agent" in s; open(p, "w").write(s.replace("agent-tokens/confined-agent", "the overlay"))')" \
 	"does not say 'agent-tokens/confined-agent'"
 
 run_case "network-policy-names-its-boundary: the README states another port than 58 opens" fail \
 	"$NPB" \
-	"$(py 'import re; p = "README.md"; s = open(p).read(); i = s.index("### What the NetworkPolicy confines, and where your agents run"); j = s.index("\n### ", i + 10); sec = s[i:j]; assert "4310" in sec; open(p, "w").write(s[:i] + sec.replace("4310", "4311") + s[j:])')" \
+	"$(py 'import re; p = "docs/accounts.md"; s = open(p).read(); i = s.index("## What the NetworkPolicy confines, and where your agents run"); j = s.index("\n## ", i + 10); sec = s[i:j]; assert "4310" in sec; open(p, "w").write(s[:i] + sec.replace("4310", "4311") + s[j:])')" \
 	"does not state vouchryx on port 4310"
 
 run_case "network-policy-names-its-boundary: the README names a file that does not exist" fail \
 	"$NPB" \
-	"$(py 'p = "README.md"; s = open(p).read(); assert "evidence/agent-confinement-k3d" in s; open(p, "w").write(s.replace("evidence/agent-confinement-k3d", "evidence/agent-confinement-kind"))')" \
+	"$(py 'p = "docs/accounts.md"; s = open(p).read(); assert "evidence/agent-confinement-k3d" in s; open(p, "w").write(s.replace("evidence/agent-confinement-k3d", "evidence/agent-confinement-kind"))')" \
 	"which does not exist"
 
 run_case "network-policy-names-its-boundary: another sentence in the README section is not a fault" pass \
 	"$NPB" \
-	"$(py 'edit("README.md", "### What the NetworkPolicy confines, and where your agents run\n", "### What the NetworkPolicy confines, and where your agents run\n\nA harmless added sentence that states nothing about the policy.\n")')"
+	"$(py 'edit("docs/accounts.md", "## What the NetworkPolicy confines, and where your agents run\n", "## What the NetworkPolicy confines, and where your agents run\n\nA harmless added sentence that states nothing about the policy.\n")')"
 
 run_case "network-policy-names-its-boundary: 58 selects a renamed label" fail \
 	"$NPB" \
@@ -1472,7 +1472,7 @@ run_case "network-policy-names-its-boundary: the example pod carries another lab
 
 run_case "network-policy-names-its-boundary: the README names another label" fail \
 	"$NPB" \
-	"$(py 'p = "README.md"; s = open(p).read(); assert "taipanbox.dev/agent-token=true" in s; open(p, "w").write(s.replace("taipanbox.dev/agent-token=true", "taipanbox.dev/agent-tokn=true"))')" \
+	"$(py 'p = "docs/accounts.md"; s = open(p).read(); assert "taipanbox.dev/agent-token=true" in s; open(p, "w").write(s.replace("taipanbox.dev/agent-token=true", "taipanbox.dev/agent-tokn=true"))')" \
 	"names a label taipanbox.dev/agent-tokn"
 
 run_case "network-policy-names-its-boundary: the proof script names another label" fail \
@@ -1917,7 +1917,7 @@ run_case "typed-mode-is-honest: the typryx pin goes back before the wardryx-prox
 
 run_case "typed-mode-is-honest: a document names a second typryx tag" fail \
 	'./scripts/typed-mode-is-honest.sh' \
-	"$(py 'edit("README.md", "### The typed-answer plane\n", "### The typed-answer plane\n\nOlder: ghcr.io/taipanbox/typryx:v0.3.1\n")')" \
+	"$(py 'edit("docs/running.md", "## The typed-answer plane\n", "## The typed-answer plane\n\nOlder: ghcr.io/taipanbox/typryx:v0.3.1\n")')" \
 	"different tags"
 
 run_case "typed-mode-is-honest: the typryx image is no longer named" fail \
@@ -2372,7 +2372,7 @@ edit("manifests/52-tokenfuse-mcp-broker.yaml", "secret: \x7b secretName: drills-
 # the top.
 run_case "client-key-ids: the README example goes back to an agent:// key id" fail \
 	'./scripts/client-key-ids-are-bare.sh' \
-	"$(py 'edit("README.md", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:broker-caller,and-another-long-secret:drills-broker\x27", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:agent://acme.example/broker-caller,and-another-long-secret:drills-broker\x27")')" \
+	"$(py 'edit("docs/running.md", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:broker-caller,and-another-long-secret:drills-broker\x27", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:agent://acme.example/broker-caller,and-another-long-secret:drills-broker\x27")')" \
 	"key id '//acme.example/broker-caller'"
 
 run_case "client-key-ids: the manifest 52 example goes back to an agent:// key id" fail \
@@ -2394,11 +2394,11 @@ run_case "client-key-ids: a YAML block env entry carries an agent:// key id" fai
 
 run_case "client-key-ids: a secret with colons and a bare key id (must pass)" pass \
 	'./scripts/client-key-ids-are-bare.sh' \
-	"$(py 'edit("README.md", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:broker-caller,and-another-long-secret:drills-broker\x27", "TOKENFUSE_MCP_KEYS=\x27sk-proj:abc:def:broker-caller,sk-two:research-agent\x27")')"
+	"$(py 'edit("docs/running.md", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:broker-caller,and-another-long-secret:drills-broker\x27", "TOKENFUSE_MCP_KEYS=\x27sk-proj:abc:def:broker-caller,sk-two:research-agent\x27")')"
 
 run_case "client-key-ids: no literal example left to judge" fail \
 	'./scripts/client-key-ids-are-bare.sh' \
-	"$(py 'edit("README.md", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:broker-caller,and-another-long-secret:drills-broker\x27", "TOKENFUSE_MCP_KEYS=\"$BROKER_KEYS\"")
+	"$(py 'edit("docs/running.md", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:broker-caller,and-another-long-secret:drills-broker\x27", "TOKENFUSE_MCP_KEYS=\"$BROKER_KEYS\"")
 edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_KEYS=\x27pick-a-different-long-secret:broker-caller,and-another-long-secret:drills-broker\x27", "TOKENFUSE_MCP_KEYS=\"$BROKER_KEYS\"")')" \
 	"measured nothing"
 
@@ -4315,7 +4315,7 @@ run_case "custody-announces: the heraldyx patch carries an older heraldyx than t
 	"not the pin of manifests/45-heraldyx.yaml"
 run_case "custody-announces: the README stops showing how to revoke" fail \
 	'./scripts/keyryx-custody-announces.sh' \
-	"$(py 'edit("README.md", "-c keyryx -- keyryx admin revoke", "-c keyryx -- keyryx admin rm")')" \
+	"$(py 'edit("docs/keyryx.md", "-c keyryx -- keyryx admin revoke", "-c keyryx -- keyryx admin rm")')" \
 	"keyryx admin revoke"
 run_case "custody-announces: the custody Deployment is gone (measured nothing)" fail \
 	'./scripts/keyryx-custody-announces.sh' \
@@ -4845,8 +4845,8 @@ run_case "costcrew-ceiling: a launcher says the crew ships suspended" fail \
 	"says the crew is suspended"
 run_case "costcrew-ceiling: the README says the crew is suspended" fail \
 	'./scripts/costcrew-ceiling-is-set.sh' \
-	"$(py 'edit("README.md", "runs every day at 05:57", "is suspended and runs every day at 05:57")')" \
-	"README.md says the crew is suspended"
+	"$(py 'edit("docs/accounts.md", "runs every day at 05:57", "is suspended and runs every day at 05:57")')" \
+	"docs/accounts.md says the crew is suspended"
 run_case "costcrew-ceiling: deploy.sh stops parsing the flag" fail \
 	'./scripts/deploy-flags-agree.sh' \
 	"$(py 'edit("deploy.sh", "    --costcrew-ceiling)   COSTCREW_CEILING_ARG=\"$2\"; shift 2 ;;\n", "")')" \
@@ -6740,7 +6740,7 @@ run_case "piped-tree: REF is read again" fail \
 	"REF=main was ignored rather than refused"
 run_case "piped-tree: the README pipes main again" fail \
 	'./scripts/piped-tree-is-verified.sh' \
-	"$(py 'edit("README.md", "curl -fsSL https://github.com/TAIPANBOX/stack-k8s/releases/latest/download/deploy.sh", "curl -fsSL https://raw.githubusercontent.com/TAIPANBOX/stack-k8s/main/deploy.sh")')" \
+	"$(py 'edit("docs/running.md", "curl -fsSL https://github.com/TAIPANBOX/stack-k8s/releases/latest/download/deploy.sh", "curl -fsSL https://raw.githubusercontent.com/TAIPANBOX/stack-k8s/main/deploy.sh")')" \
 	"an operator is still told to pipe main"
 run_case "piped-tree: the release workflow stops verifying its own signature" fail \
 	'./scripts/piped-tree-is-verified.sh' \

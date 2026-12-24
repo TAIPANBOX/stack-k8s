@@ -32,7 +32,7 @@
 #      both search_notes carrying the {{secret:typryx_key}} handle, the first as an id no grant can name
 #      (-32004 naming when_no_grant), the second as a drill identity (-32008, not scoped to agent: the
 #      broker asks wardryx before it resolves a secret, and the vault refuses the handle for a tool
-#      outside its rule, so nothing is forwarded). The rule typed/mode.sh mints, and the README and 52
+#      outside its rule, so nothing is forwarded). The rule typed/mode.sh mints, and docs/running.md and 52
 #      write by hand, keeps typryx_key off search_notes.
 #   B. THE RUN. On two docker networks with no route out, one for the stack and one for the
 #      drill (the broker on both, as the NetworkPolicies have it): the wardryx 10-planes pins,
@@ -295,7 +295,7 @@ else:
 def scope_tools(text):
     m = re.search(r"typryx_key=tools:([A-Za-z0-9_|*-]+)", text)
     return m.group(1).split("|") if m else None
-for where, text in ((MODE, mode_text), ("README.md", open("README.md").read()), (M52, open(M52).read())):
+for where, text in ((MODE, mode_text), ("docs/running.md", open("docs/running.md").read()), (M52, open(M52).read())):
     tools = scope_tools(text)
     if tools is None:
         fail(f"A2: {where} writes no scope rule for typryx_key, so the vault would resolve it for any tool and step 2 would reach a server")
