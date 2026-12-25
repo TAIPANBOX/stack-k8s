@@ -89,24 +89,29 @@ jobs:
           ./evidence/vouchryx-federation-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output.txt"
 
       # The control: the same run on a second empty cluster, deploying with lib/vouchryx-federation.sh as it stood
-      # before GOTCHAS 171's fix. It has to go red where that library took what vouchryx refuses.
+      # before GOTCHAS 171's fix, and with the manifests/54 of that commit, whose vouchryx starts on what that library
+      # writes. It has to go red where the library took what vouchryx refuses, and only there: the lines below also
+      # require that vouchryx started, was then broken by a deploy that ended 0, and came back without the peer.
       - name: the same run with the library from before the fix, which has to go red
         run: |
           set -uo pipefail
           kubectl delete namespace agent-stack --wait=true --timeout=300s
           mkdir -p "$RUNNER_TEMP/old"
           git show "$OLD_LIB_REF:lib/vouchryx-federation.sh" >"$RUNNER_TEMP/old/vouchryx-federation.sh"
+          git show "$OLD_LIB_REF:manifests/54-delegation.yaml" >"$RUNNER_TEMP/old/54-delegation.yaml"
           # The step's shell is bash -e: the run's red exit is the expected outcome, so it is caught, not left to stop the step.
           rc=0
-          # The library from before the fix writes no key peer_revocations, which manifests/54 has required
-          # since vouchryx 1.0, so vouchryx does not start in this run and each wait on it runs to its limit
-          # (16 minutes with the defaults). What the control requires below is what each deploy answered, which
-          # no wait changes, so the waits are short here and nowhere else.
-          VXF_SETTLE_TIMEOUT=15 VXF_ROLLOUT_TIMEOUT=15 VXF_REFUSE_TRIES=5 \
-          VXF_LIB="$RUNNER_TEMP/old/vouchryx-federation.sh" ./evidence/vouchryx-federation-k3s/run.sh >"$RUNNER_TEMP/output-old-lib.txt" 2>&1 || rc=$?
+          VXF_LIB="$RUNNER_TEMP/old/vouchryx-federation.sh" VXF_DELEGATION="$RUNNER_TEMP/old/54-delegation.yaml" \
+            ./evidence/vouchryx-federation-k3s/run.sh >"$RUNNER_TEMP/output-old-lib.txt" 2>&1 || rc=$?
           cat "$RUNNER_TEMP/output-old-lib.txt"
           [ "$rc" -eq 1 ] || { echo "the control ended $rc, not 1 (red): it did not run, or the checks cannot fail"; exit 1; }
-          for want in "RUN_EXIT=1" "FAIL the deploy with the key set 'nokid' fails (exit 0)" "FAIL the deploy with an upper-case peer agent fails (exit 0)"; do
+          for want in "RUN_EXIT=1" \
+            "ok   vouchryx's own start line: 3 agent(s), 1 workload issuer(s)" \
+            "FAIL the deploy with the key set 'nokid' fails (exit 0)" \
+            "FAIL the deploy with an upper-case peer agent fails (exit 0)" \
+            "FAIL a refused deploy restarted vouchryx, or it is not ready" \
+            "ok   vouchryx refuses to start: " \
+            "ok   vouchryx's own start line: 1 agent(s), 0 workload issuer(s)"; do
             grep -qF -- "$want" "$RUNNER_TEMP/output-old-lib.txt" || { echo "the control did not print: $want"; exit 1; }
           done
           echo "the control went red where the library from $OLD_LIB_REF took what vouchryx refuses"
