@@ -208,7 +208,9 @@ run_case() {
 		base_out="$(cat "$key")"
 		if [ "$base_out" = red ]; then
 			printf 'UNJUDGEABLE  %s\n             the gate is already failing on a clean tree, so neither a\n             failure nor a pass after the mutation would prove anything\n' "$name"
-			tail -5 "$key.out" | sed 's/^/             | /'
+			# The lines that name the check that failed, then the end: a long gate prints
+			# its verdict last and the failing check far above it.
+			{ grep -m 8 -E '^[[:space:]]*(FAIL|BAD|not ok)' "$key.out"; echo '...'; tail -5 "$key.out"; } | sed 's/^/             | /'
 			failures=$((failures + 1))
 			return
 		fi
