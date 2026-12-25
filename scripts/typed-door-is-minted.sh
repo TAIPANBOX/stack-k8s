@@ -90,6 +90,7 @@ for p in [MODE] + TYPED:
         print(f"FAIL: {p} does not exist, so this measured NOTHING about the typed-answer door.")
         sys.exit(1)
 
+KCC = "scripts/lib/kubeconform-cached.sh"
 kc = shutil.which("kubeconform")
 if not kc:
     gp = subprocess.run(["go", "env", "GOPATH"], capture_output=True, text=True).stdout.strip() if shutil.which("go") else ""
@@ -207,7 +208,7 @@ def check_neither(label, r, domain):
         bad(f"C {label}: door-secrets does not say how to read the values back")
     f = tmp / f"door-{label.replace(' ', '-')}.yaml"
     f.write_text(r.stdout)
-    v = subprocess.run([kc, "-strict", "-summary", str(f)], capture_output=True, text=True)
+    v = subprocess.run([KCC, kc, "-strict", "-summary", str(f)], capture_output=True, text=True)
     if v.returncode != 0:
         bad(f"C {label}: the minted Secrets do not validate: {(v.stdout + v.stderr).strip()[:200]}")
     return bearer, secret

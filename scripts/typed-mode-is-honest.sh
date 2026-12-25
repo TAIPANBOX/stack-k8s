@@ -89,6 +89,7 @@ for p in (MODE, M51, M52):
         print(f"FAIL: {p} does not exist, so this measured nothing about the typed data mode.")
         sys.exit(1)
 
+KCC = "scripts/lib/kubeconform-cached.sh"
 kc = shutil.which("kubeconform")
 if not kc:
     gp = subprocess.run(["go", "env", "GOPATH"], capture_output=True, text=True).stdout.strip()
@@ -311,7 +312,7 @@ for label, args in every.items():
         s = run("secrets", *args).stdout
         body += ("---\n" + s) if s else ""
         f.write_text(body)
-    v = subprocess.run([kc, "-strict", "-summary", "-skip", "Secret", str(f)],
+    v = subprocess.run([KCC, kc, "-strict", "-summary", "-skip", "Secret", str(f)],
                        capture_output=True, text=True)
     # An empty file is a valid document set, so a render that printed nothing
     # would pass kubeconform. Require the Deployment to be there.
@@ -675,7 +676,7 @@ for label, args in risk_variants.items():
     sec = run("secrets", *args).stdout
     body += ("---\n" + sec) if sec else ""
     f.write_text(body)
-    v = subprocess.run([kc, "-strict", "-summary", "-skip", "Secret", str(f)], capture_output=True, text=True)
+    v = subprocess.run([KCC, kc, "-strict", "-summary", "-skip", "Secret", str(f)], capture_output=True, text=True)
     check("14 every risk render validates", v.returncode == 0, f"{label}: {(v.stdout + v.stderr).strip()[:200]}")
     rendered_risk += 1
 
