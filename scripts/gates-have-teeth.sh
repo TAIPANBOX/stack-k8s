@@ -203,11 +203,12 @@ run_case() {
 		local key base_out
 		key="$baseline_dir/$(printf '%s' "$gate" | cksum | tr -d ' ')"
 		if [ ! -f "$key" ]; then
-			if eval "$gate" >/dev/null 2>&1; then printf 'green' >"$key"; else printf 'red' >"$key"; fi
+			if eval "$gate" >"$key.out" 2>&1; then printf 'green' >"$key"; else printf 'red' >"$key"; fi
 		fi
 		base_out="$(cat "$key")"
 		if [ "$base_out" = red ]; then
 			printf 'UNJUDGEABLE  %s\n             the gate is already failing on a clean tree, so neither a\n             failure nor a pass after the mutation would prove anything\n' "$name"
+			tail -5 "$key.out" | sed 's/^/             | /'
 			failures=$((failures + 1))
 			return
 		fi
@@ -7159,6 +7160,42 @@ open(p, "w").write(s.replace(h, "REPLACED-FOR-TEETH"))')" \
 run_case "configmap-scan: the explaining comment is reworded (must pass)" pass \
 	"$CMS" \
 	"$(py 'edit("security-tests.sh", "# same ConfigMap or glued to a handle is still reported.", "# same ConfigMap, or glued to a handle, is still reported.")')"
+
+# Invariant 109. Every kubeconform run keeps the schemas it downloaded.
+KCG=./scripts/kubeconform-is-cached.sh
+run_case "kubeconform-is-cached: a gate calls kubeconform without the cache" fail \
+	"$KCG" \
+	"$(py 'edit("scripts/typed-door-is-minted.sh", "[KCC, kc, \"-strict\"", "[kc, \"-strict\"")')" \
+	"runs kubeconform without -cache"
+run_case "kubeconform-is-cached: a workflow runs kubeconform directly" fail \
+	"$KCG" \
+	"$(py 'edit(".github/workflows/gates.yml", "run: ./scripts/kubeconform-is-cached.sh\n", "run: kubeconform -summary manifests/00-namespace.yaml\n")')" \
+	"runs kubeconform without -cache"
+run_case "kubeconform-is-cached: a missing schema stops being an error" fail \
+	"$KCG" \
+	"$(py 'edit("scripts/manifests-valid.sh", "-strict -summary", "-strict -ignore-missing-schemas -summary")')" \
+	"ignore-missing-schemas"
+run_case "kubeconform-is-cached: the wrapper drops -cache" fail \
+	"$KCG" \
+	"$(py 'edit("scripts/lib/kubeconform-cached.sh", "\"$kc\" -cache \"$mine\" \"$@\"", "\"$kc\" \"$@\"")')" \
+	"without -cache"
+run_case "kubeconform-is-cached: half a schema is published" fail \
+	"$KCG" \
+	"$(py 'edit("scripts/lib/kubeconform-cached.sh", "json.load(open(sys.argv[1]))", "open(sys.argv[1])")')" \
+	"not just the whole schema"
+run_case "kubeconform-is-cached: kubeconform writes into the shared directory" fail \
+	"$KCG" \
+	"$(py 'edit("scripts/lib/kubeconform-cached.sh", "-cache \"$mine\"", "-cache \"$cache\"")')" \
+	"write is not atomic"
+run_case "kubeconform-is-cached: no kubeconform run left to judge (measured nothing)" fail \
+	"$KCG" \
+	"$(py 'for p in ("scripts/manifests-valid.sh", "scripts/typed-mode-is-honest.sh", "scripts/typed-door-is-minted.sh"):
+    s = open(p).read().replace("-strict", "-lax").replace("[KCC, kc, ", "[KCC, tool, ").replace("\"$kc\" -", "\"$tool\" -")
+    open(p, "w").write(s)')" \
+	"measured nothing"
+run_case "kubeconform-is-cached: a comment naming a bare run (must pass)" pass \
+	"$KCG" \
+	"$(py 'edit("scripts/manifests-valid.sh", "# WHY kubeconform AND NOT", "# kubeconform -strict once ran here.\n# WHY kubeconform AND NOT")')"
 
 # listing did not take.
 if [ "${TEETH_LIST:-}" = 1 ]; then

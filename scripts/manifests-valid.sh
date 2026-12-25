@@ -200,7 +200,7 @@ echo "validating ${#files[@]} manifest file(s), skipping ${#FRAGMENTS[@]} patch 
 # The example files carry placeholders, not values, and are excluded by name
 # rather than by a pattern: `secrets.example.yaml` and `site.example.yaml` are
 # templates an operator copies, and one of them is deliberately incomplete.
-"$kc" -strict -summary \
+scripts/lib/kubeconform-cached.sh "$kc" -strict -summary \
 	-skip Secret \
 	-ignore-filename-pattern '.*\.example\.yaml' \
 	"${files[@]}"

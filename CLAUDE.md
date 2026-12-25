@@ -95,6 +95,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/closed-by-default.sh
 ./scripts/portability-claims.sh
 ./scripts/pinned-images.sh
+./scripts/kubeconform-is-cached.sh # invariant 109; no kubeconform needed
 ./scripts/manifests-valid.sh      # invariant 10; needs kubeconform on PATH
 ./scripts/manifest-is-true.sh     # invariant 13
 ./scripts/node-name-is-pinned.sh  # invariant 11
@@ -1415,6 +1416,9 @@ types.
 
 108. **An update of wardryx never runs two of its pods at once: the Deployment is `replicas: 1` and `strategy: Recreate`.** `@decided 2026-12-25` (paraphrased): two copies must not handle approvals at once while the cluster is updated. Before this the Deployment had the default rolling update, so an apply started the new pod while the old one still served, both on one policy database, and between wardryx 2.10.0 and 2.10.1 that window let one grant be used twice. Nothing here asked for the rolling form: no disruption budget names wardryx, and it was one replica. The cost is a pause on every replacement of the pod (an upgrade, a changed policy file, a hold rule): the old pod goes first, and until the new one is ready the gateway, the Bedrock door and the MCP broker, all `TOKENFUSE_WARDRYX_FAILMODE=closed`, refuse the calls they have to ask about, past what each still holds in its 3 s decision cache, and no approval can be granted. Pending holds are in the policy database and stay. `Recreate` governs updates only: an eviction from an unreachable node still creates the replacement as soon as the old pod is marked for deletion, and an update begun while the old pod's node is unreachable waits until that pod is gone. The `preStop` sleep of invariant 21 stays.
     *(gate: `scripts/wardryx-is-never-doubled.sh`, five cases `wardryx-never-doubled: ...` in `scripts/gates-have-teeth.sh`; `features/wardryx-is-never-doubled.feature`)*
+
+109. **Every kubeconform run keeps the schemas it downloaded, and a missing schema is still an error.** `@claude 2026-12-25`. No run passed `-cache`, so each of the hundreds of runs in the teeth job downloaded its schemas from raw.githubusercontent.com again; with many jobs at once a download failed, the gate went red on a clean tree and all its teeth cases read UNJUDGEABLE (seen on PR 324, teeth 2 and 3). Every run now goes through `scripts/lib/kubeconform-cached.sh` (`KUBECONFORM_CACHE`, else `${XDG_CACHE_HOME:-$HOME/.cache}/kubeconform`). kubeconform v0.8.0 writes a cache file in place, so the wrapper gives each run its own copy and moves a new schema in by rename, only if it parses. CI keeps the directory between runs and `scripts/kubeconform-warm.sh` fills it with retries before anything is judged. `gates-have-teeth.sh` prints the last lines of a red baseline under UNJUDGEABLE.
+    *(gate: `scripts/kubeconform-is-cached.sh`, in both callers, over every tracked script and workflow that names kubeconform, plus the wrapper run with a stand-in; eight teeth cases named `kubeconform-is-cached:`.)*
 
 ## Standing rule
 
