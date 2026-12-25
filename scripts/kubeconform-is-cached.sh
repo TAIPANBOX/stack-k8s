@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every kubeconform run keeps the schemas it downloads (invariant 108).
+# Every kubeconform run keeps the schemas it downloads (invariant 109).
 #
 # Without `-cache`, each run downloads every schema again, and the teeth run makes
 # hundreds of runs. One failed download turned a gate red on a clean tree and

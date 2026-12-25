@@ -7161,7 +7161,7 @@ run_case "configmap-scan: the explaining comment is reworded (must pass)" pass \
 	"$CMS" \
 	"$(py 'edit("security-tests.sh", "# same ConfigMap or glued to a handle is still reported.", "# same ConfigMap, or glued to a handle, is still reported.")')"
 
-# Invariant 108. Every kubeconform run keeps the schemas it downloaded.
+# Invariant 109. Every kubeconform run keeps the schemas it downloaded.
 KCG=./scripts/kubeconform-is-cached.sh
 run_case "kubeconform-is-cached: a gate calls kubeconform without the cache" fail \
 	"$KCG" \

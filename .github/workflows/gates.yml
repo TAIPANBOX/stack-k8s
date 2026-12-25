@@ -386,7 +386,7 @@ jobs:
           grep -Eq '^[[:space:]]mod[[:space:]]github\.com/yannh/kubeconform[[:space:]]v0\.8\.0[[:space:]]' <<<"$info"
           grep -q ': go1\.27\.5$' <<<"$(printf '%s\n' "$info" | head -1)"
 
-      # The schemas kubeconform downloads, kept between runs (invariant 108). Without it every
+      # The schemas kubeconform downloads, kept between runs (invariant 109). Without it every
       # kubeconform run fetches them again and one failed download reads as a red gate. The key
       # is the kubeconform version and the files that decide which kinds are validated.
       - name: restore the kubeconform schemas
@@ -398,7 +398,7 @@ jobs:
       - name: fetch the schemas, with retries
         run: PATH="$PATH:$(go env GOPATH)/bin" ./scripts/kubeconform-warm.sh
 
-      - name: every kubeconform run keeps its schemas (invariant 108)
+      - name: every kubeconform run keeps its schemas (invariant 109)
         run: ./scripts/kubeconform-is-cached.sh
 
       - name: every manifest is a document Kubernetes would accept
@@ -653,7 +653,7 @@ jobs:
           grep -Eq '^[[:space:]]mod[[:space:]]github\.com/yannh/kubeconform[[:space:]]v0\.8\.0[[:space:]]' <<<"$info"
           grep -q ': go1\.27\.5$' <<<"$(printf '%s\n' "$info" | head -1)"
 
-      # The schemas kubeconform downloads, kept between runs (invariant 108). Without it every
+      # The schemas kubeconform downloads, kept between runs (invariant 109). Without it every
       # kubeconform run fetches them again and one failed download reads as a red gate. The key
       # is the kubeconform version and the files that decide which kinds are validated.
       - name: restore the kubeconform schemas
