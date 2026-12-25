@@ -16,7 +16,7 @@ sides use one secret, and it is off unless you turn it on:
 ```
 
 A re-run of `up.sh` reuses the secret. It needs tokenfuse v1.9.0 or later and
-console v1.1.34 or later. The images pinned here are tokenfuse v1.36.0 and, since 1.19.0, the console
+console v1.1.34 or later. The images pinned here are tokenfuse v1.36.1 and, since 1.19.0, the console
 from genaryx v0.1.0 (which replaced genaryx-console, last pinned as v1.14.0);
 tokenfuse is later than its minimum, and an older image
 ignores the setting.
