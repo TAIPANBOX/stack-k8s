@@ -832,7 +832,7 @@ run_case "gateway-cache-is-off: a subcommand sidecar is not a gateway container"
 # matching container from every manifest kustomization.yaml includes.
 run_case "gateway-cache-is-off: no gateway container left to judge" fail \
 	'./scripts/gateway-cache-is-off.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a60f04e836eb864a099f3868fecd14c69d8fe31eba6328a9c1487e70db\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the"
 
 # The gateway's declassify key (invariant 27). POST /v1/fuse/declassify lifts a
@@ -892,7 +892,7 @@ run_case "declassify-is-keyed: an installer never gives an existing Secret the k
 # Each must say it measured nothing, never OK.
 run_case "declassify-is-keyed: no gateway container left to judge" fail \
 	'./scripts/declassify-is-keyed.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a60f04e836eb864a099f3868fecd14c69d8fe31eba6328a9c1487e70db\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the declassify key"
 
 run_case "declassify-is-keyed: no installer left to read" fail \
@@ -1339,6 +1339,28 @@ run_case "vouchryx-single: the Deployment is gone" fail \
 run_case "vouchryx-single: a comment mentioning replicas: 2 (must pass)" pass \
 	"$VXS" \
 	"$(py 'edit("manifests/54-delegation.yaml", "  replicas: 1\n  # One RWO state volume", "  replicas: 1\n  # replicas: 2 would be refused by the store lock\n  # One RWO state volume")')"
+
+# 108: an update never runs two wardryx pods.
+WND=./scripts/wardryx-is-never-doubled.sh
+run_case "wardryx-never-doubled: the strategy is gone, so it rolls again" fail \
+	"$WND" \
+	"$(py 'edit("manifests/10-planes.yaml", "  strategy: { type: Recreate }\n  selector: { matchLabels: { app: wardryx } }", "  selector: { matchLabels: { app: wardryx } }")')" \
+	"is not \`type: Recreate\`"
+run_case "wardryx-never-doubled: two replicas" fail \
+	"$WND" \
+	"$(py 'edit("manifests/10-planes.yaml", "  replicas: 1\n  # An update never runs two wardryx pods", "  replicas: 2\n  # An update never runs two wardryx pods")')" \
+	"does not set \`replicas: 1\`"
+run_case "wardryx-never-doubled: a patch puts the rolling update back" fail \
+	"$WND" \
+	"$(py 'edit("keyryx/wardryx-patch.yaml", "spec:\n  template:\n", "spec:\n  strategy: \x7b type: RollingUpdate \x7d\n  template:\n")')" \
+	"a patch of the wardryx Deployment sets"
+run_case "wardryx-never-doubled: the Deployment is gone" fail \
+	"$WND" \
+	"$(py 'edit("manifests/10-planes.yaml", "  name: wardryx\n  namespace: agent-stack\n  labels: \x7b app: wardryx,", "  name: wardryx-x\n  namespace: agent-stack\n  labels: \x7b app: wardryx,")')" \
+	"measured NOTHING"
+run_case "wardryx-never-doubled: a comment mentioning a rolling update (must pass)" pass \
+	"$WND" \
+	"$(py 'edit("manifests/10-planes.yaml", "  strategy: \x7b type: Recreate \x7d\n  selector: \x7b matchLabels: \x7b app: wardryx \x7d \x7d", "  # strategy: RollingUpdate was the default here\n  strategy: \x7b type: Recreate \x7d\n  selector: \x7b matchLabels: \x7b app: wardryx \x7d \x7d")')"
 
 run_case "agent-tokens-are-required: the gateway polls the revocation list every 12 s" fail \
 	"$AGT" \
@@ -2002,8 +2024,8 @@ run_case "run-budget-ceiling-is-set: a comment next to the ceiling changes" pass
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "# The operator\x27s ceiling on a run\x27s budget (tokenfuse v1.5.0,", "# The operator\x27s ceiling on the budget of a run (tokenfuse v1.5.0,")')"
 
-TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a60f04e836eb864a099f3868fecd14c69d8fe31eba6328a9c1487e70db\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
-edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a60f04e836eb864a099f3868fecd14c69d8fe31eba6328a9c1487e70db\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
+TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
 run_case "run-budget-ceiling-is-set: no gateway container left to judge" fail \
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$TEETH_EDIT_68" \
@@ -3637,7 +3659,7 @@ run_case "broker-blocks-raw-secrets: the broker cannot reach wardryx" fail \
 
 run_case "broker-blocks-raw-secrets: the broker image cannot be pulled" fail \
 	'./scripts/broker-blocks-raw-secrets.sh' \
-	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a60f04e836eb864a099f3868fecd14c69d8fe31eba6328a9c1487e70db\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
 	"could not pull ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag"
 
 run_case "broker-blocks-raw-secrets: no broker left to judge" fail \
@@ -4524,7 +4546,7 @@ run_case "tokenfuse-door-origins: the gateway is left on tokenfuse v1.22.0" fail
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the control plane digest is not the release pin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "14502e6b61517ead707b13d5e97b87c3daf25455d8e1bc18542445cce39b45da", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "74e70876ec09d09b8a78ecf8f7b7a9873ebfddf175c6ed0e2836f5e0d563d1d6", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the gateway's list names the broker's origin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
@@ -4682,7 +4704,7 @@ d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = "v
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a6", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
 	"name 2 references for ghcr.io/taipanbox/tokenfuse"
 run_case "console-engines: one console reference moves alone" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \

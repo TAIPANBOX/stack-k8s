@@ -7,6 +7,6 @@
   },
   "lag": {
     "wardryx": "The console's policy replay runs wardryx v2.8.0 while the policy plane runs v2.10.1. v2.10.0 and later match an agent id with a line break in it against every policy, so a decision recorded for such an id would replay as diverged on v2.8.0; the gateway's HTTP header cannot carry one. A candidate policy with a list of only blanks replays on v2.8.0 and is refused by the plane at start. The plane's hold of a call over require_human_above_usd with a token naming no call carries the cost gate's own sentence, which v2.8.0 reaches with no token, so it reproduces. A genaryx release built with wardryx v2.10.1 closes it.",
-    "tokenfuse": "The console's budget backtest runs tokenfuse v1.25.0 while the gateway runs v1.36.1. genaryx v0.1.0 carries the engine it was built with, as genaryx-console v1.14.0, pinned before it, did since stack-k8s 1.18.0 moved the gateway to v1.26.0. A genaryx release built with tokenfuse v1.36.1 closes it."
+    "tokenfuse": "The console's budget backtest runs tokenfuse v1.25.0 while the gateway runs v1.37.0. genaryx v0.1.0 carries the engine it was built with, as genaryx-console v1.14.0, pinned before it, did since stack-k8s 1.18.0 moved the gateway to v1.26.0. A genaryx release built with tokenfuse v1.37.0 closes it."
   }
 }
