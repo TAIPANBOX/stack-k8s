@@ -1,6 +1,6 @@
 # Keyryx on the cluster (opt-in)
 
-Keyryx (`ghcr.io/taipanbox/keyryx:v0.2.1`) is the key custody service and the
+Keyryx (`ghcr.io/taipanbox/keyryx:v0.2.3`) is the key custody service and the
 independent witness of the record. Off by default: `kubectl apply -k manifests/`
 never applies it. `keyryx/up.sh` turns it on, `keyryx/down.sh` turns it off and
 keeps every key and claim. v0.1.4 changes only delegated keys (at the bound of four
