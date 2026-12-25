@@ -84,13 +84,42 @@ jobs:
           set -o pipefail
           ./evidence/per-agent-keys-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output.txt"
 
-      # The control: the same run on a second empty cluster, deploying main as it stood before invariant 102.
+      - name: what the cluster held, when the run failed
+        if: failure()
+        run: |
+          kubectl -n agent-stack get pods,configmaps -o wide || true
+          kubectl -n agent-stack describe deployment tokenfuse-gateway | tail -40 || true
+          kubectl -n agent-stack logs deployment/tokenfuse-gateway -c gateway --tail=60 || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: per-agent-keys-k3s-output
+          path: |
+            ${{ runner.temp }}/output.txt
+          if-no-files-found: ignore
+
+  # The controls and the upgrade need no result of the run above, so they run beside it on a cluster of
+  # their own. old-map-refused.sh uses the namespace the old tree's run leaves, so those two stay in order.
+  controls:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: k3s on this runner, the version install.sh pins, from the verified install script
+        run: ./evidence/per-agent-keys-k3s/k3s-up.sh
+
+      # The control: the same run on an empty cluster of its own, deploying main as it stood before invariant 102.
       # It has to go red where one key spoke for every agent and nothing held a rate or a budget.
       - name: the same run with main from before invariant 102, which has to go red
         if: ${{ !cancelled() }}
         run: |
           set -uo pipefail
-          kubectl delete namespace agent-stack --wait=true --timeout=300s
           mkdir -p "$RUNNER_TEMP/old"
           git archive "$OLD_REF" | tar -x -C "$RUNNER_TEMP/old"
           rc=0
@@ -154,9 +183,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: per-agent-keys-k3s-output
+          name: per-agent-keys-k3s-controls-output
           path: |
-            ${{ runner.temp }}/output.txt
             ${{ runner.temp }}/output-old-tree.txt
             ${{ runner.temp }}/output-old-map.txt
             ${{ runner.temp }}/output-upgrade.txt

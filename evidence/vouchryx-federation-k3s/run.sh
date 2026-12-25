@@ -31,6 +31,8 @@
 #
 # VXF_LIB names another lib/vouchryx-federation.sh to deploy with; the workflow passes the one from before
 # GOTCHAS 171's fix, on a second empty cluster, and requires that run to go red, or the checks prove nothing.
+# VXF_SETTLE_TIMEOUT (seconds, 180) and VXF_REFUSE_TRIES (tries of 3 s, 60) bound this script's waits on
+# vouchryx, as VXF_ROLLOUT_TIMEOUT bounds the launcher's. Only the control sets them; every check still runs.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
@@ -185,7 +187,7 @@ vx_loaded() { kc logs deployment/vouchryx -c vouchryx 2>/dev/null \
 door_issuer() { kc logs "deployment/$1" 2>/dev/null | sed -n 's/^issuer //p' | tail -1; }
 cm() { kc get configmap "$1" -o jsonpath="{.data.$2}" 2>/dev/null; }
 rv() { kc get configmap "$1" -o jsonpath='{.metadata.resourceVersion}' 2>/dev/null; }
-settled() { kc rollout status deployment/vouchryx --timeout=180s >/dev/null 2>&1; for d in tokenfuse-gateway wardryx; do kc rollout status "deployment/$d" --timeout=120s >/dev/null 2>&1; done; }
+settled() { kc rollout status deployment/vouchryx --timeout="${VXF_SETTLE_TIMEOUT:-180}s" >/dev/null 2>&1; for d in tokenfuse-gateway wardryx; do kc rollout status "deployment/$d" --timeout=120s >/dev/null 2>&1; done; }
 expect_rc() { if [ "$DEPLOY_RC" "$1" 0 ]; then ok "$2"; else bad "$2 (exit $DEPLOY_RC)"; fi; }
 expect_out() { if grep -qF -- "$1" "$W/out"; then ok "$2"; else bad "$2: the deploy did not say '$1'"; fi; }
 
@@ -263,13 +265,13 @@ PY
 kc patch configmap vouchryx-peer-jwks --type merge --patch-file "$W/patch.json" >/dev/null && ok "the kept key set now has a key with no kid" || bad "could not patch vouchryx-peer-jwks"
 kc delete pod -l app=vouchryx --wait=false >/dev/null
 refused=""
-for _ in $(seq 60); do
+for _ in $(seq "${VXF_REFUSE_TRIES:-60}"); do
   said="$(kc logs deployment/vouchryx -c vouchryx --tail=5 2>/dev/null; kc logs deployment/vouchryx -c vouchryx --previous --tail=5 2>/dev/null)" || true
   refused="$(sed -n '/refusing to start/{p;q;}' <<<"$said")"
   [ -z "$refused" ] || break
   sleep 3
 done
-[ -n "$refused" ] && ok "vouchryx refuses to start: $refused" || bad "vouchryx did not refuse the key set within three minutes"
+[ -n "$refused" ] && ok "vouchryx refuses to start: $refused" || bad "vouchryx did not refuse the key set within the wait"
 VXF_ROLLOUT_TIMEOUT=20 status; grep -q '^status FAIL vouchryx is not up' "$W/status" && ok "the status check fails, and prints vouchryx's own refusal" || bad "the status check did not fail on a vouchryx that refuses to start"
 deploy "naming nothing, over the broken key set"
 expect_rc -ne "the deploy fails"
