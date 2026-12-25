@@ -31,14 +31,17 @@
 #
 # VXF_LIB names another lib/vouchryx-federation.sh to deploy with; the workflow passes the one from before
 # GOTCHAS 171's fix, on a second empty cluster, and requires that run to go red, or the checks prove nothing.
-# VXF_SETTLE_TIMEOUT (seconds, 180) and VXF_REFUSE_TRIES (tries of 3 s, 60) bound this script's waits on
-# vouchryx, as VXF_ROLLOUT_TIMEOUT bounds the launcher's. Only the control sets them; every check still runs.
+# VXF_DELEGATION names the manifests/54-delegation.yaml to apply with it. The library writes the ConfigMap keys that
+# manifest reads, so an old library needs the manifest of its own commit: beside a newer one vouchryx does not start,
+# and the run is red for a reason that says nothing about the library.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
 NS=agent-stack
 TD=site-a.example
 VXF_LIB="${VXF_LIB:-$PWD/lib/vouchryx-federation.sh}"
+VXF_DELEGATION="${VXF_DELEGATION:-manifests/54-delegation.yaml}"
+[ -r "$VXF_DELEGATION" ] || { echo "VXF_DELEGATION names no readable file: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
 [ -r "$VXF_LIB" ] || { echo "VXF_LIB names no readable file: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
 OWN=https://vouchryx.site-a.example
 PEER=https://vouchryx.site-b.example
@@ -57,7 +60,7 @@ fi
 
 # ---- objects, from manifests/ ----
 step "objects, derived from manifests/"
-python3 - "$TD" >"$W/objects.json" <<'PY' || { echo "could not build the objects: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
+python3 - "$TD" "$VXF_DELEGATION" >"$W/objects.json" <<'PY' || { echo "could not build the objects: measured NOTHING"; echo "RUN_EXIT=2"; exit 2; }
 import json, sys
 sys.path.insert(0, "scripts/lib")
 import miniyaml
@@ -71,7 +74,7 @@ ev["spec"].pop("storageClassName", None); ev["spec"]["accessModes"] = ["ReadWrit
 out.append(ev)
 bus = load("manifests/11-bus.yaml")
 out += bus
-out += load("manifests/54-delegation.yaml")
+out += load(sys.argv[2])
 out.append({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "stack-wiring", "namespace": "agent-stack"},
             "data": {"TRAILRYX_TRUST_DOMAIN": td}})
 busybox = find(bus, "Job", "bus-owner")["spec"]["template"]["spec"]["containers"][0]["image"]
@@ -94,7 +97,7 @@ print(json.dumps({"apiVersion": "v1", "kind": "List", "items": out}))
 PY
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join(i["kind"]+" "+i["metadata"]["name"] for i in d["items"]))' "$W/objects.json"
 VX_IMAGE="$(python3 -c 'import re,sys; m=re.search(r"ghcr\.io/taipanbox/vouchryx:v[0-9.]+@sha256:[0-9a-f]{64}", open(sys.argv[1]).read()); print(m.group(0) if m else "")' "$W/objects.json")"
-[ -n "$VX_IMAGE" ] && ok "vouchryx is the image manifests/54 pins: $VX_IMAGE" || bad "manifests/54 names no pinned vouchryx image"
+[ -n "$VX_IMAGE" ] && ok "vouchryx is the image $VXF_DELEGATION pins: $VX_IMAGE" || bad "$VXF_DELEGATION names no pinned vouchryx image"
 
 kubectl apply -f "$W/objects.json" >/dev/null || { bad "apply"; echo "RUN_EXIT=1"; exit 1; }
 kc wait --for=condition=complete job/bus-owner --timeout=180s >/dev/null && ok "the bus owner made the bus" \
@@ -187,7 +190,7 @@ vx_loaded() { kc logs deployment/vouchryx -c vouchryx 2>/dev/null \
 door_issuer() { kc logs "deployment/$1" 2>/dev/null | sed -n 's/^issuer //p' | tail -1; }
 cm() { kc get configmap "$1" -o jsonpath="{.data.$2}" 2>/dev/null; }
 rv() { kc get configmap "$1" -o jsonpath='{.metadata.resourceVersion}' 2>/dev/null; }
-settled() { kc rollout status deployment/vouchryx --timeout="${VXF_SETTLE_TIMEOUT:-180}s" >/dev/null 2>&1; for d in tokenfuse-gateway wardryx; do kc rollout status "deployment/$d" --timeout=120s >/dev/null 2>&1; done; }
+settled() { kc rollout status deployment/vouchryx --timeout=180s >/dev/null 2>&1; for d in tokenfuse-gateway wardryx; do kc rollout status "deployment/$d" --timeout=120s >/dev/null 2>&1; done; }
 expect_rc() { if [ "$DEPLOY_RC" "$1" 0 ]; then ok "$2"; else bad "$2 (exit $DEPLOY_RC)"; fi; }
 expect_out() { if grep -qF -- "$1" "$W/out"; then ok "$2"; else bad "$2: the deploy did not say '$1'"; fi; }
 
@@ -265,13 +268,13 @@ PY
 kc patch configmap vouchryx-peer-jwks --type merge --patch-file "$W/patch.json" >/dev/null && ok "the kept key set now has a key with no kid" || bad "could not patch vouchryx-peer-jwks"
 kc delete pod -l app=vouchryx --wait=false >/dev/null
 refused=""
-for _ in $(seq "${VXF_REFUSE_TRIES:-60}"); do
+for _ in $(seq 60); do
   said="$(kc logs deployment/vouchryx -c vouchryx --tail=5 2>/dev/null; kc logs deployment/vouchryx -c vouchryx --previous --tail=5 2>/dev/null)" || true
   refused="$(sed -n '/refusing to start/{p;q;}' <<<"$said")"
   [ -z "$refused" ] || break
   sleep 3
 done
-[ -n "$refused" ] && ok "vouchryx refuses to start: $refused" || bad "vouchryx did not refuse the key set within the wait"
+[ -n "$refused" ] && ok "vouchryx refuses to start: $refused" || bad "vouchryx did not refuse the key set within three minutes"
 VXF_ROLLOUT_TIMEOUT=20 status; grep -q '^status FAIL vouchryx is not up' "$W/status" && ok "the status check fails, and prints vouchryx's own refusal" || bad "the status check did not fail on a vouchryx that refuses to start"
 deploy "naming nothing, over the broken key set"
 expect_rc -ne "the deploy fails"
