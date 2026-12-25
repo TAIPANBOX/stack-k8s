@@ -456,6 +456,8 @@ jobs:
       # code of its own proof and printed Done. See CLAUDE.md invariants 86, 87 and 88.
       - name: vouchryx stays one instance (invariant 104)
         run: ./scripts/vouchryx-is-single-instance.sh
+      - name: an update never runs two wardryx pods (invariant 108)
+        run: ./scripts/wardryx-is-never-doubled.sh
       - name: no tracked file is a compiled executable (invariant 86)
         run: ./scripts/no-binary-is-tracked.sh
       - name: nothing another project publishes is applied or run unverified (invariant 87)

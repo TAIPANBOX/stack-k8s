@@ -66,7 +66,7 @@ spec:
           # 2026-09-02 on v0.4.3, the published
           # image carries /usr/local/bin/tokenfuse-cloud exactly as the local
           # build did.
-          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.36.1@sha256:14502e6b61517ead707b13d5e97b87c3daf25455d8e1bc18542445cce39b45da
+          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.37.0@sha256:74e70876ec09d09b8a78ecf8f7b7a9873ebfddf175c6ed0e2836f5e0d563d1d6
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse-cloud"]
           env:
@@ -215,7 +215,7 @@ spec:
           # called `tokenfuse`. Measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3 by listing /usr/local/bin
           # in the published image, which is the only way to know.
-          image: ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a60f04e836eb864a099f3868fecd14c69d8fe31eba6328a9c1487e70db
+          image: ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse"]
           env:
@@ -531,7 +531,7 @@ spec:
           # one thing worth checking before swapping a distroless-looking image
           # in underneath it: measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3, the published image has one (/usr/bin/dash).
-          image: ghcr.io/taipanbox/tokenfuse:v1.36.1@sha256:dd2c64a60f04e836eb864a099f3868fecd14c69d8fe31eba6328a9c1487e70db
+          image: ghcr.io/taipanbox/tokenfuse:v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -665,6 +665,10 @@ metadata:
   labels: { app: wardryx, plane: policy }
 spec:
   replicas: 1
+  # An update never runs two wardryx pods: both would write one policy database, and between 2.10.0 and
+  # 2.10.1 that window let one grant be used twice. While the pod is replaced, the gateway and the MCP
+  # broker (failmode closed) refuse the calls they have to ask about. CLAUDE.md invariant 108.
+  strategy: { type: Recreate }
   selector: { matchLabels: { app: wardryx } }
   template:
     metadata:
@@ -772,9 +776,8 @@ spec:
             - name: WARDRYX_PREVIEW_RECIPIENT
               valueFrom: { configMapKeyRef: { name: wardryx-preview-recipient, key: recipient, optional: true } }
           ports: [{ name: http, containerPort: 8090 }]
-          # Stop taking traffic before stopping: the endpoint leaves the
-          # Service while this sleeps. Without it a rolling update refused 3
-          # gateway probes in 0.8 s (2026-09-26). CLAUDE.md invariant 21.
+          # The endpoint leaves the Service while this sleeps, so a connection
+          # already open is still answered. CLAUDE.md invariant 21.
           lifecycle: { preStop: { sleep: { seconds: 5 } } }
           volumeMounts:
             - { name: events, mountPath: /var/lib/stack/events, subPath: streams }

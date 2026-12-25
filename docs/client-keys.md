@@ -58,7 +58,7 @@ start, and a deploy that changes one rolls them.
 
 The drills keep these defaults too: mockryx v0.6.0 waits out a `rate_limited` 429 (the `Retry-After` it gives) and sends the same step again, so the limit is never read as a guardrail's answer and `KEY_RPS` need not be raised for `drills`.
 
-The run id stays the caller's: TokenFuse v1.36.1 neither assigns one nor binds one
+The run id stays the caller's: TokenFuse v1.37.0 neither assigns one nor binds one
 in its map, so an agent that names a new run id per call escapes the per-run
 ceiling (`--run-budget-ceiling`) but not its unit's monthly budget or its key's rate.
 
