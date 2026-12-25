@@ -4385,7 +4385,7 @@ run_case "keyryx-release-pins: the witness is left on keyryx v0.1.5" fail \
 	"is not the release pin"
 run_case "keyryx-release-pins: the record seal is left on trailryx-node v1.4.0" fail \
 	'./scripts/keyryx-release-pins.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "trailryx-node:v1.8.0@sha256:e4b4", "trailryx-node:v1.4.0@sha256:a9b7")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "trailryx-node:v1.9.0@sha256:0423", "trailryx-node:v1.4.0@sha256:a9b7")')" \
 	"is not the release pin"
 run_case "keyryx-release-pins: one keyryx digest is not the tag's" fail \
 	'./scripts/keyryx-release-pins.sh' \
