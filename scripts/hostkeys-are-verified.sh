@@ -208,13 +208,24 @@ exit 255
 STUB
 cp "$T/bin/ssh-refuse" "$T/bin/ssh-stub-install"; chmod +x "$T/bin/ssh-stub-install"
 mkdir -p "$T/install-bin"; cp "$T/bin/ssh-refuse" "$T/install-bin/ssh"; chmod +x "$T/install-bin/ssh"
+# install.sh downloads its verified files (invariant 87) before the first strict ssh. What is
+# measured here is that ssh, so curl is a stub and the hashes are the stub's, given through the
+# variables install.sh takes them from: a refused download once turned this case red.
+cat > "$T/install-bin/curl" <<'STUB'
+#!/usr/bin/env bash
+while [ $# -gt 0 ]; do [ "$1" = -o ] && { printf 'stub\n' > "$2"; exit 0; }; shift; done
+exit 22
+STUB
+chmod +x "$T/install-bin/curl"
+STUB_SHA="$(python3 -c 'import hashlib; print(hashlib.sha256(b"stub\n").hexdigest())')"
+export K3S_INSTALL_SHA256="$STUB_SHA" CALICO_SHA256="$STUB_SHA" LONGHORN_SHA256="$STUB_SHA" HCLOUD_CCM_SHA256="$STUB_SHA"
 printf '%s\n' "$K1_LINE" > "$T/pinned"
 rm_log() { : > "$T/install-ssh.log"; }
 rm_log
 PATH="$T/install-bin:$PATH" SSH_KNOWN_HOSTS="$T/pinned" perl -e 'alarm 60; exec @ARGV' \
   bash install.sh --servers "$IP" >"$T/out-g1" 2>&1
 first="$(head -1 "$T/install-ssh.log" 2>/dev/null)"
-case "$first" in *StrictHostKeyChecking=yes*"UserKnownHostsFile=$T/pinned"*) pass "G  SSH_KNOWN_HOSTS: the first ssh is strict against that file";; *) bad "G  SSH_KNOWN_HOSTS: first ssh was: ${first:-none}";; esac
+case "$first" in *StrictHostKeyChecking=yes*"UserKnownHostsFile=$T/pinned"*) pass "G  SSH_KNOWN_HOSTS: the first ssh is strict against that file";; *) bad "G  SSH_KNOWN_HOSTS: first ssh was: ${first:-none}; $(tail -3 "$T/out-g1" | tr '\n' '|')";; esac
 rm_log
 PATH="$T/install-bin:$PATH" perl -e 'alarm 60; exec @ARGV' bash install.sh --servers "$IP" >"$T/out-g2" 2>&1
 first="$(head -1 "$T/install-ssh.log" 2>/dev/null)"
