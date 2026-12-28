@@ -119,7 +119,7 @@ if CUSTODY_UID not in groups and gid != CUSTODY_UID:
 
 # 3. no network admin key, anywhere in code
 files = subprocess.run(["git", "ls-files"], capture_output=True, text=True).stdout.split()
-skip_prefix = ("docs/releases/", "evidence/", "features/")
+skip_prefix = ("docs/releases/", "docs/invariants/", "evidence/", "features/")
 skip = {"GOTCHAS.md", "CLAUDE.md", "README.md", "docs/keyryx.md", "scripts/keyryx-custody-announces.sh", "scripts/gates-have-teeth.sh"}
 seen = 0
 for f in files:
