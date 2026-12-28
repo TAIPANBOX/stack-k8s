@@ -251,6 +251,11 @@ jobs:
       - name: no quote of the owner in a public file (invariant 34)
         run: ./scripts/no-owner-quotes.sh
 
+      # Added 2026-12-28. CLAUDE.md had grown to 303 KB, and every session
+      # reads it whole; the rules' texts live in docs/invariants now.
+      - name: CLAUDE.md is an index of the invariants (invariant 110)
+        run: ./scripts/invariants-are-indexed.sh
+
       # Added 2026-10-08. The costcrew console and its crew run with a
       # read-only root, and SQLite needs a temp directory to VACUUM: without
       # one the v0.4.0 session migration could not erase the old tokens. See
