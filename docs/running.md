@@ -109,7 +109,7 @@ times, each a step correct once and impossible the second time. GOTCHAS 56-62.
 Nothing here needs a credential. Every repository this pulls is public and
 Apache-2.0, the Genaryx console included since 2026-07-27, so the console comes
 up by default rather than on production of a token. Since 1.19.0 it is pulled,
-`ghcr.io/taipanbox/genaryx:v0.1.0`, pinned by digest; `deploy.sh --console-token` survives
+`ghcr.io/taipanbox/genaryx:v0.2.0`, pinned by digest; `deploy.sh --console-token` survives
 only as the bearer for a private fork's tree when `INSTALL_FROM_MAIN=1` fetches main.
 
 Then reach the console over your own tunnel (`20-console.yaml` explains why
@@ -691,7 +691,7 @@ A grant asks for an agent token, so a holder of a static key cannot borrow a gra
 | Rule | What it is for |
 | --- | --- |
 | `tool-hold` | The floor: `target: "*"`, `when_no_grant: hold`. It lives in the file, and `PUT` refuses it, so a key cannot take it away |
-| `grant-drills` | Every tool for `agent://mockryx.local/*`, the fire drills. Their own deny rules still apply |
+| `grant-drills` | Every tool for `agent://mockryx.local/*`, the fire drills, under a static key: the same name with no key, or in an agent token, is denied. Their own deny rules still apply |
 | `grant-install-check` | `ask` for `agent://local.invalid/install-check`, under the broker's static key. Nothing here calls as that identity today, and the two stacks keep one block |
 | `grant-operator-web` | `fetch_url` and `browse` for `agent://<trust domain>/agents/operator`. Written when a scopyx runs and the trust domain is set; a cluster that adds scopyx after the install gets it on its next launcher run, or with `agent-allow` |
 
@@ -716,7 +716,7 @@ TOOL_HOLD=1 ./deploy.sh <your flags>     # turns it on, and shows anything still
 
 **Going back.** `TOOL_HOLD=0` first, and only then an older tree or image. A wardryx older than 2.6.0 refuses `when_no_grant` and `grant_tool` at load, and with the doors failing closed that refuses every call. By hand: `kubectl -n agent-stack delete configmap wardryx-tool-hold`, then `kubectl -n agent-stack rollout restart deployment/wardryx`. Grants written through `agent-allow` can stay in the store: 2.5.1 reads past the key.
 
-**What a person can do about one call.** The console lists each hold with the tool and its target, not the arguments. An approval there mints a token for that one call, shown once, and the agent has to present it (`x-fuse-approval-token`), so a hold mostly ends by a grant. wardryx keeps one row per agent, run and call, and at most 20 waiting per agent (`WARDRYX_PENDING_PER_AGENT`), so an agent repeating a call does not flood the queue.
+**What a person can do about one call.** The console lists each hold with the tool and its target, not the arguments. An approval there lets the agent through by repeating the same call: since wardryx v2.11.0 the policy plane keeps the signed token and applies it once, to the same agent, run, call and `on_behalf_of` chain, for at most 10 minutes, and the MCP broker tells the client to repeat (`error.data.retry` is `same_call`). The console still shows the token it was given; nobody has to carry it. A repeat is held again when it is worse than what the person saw (another holding rule, a signal that is new, gone or changed, a new domain, another model or tool list, a higher cost, another principal chain or a weaker identity). A model call, and a tool call whose arguments were cut short, still need the token presented (`x-fuse-approval-token`). A repeat before anybody answers returns the approval already waiting, one call waits in at most 8 pending approvals, and wardryx keeps at most 20 waiting per agent (`WARDRYX_PENDING_PER_AGENT`). To require the token instead, set `WARDRYX_GRANT_DELIVERY=token` in the `env` of the wardryx Deployment in `manifests/10-planes.yaml`; `POST /v1/approvals/{id}/cancel-grant` (admin) takes back a grant nobody has used.
 
 **What it does not see.** A tool an agent reaches around the broker. On a cluster with no typed plane and no scopyx there is no broker, so no tool call reaches wardryx at all. An id with no `agent://` scheme is held and cannot be granted, so a person answers its calls one at a time.
 

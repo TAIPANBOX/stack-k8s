@@ -111,8 +111,10 @@ tool_hold_sources() { # [static]: the identity sources of a grant, comma and spa
     *) printf 'agent-token, none' ;;
   esac
 }
-# grant-install-check names client-key: that identity comes with the broker's own static key,
-# and a grant that asked for an agent token there would deny it.
+# grant-install-check names client-key: that identity comes with the broker's own static key, and
+# a grant that asked for an agent token there would deny it. grant-drills is every tool, and the
+# drills come with a static key through either door, so it names client-key too: a drill's name with
+# no identity behind it, or in an agent's token, is denied.
 tool_hold_block() {
   printf '%s\n' \
     '# tool-hold: begin (managed by lib/tool-hold.sh; TOOL_HOLD, invariant 83)' \
@@ -122,6 +124,7 @@ tool_hold_block() {
     '- name: grant-drills' \
     '  target: agent://mockryx.local/*' \
     '  grant_tool: ["*"]' \
+    '  require_identity_source: [client-key]' \
     '- name: grant-install-check' \
     '  target: agent://local.invalid/install-check' \
     '  grant_tool: [ask]' \

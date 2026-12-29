@@ -132,7 +132,7 @@ spec:
   securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
   containers:
     - name: probe
-      image: ghcr.io/taipanbox/genaryx:v0.1.0@sha256:4030bc819e7df40c2a307e68f33519476d0858570bbdccb9326fd5fad256d2ee
+      image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3
       imagePullPolicy: IfNotPresent
       command: ["sleep", "300"]
       securityContext:
@@ -186,7 +186,7 @@ spec:
   securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
   containers:
     - name: probe
-      image: ghcr.io/taipanbox/genaryx:v0.1.0@sha256:4030bc819e7df40c2a307e68f33519476d0858570bbdccb9326fd5fad256d2ee
+      image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3
       imagePullPolicy: IfNotPresent
       command: ["sleep", "600"]
       securityContext:
@@ -264,7 +264,7 @@ metadata: { name: sec-privileged }
 spec:
   containers:
     - name: p
-      image: ghcr.io/taipanbox/genaryx:v0.1.0@sha256:4030bc819e7df40c2a307e68f33519476d0858570bbdccb9326fd5fad256d2ee
+      image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3
       securityContext: { privileged: true }
   hostNetwork: true
   hostPID: true
@@ -534,7 +534,7 @@ spec:
   securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
   containers:
     - name: forged
-      image: ghcr.io/taipanbox/genaryx:v0.1.0@sha256:4030bc819e7df40c2a307e68f33519476d0858570bbdccb9326fd5fad256d2ee
+      image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3
       imagePullPolicy: IfNotPresent
       command: ["sleep", "300"]
       securityContext:
@@ -760,7 +760,7 @@ spec:
   securityContext: { runAsNonRoot: true, runAsUser: 10003, runAsGroup: 10003, supplementalGroups: [10001], seccompProfile: { type: RuntimeDefault } }
   containers:
     - name: probe
-      image: ghcr.io/taipanbox/genaryx:v0.1.0@sha256:4030bc819e7df40c2a307e68f33519476d0858570bbdccb9326fd5fad256d2ee
+      image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3
       imagePullPolicy: IfNotPresent
       command: ["sleep", "600"]
       securityContext:

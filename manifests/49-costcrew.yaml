@@ -120,7 +120,7 @@ spec:
           volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
       containers:
         - name: costcrew
-          image: ghcr.io/taipanbox/costcrew:v0.12.1@sha256:493d61c221a9c1140ced5410bc4a49d8a7a88463c7c424bf2322ab361f9fddb9
+          image: ghcr.io/taipanbox/costcrew:v0.13.0@sha256:70e6b42b83fd1b9a8d856e6ad3192e16f25aa0d03238056e393db41961dedc77
           imagePullPolicy: IfNotPresent
           # costcrew v0.10.0 refuses a console on a non-loopback -addr unless TLS is in front (-behind-tls) or plain
           # HTTP is named (-insecure-http). This launcher has no TLS proxy for the console, so -insecure-http is the
@@ -335,7 +335,7 @@ spec:
               volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
           containers:
             - name: crew
-              image: ghcr.io/taipanbox/costcrew:v0.12.1@sha256:493d61c221a9c1140ced5410bc4a49d8a7a88463c7c424bf2322ab361f9fddb9
+              image: ghcr.io/taipanbox/costcrew:v0.13.0@sha256:70e6b42b83fd1b9a8d856e6ad3192e16f25aa0d03238056e393db41961dedc77
               imagePullPolicy: IfNotPresent
               # Overrides the image's ENTRYPOINT (the console server): this is
               # another binary in the same image (since v0.4.0 it carries five:

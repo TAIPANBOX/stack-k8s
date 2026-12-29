@@ -222,7 +222,8 @@ grep -qxF '  when_no_grant: hold' <<<"$floor" || fail "B: the floor does not say
 [ "$(grep -c '^- name: ' <<<"$block")" = 3 ] || fail "B: the block has rules other than the floor and two seeds: $(grep '^- name: ' <<<"$block" | tr '\n' ' ')"
 [ "$(rule grant-drills)" = '- name: grant-drills
   target: agent://mockryx.local/*
-  grant_tool: ["*"]' ] || fail "B: grant-drills is not every tool for agent://mockryx.local/* and nothing else: $(rule grant-drills)"
+  grant_tool: ["*"]
+  require_identity_source: [client-key]' ] || fail "B: grant-drills is not every tool for agent://mockryx.local/* under the drills' static key and nothing else: $(rule grant-drills)"
 [ "$(rule grant-install-check)" = '- name: grant-install-check
   target: agent://local.invalid/install-check
   grant_tool: [ask]
@@ -495,6 +496,9 @@ want "an egress question of that agent" allow agent://acme.example/stranger web 
 want "an id with no scheme" hold stranger ask client-key
 want "the fire drill's tool" allow agent://mockryx.local/scenario lookup_order_status client-key
 want "the drill's denied tool" deny agent://mockryx.local/ci shell_exec client-key
+want "a drill's name with no key" deny agent://mockryx.local/scenario lookup_order_status none
+want "a drill's name with no key, on a model call" deny agent://mockryx.local/scenario "" none
+want "a drill's name in an agent token" deny agent://mockryx.local/scenario lookup_order_status agent-token
 want "the install check through the broker's static key" allow agent://local.invalid/install-check ask client-key
 want "another tool of the install check's id" hold agent://local.invalid/install-check fetch_url client-key
 want "the operator's fetch" allow "$OP" fetch_url agent-token
