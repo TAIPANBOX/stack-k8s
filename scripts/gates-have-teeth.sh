@@ -5610,15 +5610,19 @@ run_case "tool-hold-is-seeded: a seed grants every agent" fail \
 	"grant-drills is not every tool"
 run_case "tool-hold-is-seeded: the drills lose their seed" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27 \\\n", "")')" \
+	"$(py 'edit("lib/tool-hold.sh", "    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27 \\\n    \x27  require_identity_source: [client-key]\x27 \\\n", "")')" \
+	"grant-drills is not every tool"
+run_case "tool-hold-is-seeded: the drills' seed takes a name with no key" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "\x27  grant_tool: [\"*\"]\x27 \\\n    \x27  require_identity_source: [client-key]\x27 \\\n", "\x27  grant_tool: [\"*\"]\x27 \\\n")')" \
 	"grant-drills is not every tool"
 run_case "tool-hold-is-seeded: the install-check seed is gone" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "    \x27  when_no_grant: hold\x27 \\\n    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27 \\\n    \x27- name: grant-install-check\x27 \\\n    \x27  target: agent://local.invalid/install-check\x27 \\\n    \x27  grant_tool: [ask]\x27 \\\n    \x27  require_identity_source: [client-key]\x27 \\\n    \x27  deny_if_chain_unproven: true\x27\n", "    \x27  when_no_grant: hold\x27 \\\n    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27\n")')" \
+	"$(py 'edit("lib/tool-hold.sh", "    \x27  when_no_grant: hold\x27 \\\n    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27 \\\n    \x27  require_identity_source: [client-key]\x27 \\\n    \x27- name: grant-install-check\x27 \\\n    \x27  target: agent://local.invalid/install-check\x27 \\\n    \x27  grant_tool: [ask]\x27 \\\n    \x27  require_identity_source: [client-key]\x27 \\\n    \x27  deny_if_chain_unproven: true\x27\n", "    \x27  when_no_grant: hold\x27 \\\n    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27\n")')" \
 	"grant-install-check is not ask"
 run_case "tool-hold-is-seeded: the install-check seed asks for an agent token" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "\x27  require_identity_source: [client-key]\x27", "\x27  require_identity_source: [agent-token]\x27")')" \
+	"$(py 'edit("lib/tool-hold.sh", "\x27  grant_tool: [ask]\x27 \\\n    \x27  require_identity_source: [client-key]\x27", "\x27  grant_tool: [ask]\x27 \\\n    \x27  require_identity_source: [agent-token]\x27")')" \
 	"grant-install-check is not ask"
 run_case "tool-hold-is-seeded: the web grant denies scopyx's question" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -6122,7 +6126,7 @@ run_case "broker-drills-pass: the vault lets typryx_key reach search_notes" fail
 	"which reaches search_notes"
 run_case "broker-drills-pass: grant-drills goes missing from the tool hold (run)" fail \
 	"$BDP" \
-	"$(py 'edit("lib/tool-hold.sh", "    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27 \\\n", "")')" \
+	"$(py 'edit("lib/tool-hold.sh", "    \x27- name: grant-drills\x27 \\\n    \x27  target: agent://mockryx.local/*\x27 \\\n    \x27  grant_tool: [\"*\"]\x27 \\\n    \x27  require_identity_source: [client-key]\x27 \\\n", "")')" \
 	"mcp-ungranted-tool-held-on-this-cluster came back"
 run_case "broker-drills-pass: a comment in this cluster's drill is reworded" pass \
 	"$BDP" \

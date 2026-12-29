@@ -39,6 +39,12 @@ Feature: A tool call nothing grants waits for a person
     Then their tool calls wait for a person, restrictions or not
     # -> gates-have-teeth.sh "tool-hold-is-seeded: the drills lose their seed"
 
+  Scenario: A drill's name is worth nothing without the drills' key
+    Given the seed that gives the fire-drill identities every tool
+    When a call names one of them and carries no static key
+    Then wardryx denies it, and a drill that sends its key passes
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: the drills' seed takes a name with no key"
+
   Scenario: The stack's own identities keep working
     Given the block is the one stack-single writes
     When the install check's identity asks its one tool through the broker's static key

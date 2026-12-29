@@ -691,7 +691,7 @@ A grant asks for an agent token, so a holder of a static key cannot borrow a gra
 | Rule | What it is for |
 | --- | --- |
 | `tool-hold` | The floor: `target: "*"`, `when_no_grant: hold`. It lives in the file, and `PUT` refuses it, so a key cannot take it away |
-| `grant-drills` | Every tool for `agent://mockryx.local/*`, the fire drills. Their own deny rules still apply |
+| `grant-drills` | Every tool for `agent://mockryx.local/*`, the fire drills, under a static key: the same name with no key, or in an agent token, is denied. Their own deny rules still apply |
 | `grant-install-check` | `ask` for `agent://local.invalid/install-check`, under the broker's static key. Nothing here calls as that identity today, and the two stacks keep one block |
 | `grant-operator-web` | `fetch_url` and `browse` for `agent://<trust domain>/agents/operator`. Written when a scopyx runs and the trust domain is set; a cluster that adds scopyx after the install gets it on its next launcher run, or with `agent-allow` |
 
