@@ -331,7 +331,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 54 The agent token is the door credential of the default install: the gateway and the MCP broker require it, a static key is admitted only from a named list, and every door verifies the token the same way.
 - 62 A static client key is admitted at a door only when its key id is on that door's named allow-list, and every name on a list is a key this install mints and has a written reason.
 - 63 wardryx verifies the agent's own token and its DPoP proof itself, and answers 403 when the asserted agent is not the token's subject.
-- 74 The stack runs tokenfuse v1.37.0 by tag and digest, and each tokenfuse door accepts a proof only for its own addresses, while wardryx's agent-token door accepts the union.
+- 74 The stack runs tokenfuse v1.38.0 by tag and digest, and each tokenfuse door accepts a proof only for its own addresses, while wardryx's agent-token door accepts the union.
 - 85 The fire drills reach the MCP broker with a key of their own, every static key the broker admits is a gateway key of the same id and secret, and mockryx's broker drills pass against the broker as this repository configures it.
 - 99 VOUCHRYX_ISSUER is unique per site and is the doors' and the agents' issuer, a peer site is trusted with its own agents apart, and every setting is kept until it is changed.
 - 101 An agent run as a Kubernetes Job is one run under one run id, calls a model only through a door inside the cluster, holds no provider key, and carries the baseline.
