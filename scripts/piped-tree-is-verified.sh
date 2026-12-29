@@ -100,7 +100,7 @@ fi
 # ---- 3. order inside the block ----
 lv="$(grep -n 'verify-blob' <<<"$live" | head -1 | cut -d: -f1)"
 lx="$(grep -n 'tar -xzf\|tar -xz ' <<<"$live" | grep -v 'INSTALL_FROM_MAIN\|STACK_MAIN_TARBALL' | head -1 | cut -d: -f1)"
-lmain="$(grep -n 'STACK_MAIN_TARBALL" | tar' <<<"$live" | head -1 | cut -d: -f1)"
+lmain="$(grep -n 'tar -xzf "$work/main.tar.gz"' <<<"$live" | head -1 | cut -d: -f1)"
 lr="$(grep -n 'ROOT/RELEASE' <<<"$live" | head -1 | cut -d: -f1)"
 le="$(grep -n 'exec env STACK_TREE_VERIFIED=' <<<"$live" | head -1 | cut -d: -f1)"
 if [ -z "$lv" ] || [ -z "$lx" ]; then
@@ -170,7 +170,7 @@ while [ $# -gt 0 ]; do
     -o) out="$2"; shift ;;
     -w) shift ;;
     --config) [ "$2" = - ] && cat >/dev/null; shift ;;
-    -fsSI) head=1 ;;
+    -I|-fsSI) head=1 ;;
     -*) ;;
     *) url="$1" ;;
   esac

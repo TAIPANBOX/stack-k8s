@@ -503,6 +503,8 @@ jobs:
       # cosign verified for this repository's release workflow at that tag.
       - name: a piped deploy runs only a release tree cosign verified (invariant 94)
         run: ./scripts/piped-tree-is-verified.sh
+      - name: a cut download and an unfinished signature check are tried again, within limits (invariants 87 and 94)
+        run: ./scripts/downloads-are-retried.sh
 
       # Added 2026-10-19. hub/add-site.sh reads the Cloud's version from a name:tag@sha256 reference, the form
       # the manifests pin. v1.5.3 read the digest as the tag and refused every pinned install.

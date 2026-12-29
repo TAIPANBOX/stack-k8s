@@ -312,6 +312,48 @@ tree_sha256() { # FILE: prints its SHA-256, or fails when no tool can
   elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'
   else return 1; fi
 }
+# fetch: begin
+# CLAUDE.md invariants 87 and 94. A download the deploy depends on is tried again, within a time limit, and what
+# is accepted does not change: the hash or the signature is judged once, on what the last try left. curl's own
+# --retry covers timeouts, 408, 429 and 5xx, waits longer each time and obeys Retry-After, and
+# --retry-connrefused a refused connection. It does not cover a connection cut in the middle of a body (18, 56,
+# 92), so those, and a name or TLS failure, are tried again here. --retry-all-errors is not used: it would
+# repeat a 404 too. FETCH_CONFIG is curl config text (a header with a bearer), given on stdin, never on argv.
+# This block is the same, byte for byte, in deploy.sh (which runs with nothing beside it) and in
+# lib/verified-fetch.sh. (gate: scripts/downloads-are-retried.sh)
+FETCH_LIMIT=300
+fetch() { # OUT URL [CURL_OPTION ...]: what curl prints (-w) is printed once, from the try that worked
+  local out="$1" url="$2" got rc try=1 end=$((SECONDS + FETCH_LIMIT))
+  shift 2
+  while :; do
+    rc=0
+    got="$(printf '%s' "${FETCH_CONFIG:-}" | curl -fsS --config - --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 4 --retry-connrefused \
+      --retry-max-time "$FETCH_LIMIT" "$@" -o "$out" "$url")" || rc=$?
+    if [ "$rc" = 0 ]; then printf '%s' "$got"; return 0; fi
+    case "$rc" in 6|7|16|18|28|35|52|55|56|92) ;; *) return "$rc" ;; esac
+    { [ "$try" -lt 4 ] && [ "$SECONDS" -lt "$end" ]; } || return "$rc"
+    sleep $((try * 2))
+    try=$((try + 1))
+  done
+}
+# fetch: end
+# What cosign says when it could not finish the check. A signature by another identity is an answer, never
+# retried. "no valid bundles" was seen from ghcr.io for an image that had verified minutes before.
+COSIGN_TRANSIENT='no valid bundles exist in registry|tuf|trusted root|trusted_root|dial tcp|timeout|deadline exceeded|connection reset|connection refused|broken pipe|unexpected EOF|: EOF|TLS handshake|no such host|temporary failure|too many requests|toomanyrequests|internal server error|bad gateway|service unavailable'
+cosign_retry() { # COSIGN ARG...: cosign's status; what it wrote is left in COSIGN_OUT
+  local rc try=1 end=$((SECONDS + 120))
+  while :; do
+    rc=0
+    COSIGN_OUT="$("$@" 2>&1 >/dev/null)" || rc=$?
+    [ "$rc" != 0 ] || return 0
+    if grep -qi 'no matching CertificateIdentity' <<<"$COSIGN_OUT"; then return "$rc"; fi
+    grep -qiE "$COSIGN_TRANSIENT" <<<"$COSIGN_OUT" || return "$rc"
+    { [ "$try" -lt 4 ] && [ "$SECONDS" -lt "$end" ]; } || return "$rc"
+    printf '   cosign could not finish the check (try %s of 4), trying again\n' "$try"
+    sleep $((try * 3))
+    try=$((try + 1))
+  done
+}
 tree_bootstrap() { # sets ROOT to a verified tree and runs its deploy.sh, or dies
   local work tag url plat want got
   # A tree this bootstrap already fetched never fetches another: an archive with no manifests/ would
@@ -327,9 +369,14 @@ tree_bootstrap() { # sets ROOT to a verified tree and runs its deploy.sh, or die
     [ -z "${STACK_TAG:-}" ] || die "INSTALL_FROM_MAIN=1 and STACK_TAG ask for two different trees; give one. Nothing was changed."
     say "fetching stack-k8s main into $ROOT: UNSIGNED, because INSTALL_FROM_MAIN=1 asked for it"
     # The bearer reaches curl on stdin (--config -), never on its command line (CLAUDE.md invariant 60).
-    { [ -z "$CONSOLE_TOKEN" ] || printf 'header = "Authorization: Bearer %s"\n' "$CONSOLE_TOKEN"; } \
-      | curl -fsSL --config - "$STACK_MAIN_TARBALL" | tar -xz --no-same-owner -C "$ROOT" --strip-components=1 \
+    # To a file first: tar must not be fed a try that was cut short.
+    local FETCH_CONFIG=""
+    [ -z "$CONSOLE_TOKEN" ] || printf -v FETCH_CONFIG 'header = "Authorization: Bearer %s"\n' "$CONSOLE_TOKEN"
+    fetch "$work/main.tar.gz" "$STACK_MAIN_TARBALL" -L \
       || die "could not fetch stack-k8s main from $STACK_MAIN_TARBALL; nothing was changed"
+    FETCH_CONFIG=""
+    tar -xzf "$work/main.tar.gz" --no-same-owner -C "$ROOT" --strip-components=1 \
+      || die "could not unpack stack-k8s main from $STACK_MAIN_TARBALL; nothing was changed"
     [ -f "$ROOT/deploy.sh" ] || die "main's tree from $STACK_MAIN_TARBALL has no deploy.sh; nothing was changed"
     # main's own deploy.sh drives main's tree: the piped copy is a release's, and an older launcher over a
     # newer tree would skip what main added. Unsigned, and it says so again when it starts.
@@ -337,7 +384,7 @@ tree_bootstrap() { # sets ROOT to a verified tree and runs its deploy.sh, or die
   fi
   tag="${STACK_TAG:-}"
   if [ -z "$tag" ]; then
-    url="$(curl -fsSI -o /dev/null -w '%{redirect_url}' "$STACK_RELEASES/latest")" \
+    url="$(fetch "$work/latest.headers" "$STACK_RELEASES/latest" -I -w '%{redirect_url}')" \
       || die "could not ask $STACK_RELEASES/latest which release is the latest; nothing was changed"
     tag="${url##*/}"
   fi
@@ -350,19 +397,19 @@ tree_bootstrap() { # sets ROOT to a verified tree and runs its deploy.sh, or die
   esac
   want="COSIGN_SHA256_$plat"
   say "fetching cosign $COSIGN_VERSION and stack-k8s $tag"
-  curl -fsSL -o "$work/cosign" "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-${plat%_*}-${plat#*_}" \
+  fetch "$work/cosign" "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-${plat%_*}-${plat#*_}" -L \
     || die "could not download cosign $COSIGN_VERSION; nothing was changed"
   got="$(tree_sha256 "$work/cosign")" || die "this machine has neither sha256sum nor shasum, so cosign cannot be checked"
   [ "$got" = "${!want}" ] || die "the cosign binary does not match its pinned SHA-256 (got $got); nothing was run"
   chmod 0755 "$work/cosign"
-  curl -fsSL -o "$work/stack-k8s.tar.gz" "$STACK_RELEASES/download/$tag/stack-k8s.tar.gz" \
+  fetch "$work/stack-k8s.tar.gz" "$STACK_RELEASES/download/$tag/stack-k8s.tar.gz" -L \
     || die "could not download the tree of $tag from $STACK_RELEASES; nothing was changed"
-  curl -fsSL -o "$work/stack-k8s.tar.gz.sigstore.json" "$STACK_RELEASES/download/$tag/stack-k8s.tar.gz.sigstore.json" \
+  fetch "$work/stack-k8s.tar.gz.sigstore.json" "$STACK_RELEASES/download/$tag/stack-k8s.tar.gz.sigstore.json" -L \
     || die "release $tag carries no signed bundle (stack-k8s.tar.gz.sigstore.json), so its tree is not run; nothing was changed"
-  "$work/cosign" verify-blob --bundle "$work/stack-k8s.tar.gz.sigstore.json" \
+  cosign_retry "$work/cosign" verify-blob --bundle "$work/stack-k8s.tar.gz.sigstore.json" \
       --certificate-identity "$STACK_SIGNER$tag" --certificate-oidc-issuer "$STACK_ISSUER" \
-      "$work/stack-k8s.tar.gz" >"$work/verify.log" 2>&1 \
-    || die "cosign refused the tree of $tag for $STACK_SIGNER$tag: $(tail -n 1 "$work/verify.log"). Nothing was run."
+      "$work/stack-k8s.tar.gz" \
+    || die "cosign refused the tree of $tag for $STACK_SIGNER$tag: $(tail -n 1 <<<"$COSIGN_OUT"). Nothing was run."
   # Verified bytes still decide where they land: every member under stack-k8s/, none climbing out,
   # and no link, so extraction cannot write outside the tree.
   tar -tzf "$work/stack-k8s.tar.gz" | awk '!/^stack-k8s\// || /(^|\/)\.\.(\/|$)/ { n++ } END { exit n > 0 }' \

@@ -6791,11 +6791,34 @@ run_case "risk-hold: deploy.sh stops forwarding --no-typed-risk-signal" fail \
 	"$(py 'edit("deploy.sh", "[ \"$TYPED_RISK_SIGNAL\" = 0 ] && TYPED_ARGS+=(--no-typed-risk-signal)\n", "")')" \
 	"does not hand --no-typed-risk-signal"
 
+# A cut download and an unfinished signature check are tried again, within limits (CLAUDE.md invariants 87, 94).
+DAR=./scripts/downloads-are-retried.sh
+run_case "downloads-are-retried: a connection cut in a body is not tried again" fail \
+	"$DAR" \
+	"$(py 'edit("deploy.sh", "6|7|16|18|28|", "6|7|16|28|")')" \
+	"cut-tree: it did not pass"
+run_case "downloads-are-retried: a 404 is tried again" fail \
+	"$DAR" \
+	"$(py 'edit("deploy.sh", "6|7|16|18|28|", "6|7|16|18|22|28|")')" \
+	"gone-bundle: bundle was asked"
+run_case "downloads-are-retried: another identity is tried again" fail \
+	"$DAR" \
+	"$(py 'edit("deploy.sh", "<<<\"$COSIGN_OUT\"; then return \"$rc\"; fi", "<<<\"$COSIGN_OUT\"; then :; fi")')" \
+	"tree-wrong-identity: verify-blob was asked"
+run_case "downloads-are-retried: the launchers' library loses its own copy of the helper" fail \
+	"$DAR" \
+	"$(py 'edit("lib/verified-fetch.sh", "FETCH_LIMIT=300", "FETCH_LIMIT=1")')" \
+	"is not the same"
+run_case "downloads-are-retried: a download goes round the helper" fail \
+	"$DAR" \
+	"$(py 's = open("deploy.sh").read(); open("deploy.sh", "w").write(s + "curl -fsSL -o /tmp/x https://example.invalid/x\n")')" \
+	"a download does not go through fetch"
+
 # A piped deploy runs only a release tree cosign verified (CLAUDE.md invariant 94). Each case takes one
 # property away; the braces in the py bodies are \x7b and \x7d.
 run_case "piped-tree: the tree is extracted before cosign verifies it" fail \
 	'./scripts/piped-tree-is-verified.sh' \
-	"$(py 's = open("deploy.sh").read(); v = s[s.index("  \"$work/cosign\" verify-blob"):s.index("  # Verified bytes still decide")]; s = s.replace(v, ""); x = "  [ \"$(cat \"$ROOT/RELEASE\" 2>/dev/null)\" = \"$tag\" ] \\\n"; assert x in s; open("deploy.sh", "w").write(s.replace(x, v + x))')" \
+	"$(py 's = open("deploy.sh").read(); v = s[s.index("  cosign_retry \"$work/cosign\" verify-blob"):s.index("  # Verified bytes still decide")]; s = s.replace(v, ""); x = "  [ \"$(cat \"$ROOT/RELEASE\" 2>/dev/null)\" = \"$tag\" ] \\\n"; assert x in s; open("deploy.sh", "w").write(s.replace(x, v + x))')" \
 	"a tree cosign refused was extracted or run"
 run_case "piped-tree: the signer is widened to a regexp" fail \
 	'./scripts/piped-tree-is-verified.sh' \
@@ -6803,7 +6826,7 @@ run_case "piped-tree: the signer is widened to a regexp" fail \
 	"a regexp identity is accepted"
 run_case "piped-tree: a refused tree falls back to main" fail \
 	'./scripts/piped-tree-is-verified.sh' \
-	"$(py 'edit("deploy.sh", "      \"$work/stack-k8s.tar.gz\" >\"$work/verify.log\" 2>&1 \\\n    || die \"cosign refused", "      \"$work/stack-k8s.tar.gz\" >\"$work/verify.log\" 2>&1 \\\n    || \x7b INSTALL_FROM_MAIN=1; STACK_TAG=; tree_bootstrap; return 0; \x7d || die \"cosign refused")')" \
+	"$(py 'edit("deploy.sh", "      \"$work/stack-k8s.tar.gz\" \\\n    || die \"cosign refused", "      \"$work/stack-k8s.tar.gz\" \\\n    || \x7b INSTALL_FROM_MAIN=1; STACK_TAG=; tree_bootstrap; return 0; \x7d || die \"cosign refused")')" \
 	"B: a tree cosign refused"
 run_case "piped-tree: the RELEASE check is dropped" fail \
 	'./scripts/piped-tree-is-verified.sh' \
