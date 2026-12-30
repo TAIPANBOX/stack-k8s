@@ -14,6 +14,9 @@
 # the map main minted. The same pinned gateway loads the map this tree mints, in the first step. The MCP broker on that
 # release, reading the same map, is held by scripts/broker-drills-pass.sh in the gates job.
 #
+# The job `held-call` (CLAUDE.md invariants 113 and 114) is a cluster of its own: one held tool call from the hold to its one
+# pass, and the gateway's trace read from the console's pod. No provider key is in it and typryx is on its stub.
+#
 # Not a gate, and in neither caller: it starts a cluster and builds and pulls images, so it runs when what it
 # measures changes, and by hand. The gate that holds the text is scripts/keys-speak-for-one-agent.sh.
 name: per-agent-keys
@@ -33,6 +36,16 @@ on:
       - verify.sh
       - security-tests.sh
       - evidence/per-agent-keys-k3s/**
+      - evidence/held-call-k3s/**
+      - lib/host-runtime.sh
+      - lib/tool-hold.sh
+      - lib/approver-mint.sh
+      - lib/preview-mint.sh
+      - manifests/15-policy-store.yaml
+      - manifests/20-console.yaml
+      - manifests/51-typryx.yaml
+      - typed/mode.sh
+      - traces/**
       - .github/workflows/per-agent-keys.yml
   push:
     branches: [main]
@@ -49,6 +62,16 @@ on:
       - verify.sh
       - security-tests.sh
       - evidence/per-agent-keys-k3s/**
+      - evidence/held-call-k3s/**
+      - lib/host-runtime.sh
+      - lib/tool-hold.sh
+      - lib/approver-mint.sh
+      - lib/preview-mint.sh
+      - manifests/15-policy-store.yaml
+      - manifests/20-console.yaml
+      - manifests/51-typryx.yaml
+      - typed/mode.sh
+      - traces/**
       - .github/workflows/per-agent-keys.yml
   workflow_dispatch:
 
@@ -189,4 +212,42 @@ jobs:
             ${{ runner.temp }}/output-old-map.txt
             ${{ runner.temp }}/output-upgrade.txt
             ${{ runner.temp }}/output-gate-old-tree.txt
+          if-no-files-found: ignore
+
+  held-call:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: k3s on this runner, the version install.sh pins, from the verified install script
+        run: ./evidence/per-agent-keys-k3s/k3s-up.sh
+
+      - name: a held call, approved by a person who saw it and passed once, and the trace the console reads
+        run: |
+          set -o pipefail
+          ./evidence/held-call-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output-held-call.txt"
+
+      - name: what the cluster held, when the run failed
+        if: failure()
+        run: |
+          kubectl -n agent-stack get pods,pvc,configmaps -o wide || true
+          sudo dmesg | grep -iE 'oom|killed process|segfault|apparmor="DENIED"' | tail -20 || true
+          free -m; df -h /
+          for p in $(kubectl -n agent-stack get pods -o name); do
+            echo "== $p"
+            kubectl -n agent-stack logs "$p" --all-containers --prefix --tail=400 || true
+            kubectl -n agent-stack logs "$p" --all-containers --prefix --previous --tail=200 2>/dev/null || true
+          done >"$RUNNER_TEMP/logs-held-call.txt" 2>&1
+          kubectl -n agent-stack get events --sort-by=.lastTimestamp | tail -40 || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: held-call-k3s-output
+          path: |
+            ${{ runner.temp }}/output-held-call.txt
+            ${{ runner.temp }}/logs-held-call.txt
           if-no-files-found: ignore

@@ -1,12 +1,9 @@
 {
-  "comment": "CLAUDE.md invariant 79. The engines inside the console image the manifests pin, as its labels say. Read with: docker buildx imagetools inspect <image> --format '{{json .Image}}' (linux/amd64 and linux/arm64), 2026-12-29. scripts/console-engines-are-the-stacks.sh holds this file to the manifests and, live, to the image's own labels.",
-  "image": "ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3",
+  "comment": "CLAUDE.md invariant 79. The engines inside the console image the manifests pin, as its labels say. Read with: docker buildx imagetools inspect <image> --format '{{json .Image}}' (linux/amd64 and linux/arm64), 2026-12-30. scripts/console-engines-are-the-stacks.sh holds this file to the manifests and, live, to the image's own labels.",
+  "image": "ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7",
   "engines": {
-    "wardryx": "v2.10.1@sha256:74d1eb337b97991b967e3eaaa2f479470b7e42059ce9e6f2507421c2239ef8c7",
-    "tokenfuse": "v1.37.0@sha256:ce2f92c6f630f5673921a3bec2f4cd52615429cdb8ead29e10b5cce949d1978e"
+    "wardryx": "v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5",
+    "tokenfuse": "v1.38.0@sha256:7d2a55ed1608fa6f6a3bcf5aff21315105bf1fef3a8dcd4042034a340009ffcd"
   },
-  "lag": {
-    "wardryx": "The console's policy replay runs wardryx v2.10.1 while the policy plane runs v2.11.0. 2.11.0 changes how a grant reaches the agent (kept by the plane and applied on a repeat); its replay package is the same as in 2.10.1. A genaryx release built with wardryx v2.11.0 closes it.",
-    "tokenfuse": "The console's budget backtest runs tokenfuse v1.37.0 while the gateway runs v1.38.0. 1.37.0 reads the traces 1.38.0 writes and does not see the four new columns. A genaryx release built with tokenfuse v1.38.0 closes it."
-  }
+  "lag": {}
 }

@@ -233,11 +233,16 @@ for site in ("cloud", "wardryx"):
             if mname not in matchers:
                 errors.append(f"{site}: 'handle @{mname}' references a matcher that was never defined")
                 continue
-            rp = re.search(r"^\s*reverse_proxy\s+(\S+)\s*$", c, re.M)
+            rp = re.search(r"^\s*reverse_proxy\s+(\S+)\s*\{?\s*$", c, re.M)
             target = rp.group(1) if rp else None
             method, paths = matchers[mname]
             if target != EXPECTED_BACKEND[site]:
                 errors.append(f"{site}: '@{mname}' proxies to {target!r}, expected {EXPECTED_BACKEND[site]!r}")
+            # tokenfuse-cloud ends a connection idle for 75 s from 1.39.0 on, and Caddy keeps one for two minutes unless told
+            # otherwise: a site's POST sent on a connection just closed is a 502.
+            idle = re.search(r"^\s*keepalive\s+(\d+)s\s*$", c, re.M)
+            if target == "tokenfuse-cloud:8080" and not (idle and int(idle.group(1)) <= 60):
+                errors.append(f"{site}: '@{mname}' keeps idle connections to tokenfuse-cloud longer than 60 s")
             for p in paths:
                 routed.add((method, p))
 

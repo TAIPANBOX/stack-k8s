@@ -117,6 +117,8 @@ step "every scenario is bound to a check that exists (invariant 92)" "./scripts/
 step "a piped deploy runs only a release tree cosign verified (invariant 94)" "./scripts/piped-tree-is-verified.sh"
 step "no script names a file in advance in a shared directory (invariant 111)" "./scripts/node-files-are-private.sh"
 step "security-tests.sh reads a real ALLOW and a real DENY from the policy plane (invariant 112)" "./scripts/policy-probe-gets-its-verdicts.sh"
+step "the console reads the gateway's call trace read only and names it only when it is there (invariant 113)" "./scripts/console-reads-the-gateway-trace.sh"
+step "the walk of a held call stops at every step that could be wrong (invariant 114)" "./scripts/a-held-call-passes-once.sh"
 step "hub/add-site.sh reads a digest-pinned tokenfuse-cloud image" "./scripts/hub-add-site-reads-the-pinned-image.sh"
 step "the console approver key is minted once and wardryx verifies with it (invariant 67)" "./scripts/approver-key-is-minted.sh"
 step "the console preview key is minted once and wardryx seals to its public half (invariant 91)" "./scripts/preview-key-is-minted.sh"

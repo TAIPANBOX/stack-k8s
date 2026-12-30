@@ -47,6 +47,12 @@ Feature: every node can run the stack on the current Ubuntu kernel
     # -> gates-have-teeth.sh "nodes-fit-the-current-kernel: the agents get no settings"
     # -> gates-have-teeth.sh "nodes-fit-the-current-kernel: the settings come after the first k3s install"
 
+  Scenario: the k3s of our own runs
+    Given a CI job starts k3s on a runner with Ubuntu 26.04
+    When its node is not given the settings before k3s
+    Then nodes-fit-the-current-kernel.sh fails
+    # -> gates-have-teeth.sh "nodes-fit-the-current-kernel: the k3s of our own runs gets no settings"
+
   Scenario: a reworded comment
     Given the profile's comments say why each rule is there
     When a comment is reworded

@@ -68,6 +68,11 @@ Feature: a site reaches the hub over one narrow public door, and nothing else is
     Then hub-entry-is-narrow.sh still passes, because it judges the routes, not the prose beside them
     # -> gates-have-teeth.sh "hub-entry-is-narrow: a comment line in the Caddyfile is not a fault"
 
+  Scenario: the Cloud closes a connection nobody uses
+    Given the Cloud ends an idle connection after 75 seconds
+    Then the entry lets go of it first
+    # -> gates-have-teeth.sh "hub-entry-is-narrow: a connection to the Cloud is kept longer than the Cloud keeps it"
+
   Scenario: the file is removed
     Given manifests/53-hub-entry.yaml is the one subject this gate reads
     When the file is removed entirely

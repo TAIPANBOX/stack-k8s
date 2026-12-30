@@ -415,7 +415,7 @@ run_case "agent-keys: the name none inside a list is accepted" fail \
 # with nothing noticing. Same fault, same gate, the other file it now reads.
 run_case "pinned-images: a tag that moves, planted in security-tests.sh" fail \
 	'./scripts/pinned-images.sh' \
-	"$(py 'edit("security-tests.sh", "image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3", "image: ghcr.io/taipanbox/genaryx:latest")')" \
+	"$(py 'edit("security-tests.sh", "image: ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7", "image: ghcr.io/taipanbox/genaryx:latest")')" \
 	"moves: a pod can come back different"
 
 # The default apply set must not publish anything to the world, and must not
@@ -1157,6 +1157,10 @@ run_case "hub-entry-is-narrow: a route is added" fail \
 # gateway needs; dropping it silently brings back the 2026-10-05 defect (a
 # site that restarts counts its runs' spend from zero), so its absence fails
 # the gate rather than reading as "narrower is fine".
+run_case "hub-entry-is-narrow: a connection to the Cloud is kept longer than the Cloud keeps it" fail \
+	'./scripts/hub-entry-is-narrow.sh' \
+	"$(py 's = open("manifests/53-hub-entry.yaml").read(); assert s.count("keepalive 60s") == 2; open("manifests/53-hub-entry.yaml", "w").write(s.replace("keepalive 60s", "keepalive 120s", 1))')" \
+	"longer than 60 s"
 run_case "hub-entry-is-narrow: the site run-spend route is dropped" fail \
 	'./scripts/hub-entry-is-narrow.sh' \
 	"$(py 'edit("manifests/53-hub-entry.yaml",
@@ -2546,8 +2550,8 @@ run_case "temp: the console's temp is mounted read-only" fail \
 
 run_case "temp: no container left that needs a temp" fail \
 	'./scripts/read-only-root-has-a-temp.sh' \
-	"$(py 'edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.13.0", "image: registry.invalid/costcrew:v0.6.0")
-edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.13.0", "image: registry.invalid/costcrew:v0.6.0")')" \
+	"$(py 'edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.14.0", "image: registry.invalid/costcrew:v0.6.0")
+edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.14.0", "image: registry.invalid/costcrew:v0.6.0")')" \
 	"measured NOTHING"
 
 run_case "temp: TMPDIR inside the data volume instead of a /tmp mount" pass \
@@ -3438,6 +3442,11 @@ run_case "nodes-fit-the-current-kernel: the settings come after the first k3s in
 edit("install.sh", "  put_graceful_shutdown \"$n\"\n", "  put_graceful_shutdown \"$n\"\n  host_runtime_script | sh_ \"$n\" \"sh -s\" || die \"late\"\n")')" \
 	"runs after the first k3s install"
 
+run_case "nodes-fit-the-current-kernel: the k3s of our own runs gets no settings" fail \
+	'./scripts/nodes-fit-the-current-kernel.sh' \
+	"$(py 'edit("evidence/per-agent-keys-k3s/k3s-up.sh", "host_runtime_script | sudo sh -s || die", ": || die")')" \
+	"does not give its node the host settings before k3s"
+
 run_case "nodes-fit-the-current-kernel: no library is left to judge" fail \
 	'./scripts/nodes-fit-the-current-kernel.sh' \
 	"$(py 'import os
@@ -4102,7 +4111,7 @@ run_case "verified-images: up.sh keeps the old console policy" fail \
 	"does not remove taipanbox-console"
 run_case "verified-images: a TAIPANBOX image carries a tag only" fail \
 	'./scripts/verified-images-are-enforced.sh' \
-	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3", "image: ghcr.io/taipanbox/genaryx:v0.2.0")')" \
+	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7", "image: ghcr.io/taipanbox/genaryx:v0.3.0")')" \
 	"image not pinned by digest"
 run_case "verified-images: an upstream image nobody allowed" fail \
 	'./scripts/verified-images-are-enforced.sh' \
@@ -4547,7 +4556,7 @@ run_case "approver: wardryx reads the JWK set from another file" fail \
 	"but the JWK set is mounted at"
 run_case "approver: the console is left on v1.1.48 while wardryx reads the JWK set" fail \
 	'./scripts/approver-key-is-minted.sh' \
-	"$(py 'edit("manifests/20-console.yaml", "ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3", "ghcr.io/taipanbox/genaryx-console:v1.1.48@sha256:311625121ba911746aa9a52b9fac7ae1a4730a89546636c86d6543214ea5dd07")')" \
+	"$(py 'edit("manifests/20-console.yaml", "ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7", "ghcr.io/taipanbox/genaryx-console:v1.1.48@sha256:311625121ba911746aa9a52b9fac7ae1a4730a89546636c86d6543214ea5dd07")')" \
 	"every approval would be refused"
 run_case "approver: a TODO is left in place after the wiring" fail \
 	'./scripts/approver-key-is-minted.sh' \
@@ -4745,17 +4754,17 @@ run_case "workflow-checkouts: another repository checked out at a full commit (m
 run_case "console-engines: the stack moves wardryx and the console's stays behind, with no lag recorded" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); del d["lag"]["wardryx"]; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = "v2.10.1@sha256:" + "0" * 64; d["lag"].pop("wardryx", None); open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"gives no reason under lag"
 run_case "console-engines: the tokenfuse lag loses its reason" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["lag"]["tokenfuse"] = " "; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["tokenfuse"] = "v1.37.0@sha256:" + "0" * 64; d["lag"]["tokenfuse"] = " "; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"gives no reason under lag"
 run_case "console-engines: a lag is recorded for an engine that matches" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = "v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["lag"]["wardryx"] = "an old reason"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4763,11 +4772,11 @@ run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	"name 2 references for ghcr.io/taipanbox/tokenfuse"
 run_case "console-engines: one console reference moves alone" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1", "ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf2")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a6647", "ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a6648")')" \
 	"but images/console-engines.json records"
 run_case "console-engines: the console goes back to genaryx-console in one manifest" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.2.0@", "image: ghcr.io/taipanbox/genaryx-console:v0.1.0@")')" \
+	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.3.0@", "image: ghcr.io/taipanbox/genaryx-console:v0.1.0@")')" \
 	"but images/console-engines.json records"
 run_case "console-engines: the record of the engines is taken away (measured nothing)" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4777,12 +4786,12 @@ os.remove("images/console-engines.json")')" \
 run_case "console-engines: the file records a wardryx the image does not carry, and the stack runs it too" fail \
 	'./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("74d1eb33", "74d1eb34"); open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("5d15ceb8", "5d15ceb9"); open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"its label dev.taipanbox.engine.wardryx is"
 run_case "console-engines: the lag reason reworded (must pass)" pass \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["lag"]["tokenfuse"] = d["lag"]["tokenfuse"].replace("closes it", "would close it"); open("images/console-engines.json", "w").write(json.dumps(d))')"
+d = json.load(open("images/console-engines.json")); d["engines"]["tokenfuse"] = "v1.37.0@sha256:" + "0" * 64; d["lag"]["tokenfuse"] = "a reason in other words"; open("images/console-engines.json", "w").write(json.dumps(d))')"
 
 # Every image this repository builds from is pinned whole (CLAUDE.md invariant 80).
 run_case "base-images: a moving tag comes back on the runtime base" fail \
@@ -6984,6 +6993,118 @@ run_case "policy-probe: check 11b is gone (measured nothing)" fail \
 	"$PPV" \
 	"$(py 'edit("security-tests.sh", "head_ \"11b.", "head_ \"11x.")')" \
 	"measured NOTHING"
+
+HCO='./scripts/a-held-call-passes-once.sh'
+
+run_case "a-held-call-passes-once: the walk stops looking at the second repeat" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "if held(\"2+2\", \"one approval opened the call twice\") == first:", "if False:")')" \
+	"B. opens-twice: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk never repeats the approved call" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "if call(\"2+2\")[0] != \"passed\":", "if False:")')" \
+	"B. repeat-held: the walk"
+
+run_case "a-held-call-passes-once: the walk does not try other arguments" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "if held(\"3+1\", \"the grant opened a call with other arguments\") == first:", "if False:")')" \
+	"B. opens-others: the walk"
+
+run_case "a-held-call-passes-once: the walk does not try a bare key" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "refused(decide(first), \"approver_statement_required\", \"an admin key alone decided a held call\")", "pass")')" \
+	"B. key-approves: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk does not try an unread call" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "refused(decide(first, statement(first, seen[\"tool_call_digest\"], \"none\")), \"approver_statement_mismatch\",\n        \"a person who was not shown the arguments approved the call\")", "pass")')" \
+	"B. unread-approved: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk does not try a call too long to show" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "refused(decide(long_call, statement(long_call, unseen[\"tool_call_digest\"], \"none\")), \"preview_required\",\n        \"a call whose arguments are too long to be shown was approved\")", "pass")')" \
+	"B. long-approved: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk signs a statement wardryx would refuse" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "\"typ\": \"approver-statement+jwt\"", "\"typ\": \"JWT\"")')" \
+	"A. the walk does not end OK"
+
+run_case "a-held-call-passes-once: the walk prints the statement" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "status, answer = decide(first, statement(first, seen[\"tool_call_digest\"], seen[\"pvd\"]))\n", "status, answer = decide(first, statement(first, seen[\"tool_call_digest\"], seen[\"pvd\"]))\nprint(answer)\n")')" \
+	"prints a key, a token or a statement"
+
+run_case "a-held-call-passes-once: the workflow stops walking the path" fail \
+	"$HCO" \
+	"$(py 'edit(".github/workflows/per-agent-keys.yml", "          ./evidence/held-call-k3s/run.sh 2>&1", "          true 2>&1")')" \
+	"does not run evidence/held-call-k3s/run.sh"
+
+run_case "a-held-call-passes-once: the floor changes and nobody walks the path" fail \
+	"$HCO" \
+	"$(py 'p = ".github/workflows/per-agent-keys.yml"; s = open(p).read(); a = "      - lib/tool-hold.sh\n"; assert s.count(a) == 2; open(p, "w").write(s.replace(a, "", 1))')" \
+	"does not run on a change of lib/tool-hold.sh"
+
+run_case "a-held-call-passes-once: the run no longer looks for a provider in what it applies" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/run.sh", "then stop \"an object of this run names a provider\"; fi", "then :; fi")')" \
+	"does not look for a provider"
+
+run_case "a-held-call-passes-once: the run walks a cluster whose floor asks for nothing" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/run.sh", "stop \"the floor of a new cluster does not ask for the argument preview\"", "true")')" \
+	"walks without the floor"
+
+run_case "a-held-call-passes-once: the document forgets that the pass is one" fail \
+	"$HCO" \
+	"$(py 'edit("docs/running.md", "passes once", "passes")')" \
+	"does not say: passes once"
+
+run_case "a-held-call-passes-once: the walk is gone (measured nothing)" fail \
+	"$HCO" \
+	"$(py 'import os
+os.remove("evidence/held-call-k3s/held-call.py")')" \
+	"measured NOTHING"
+
+run_case "a-held-call-passes-once: a comment in the walk is reworded (must pass)" pass \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "# DER: SEQUENCE", "# In DER, SEQUENCE")')"
+
+# The console reads the gateway's call trace (CLAUDE.md invariant 113). The braces in the py bodies are \x7b and \x7d.
+CRT=./scripts/console-reads-the-gateway-trace.sh
+run_case "console-trace: the console can write in the gateway's trace" fail \
+	"$CRT" \
+	"$(py 'edit("manifests/20-console.yaml", "mountPath: /var/lib/stack/traces, readOnly: true", "mountPath: /var/lib/stack/traces")')" \
+	"does not mount traces read only"
+run_case "console-trace: the console names a directory nothing fills" fail \
+	"$CRT" \
+	"$(py 'edit("manifests/20-console.yaml", "name: TOKENFUSE_DATA_DIR, value: \"\"", "name: TOKENFUSE_DATA_DIR, value: \"/var/lib/stack/traces/gateway\"")')" \
+	"is not declared empty"
+run_case "console-trace: the gateway gets a price book and the console does not" fail \
+	"$CRT" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DATA_DIR, value: \"/var/lib/stack/traces/gateway\" \x7d\n", "            - \x7b name: TOKENFUSE_DATA_DIR, value: \"/var/lib/stack/traces/gateway\" \x7d\n            - \x7b name: TOKENFUSE_PRICE_BOOK, value: \"/etc/book.json\" \x7d\n")')" \
+	"TOKENFUSE_PRICE_BOOK is not the gateway"
+run_case "console-trace: the console joins a claim that is one node's" fail \
+	"$CRT" \
+	"$(py 'edit("traces/up.sh", "  *\" ReadWriteMany \"*) ;;", "  *) ;;")')" \
+	"the console is put on a claim that is one node"
+run_case "console-trace: a new claim is one node's although stack-rwx is there" fail \
+	"$CRT" \
+	"$(py 'edit("traces/up.sh", "MODE=ReadWriteMany", "MODE=ReadWriteOnce")')" \
+	"is not ReadWriteMany"
+run_case "console-trace: down.sh deletes a claim the console holds" fail \
+	"$CRT" \
+	"$(py 'edit("traces/down.sh", "if k get deployment genaryx-console", "if false && k get deployment genaryx-console")')" \
+	"does not put back the console, then the gateway"
+run_case "console-trace: traces/up.sh is gone (measured nothing)" fail \
+	"$CRT" \
+	"$(py 'import os
+os.remove("traces/up.sh")')" \
+	"MEASURED NOTHING"
+run_case "console-trace: a comment above the settings is reworded (must pass)" pass \
+	"$CRT" \
+	"$(py 'edit("manifests/20-console.yaml", "Empty is \"not configured\", and the console says so", "Empty means not configured, and the console says so")')"
 
 # The hub's host and the Cloud's version are read as what they are, not as text for a file or a program.
 HAS=./scripts/hub-add-site-reads-the-pinned-image.sh

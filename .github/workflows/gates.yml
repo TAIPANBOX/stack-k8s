@@ -509,6 +509,10 @@ jobs:
         run: ./scripts/node-files-are-private.sh
       - name: security-tests.sh reads a real ALLOW and a real DENY from the policy plane (invariant 112)
         run: ./scripts/policy-probe-gets-its-verdicts.sh
+      - name: the console reads the gateway's call trace read only and names it only when it is there (invariant 113)
+        run: ./scripts/console-reads-the-gateway-trace.sh
+      - name: the walk of a held call stops at every step that could be wrong (invariant 114)
+        run: ./scripts/a-held-call-passes-once.sh
 
       # Added 2026-10-19. hub/add-site.sh reads the Cloud's version from a name:tag@sha256 reference, the form
       # the manifests pin. v1.5.3 read the digest as the tag and refused every pinned install.

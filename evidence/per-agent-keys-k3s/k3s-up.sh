@@ -8,6 +8,10 @@ v="$(sed -n 's/^K3S_VERSION="${K3S_VERSION:-\(v[^}]*\)}".*/\1/p' install.sh)"
 [ -n "$v" ] || { echo "install.sh pins no k3s version"; exit 1; }
 die() { echo "!! $*" >&2; exit 1; }
 . lib/verified-fetch.sh
+. lib/host-runtime.sh
+# As the installers do on every node, and before k3s (CLAUDE.md invariant 98): on this kernel containerd's own profile denies a
+# container's processes a signal to each other, and Postgres never leaves recovery (GOTCHAS 169).
+host_runtime_script | sudo sh -s || die "the kernel 7.0 host settings failed on this runner: read the line above"
 vf_init
 f="$(vf_file K3S_INSTALL_SHA256 "the k3s install script" "$v" "https://raw.githubusercontent.com/k3s-io/k3s/${v//+/%2B}/install.sh")"
 t="$(mktemp)"

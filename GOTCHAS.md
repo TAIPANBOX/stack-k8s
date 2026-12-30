@@ -4978,7 +4978,11 @@ embeds k3s-io/containerd v2.3.2-k3s2.
 #14487 before k3s starts, from `lib/host-runtime.sh`, and keeps it in `/etc/apparmor.d/stack-cri-containerd`, where
 apparmor.service loads it on every boot. Each node first loads the profile as containerd ships it under a probe name and
 signals a child from an unprivileged process in it, then does the same in the fixed profile, and the install stops if that is
-still denied. Not `Unconfined` and not the sysctl: both drop confinement that the fix keeps. Once a k3s release ships a
+still denied. Not `Unconfined` and not the sysctl: both drop confinement that the fix keeps. A cluster these installers did not make
+needs the same on every node before `deploy.sh`; no manifest can give it. From this repository, as root on the node:
+`bash -c '. lib/host-runtime.sh; host_runtime_script' | sudo sh -s`, and then delete the pod `policy-db-0` if it is already stuck
+in recovery. The k3s of this repository's own CI runs had not been given it, and `policy-db` hung there in the same way on
+2026-12-30 (kernel `7.0.0-1024-azure`); `evidence/per-agent-keys-k3s/k3s-up.sh` gives it now. Once a k3s release ships a
 containerd with #14487, the host copy is the profile containerd would load itself and can be removed.
 
 ## 170. A Linux 7.0 NFS client gets EREMOTEIO listing a Longhorn v1.7.2 RWX volume, because ganesha answers its directory delegation request with OP_ILLEGAL
