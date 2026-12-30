@@ -258,17 +258,20 @@ if [ "${FIRST_DEVICE:-1}" = "1" ]; then
   # umask in a subshell, not chmod afterwards. This file carries the device's
   # private key from the moment the first byte lands, and a chmod after the
   # redirect leaves it world-readable for however long the write takes.
+  ISSUE_LOG="$(mktemp "${TMPDIR:-/tmp}/issue-device.XXXXXX")" || die "could not make a temporary file"
+  # The QR in it is the device's private key, so it goes on every way out.
+  trap 'rm -f "$ISSUE_LOG"' EXIT
   if ( umask 077
        kubectl -n "$SRC_NS" exec "$POD" -c console -- \
-         genaryx-web issue-device "$QR_COLOR" > "$CONF_OUT.tmp" 2>/tmp/issue-device.$$ ); then
+         genaryx-web issue-device "$QR_COLOR" > "$CONF_OUT.tmp" 2>"$ISSUE_LOG" ); then
     mv "$CONF_OUT.tmp" "$CONF_OUT"
-    cat /tmp/issue-device.$$ >&2
-    rm -f /tmp/issue-device.$$
+    cat "$ISSUE_LOG" >&2
+    rm -f "$ISSUE_LOG"
     echo "   saved to $CONF_OUT (mode 0600)"
   else
     rm -f "$CONF_OUT.tmp"
-    sed 's/^/   /' /tmp/issue-device.$$ >&2
-    rm -f /tmp/issue-device.$$
+    sed 's/^/   /' "$ISSUE_LOG" >&2
+    rm -f "$ISSUE_LOG"
     die "could not issue the first device. The tunnel is up and the console can
    reach it, so this is the issuance itself: check the console's log."
   fi

@@ -21,6 +21,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 NS="${NS:-agent-stack}"
+. "$HERE/host-name.sh"
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die()  { printf '\n!! %s\n' "$*" >&2; exit 1; }
@@ -65,14 +66,16 @@ case "$LAST" in
 esac
 case "$TAG" in
   v*) VER="${TAG#v}" ;;
-  *) die "tokenfuse-cloud's image ($IMAGE) has no vX.Y.Z tag this script can read" ;;
+  *) VER="" ;;
 esac
+[[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+  || die "tokenfuse-cloud's image ($IMAGE) has no vX.Y.Z tag this script can read"
 python3 -c "
 import sys
 want = (1, 2, 0)
-got = tuple(int(p) for p in '$VER'.split('.')[:3])
+got = tuple(int(p) for p in sys.argv[1].split('.'))
 sys.exit(0 if got >= want else 1)
-" || die "tokenfuse-cloud is running $TAG, older than v1.2.0.
+" "$VER" || die "tokenfuse-cloud is running $TAG, older than v1.2.0.
    A Cloud older than that rejects a 4-segment key (org:role:site) and has no
    ingest role, so a site key minted against it would not work as intended.
    Pin manifests/10-planes.yaml to tokenfuse-control-plane:v1.2.0 or newer,
@@ -84,6 +87,8 @@ HUB_HOST="$(kubectl -n "$NS" get configmap stack-hub-entry -o jsonpath='{.data.h
 if [ -z "$HUB_HOST" ] || [ "$HUB_HOST" = "unset.invalid" ]; then
   die "the hub has no public address yet. Run ./hub/up.sh first."
 fi
+hub_host_ok "$HUB_HOST" \
+  || die "the hub's host in ConfigMap stack-hub-entry is not a host name, so no key was minted. Run ./hub/up.sh --host NAME."
 
 # ---- base64, either flavour --------------------------------------------------
 # kubectl always stores Secret data as base64. GNU coreutils decodes with

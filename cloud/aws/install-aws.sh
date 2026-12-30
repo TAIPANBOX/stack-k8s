@@ -450,7 +450,7 @@ done
 say "Calico $CALICO_VERSION"
 vf_cat CALICO_SHA256 "Calico's tigera-operator.yaml" "$CALICO_VERSION" "https://raw.githubusercontent.com/projectcalico/calico/$CALICO_VERSION/manifests/tigera-operator.yaml" | k_ "create -f -" 2>/dev/null \
   || vf_cat CALICO_SHA256 "Calico's tigera-operator.yaml" "$CALICO_VERSION" "https://raw.githubusercontent.com/projectcalico/calico/$CALICO_VERSION/manifests/tigera-operator.yaml" | k_ "replace -f -"
-su_ "$FIRST" "tee /tmp/calico-installation.yaml >/dev/null" <<YAML
+calico_installation() { cat <<YAML
 apiVersion: operator.tigera.io/v1
 kind: Installation
 metadata:
@@ -470,8 +470,9 @@ metadata:
   name: default
 spec: {}
 YAML
+}
 for i in $(seq 1 30); do
-  k_ "apply -f /tmp/calico-installation.yaml" >/dev/null 2>&1 && break
+  calico_installation | k_ "apply -f -" >/dev/null 2>&1 && break
   sleep 5
 done
 say "waiting for Calico to make every node Ready"
@@ -571,7 +572,7 @@ fi
 k_ "get sc"
 
 say "stack-rwx StorageClass"
-su_ "$FIRST" "tee /tmp/stack-rwx.yaml >/dev/null" <<'YAML'
+k_ "apply -f -" <<'YAML'
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
@@ -585,13 +586,12 @@ parameters:
   staleReplicaTimeout: "30"
   fsType: "ext4"
 YAML
-k_ "apply -f /tmp/stack-rwx.yaml"
 
 # The policy store's class (CLAUDE.md invariant 43, GOTCHAS 129): one readable
 # replica on the store's own node, revision counter on, a failed replica kept
 # 48 h for salvage, Retain. Not the default class, which stays Longhorn's.
 say "stack-policy StorageClass"
-su_ "$FIRST" "tee /tmp/stack-policy.yaml >/dev/null" <<'YAML'
+k_ "apply -f -" <<'YAML'
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
@@ -607,7 +607,6 @@ parameters:
   staleReplicaTimeout: "2880"
   fsType: "ext4"
 YAML
-k_ "apply -f /tmp/stack-policy.yaml"
 
 # ---- [AWS] 4: the cloud controller ----------------------------------------
 # The largest genuine difference, and the one most likely to cost time.
@@ -632,7 +631,7 @@ if [ "$SKIP_CCM" = 0 ]; then
   [ -n "$VPC_ID" ] && [ -n "$SUBNET_ID" ] || die "could not read the VPC and subnet from the metadata service"
   echo "   vpc $VPC_ID  subnet $SUBNET_ID  zone $(az_of "$FIRST")  cluster $CLUSTER_NAME"
 
-  su_ "$FIRST" "tee /tmp/aws-ccm.yaml >/dev/null" <<YAML
+  k_ "apply -f -" <<YAML
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -772,7 +771,6 @@ spec:
           configMap:
             name: aws-cloud-config
 YAML
-  k_ "apply -f /tmp/aws-ccm.yaml"
   k_ "-n kube-system rollout status daemonset/aws-cloud-controller-manager --timeout=180s" || true
 
   # `rollout status` alone is a lie here, and it is worth being explicit about

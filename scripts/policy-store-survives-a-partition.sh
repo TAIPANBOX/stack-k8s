@@ -30,8 +30,8 @@
 #
 # B. Every tracked shell script outside scripts/ that applies Longhorn's
 #    deploy/longhorn.yaml (the same discovery as longhorn-releases-a-dead-node.sh).
-#    Each must write a StorageClass named stack-policy in a heredoc, apply that
-#    file, and carry the parameters below. It must not mark the class default.
+#    Each must feed a StorageClass named stack-policy to `k_ "apply -f -"` in a
+#    heredoc (no file on the node, invariant 111), with the parameters below. It must not mark the class default.
 #
 # C. No such installer patches Longhorn's auto-salvage setting to false.
 #
@@ -148,15 +148,8 @@ for f, lines in installers:
     if any("is-default-class" in l and "true" in l for l in block):
         failures.append(f"{f}: the {CLASS} class is marked as the default class, which moves every unnamed claim onto it")
 
-    m = re.search(r"/tmp/(" + re.escape(CLASS) + r"\.yaml)", lines[start])
-    if not m:
-        failures.append(f"{f}: the {CLASS} heredoc does not write to /tmp/{CLASS}.yaml")
-    else:
-        applied = [j for j in range(end + 1, len(lines))
-                   if "apply" in lines[j] and ("/tmp/" + m.group(1)) in lines[j]
-                   and not lines[j].lstrip().startswith("#")]
-        if not applied:
-            failures.append(f"{f}: nothing applies /tmp/{m.group(1)} after it is written")
+    if not re.match(r"""^\s*k_ "apply -f -" <<'YAML'$""", lines[start]):
+        failures.append(f"{f}: the {CLASS} heredoc is not applied: its line is not k_ \"apply -f -\" <<'YAML'")
 
 # ---- C: auto-salvage stays on ----------------------------------------------
 for f, lines in installers:

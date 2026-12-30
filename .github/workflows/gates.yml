@@ -505,6 +505,10 @@ jobs:
         run: ./scripts/piped-tree-is-verified.sh
       - name: a cut download and an unfinished signature check are tried again, within limits (invariants 87 and 94)
         run: ./scripts/downloads-are-retried.sh
+      - name: no script names a file in advance in a shared directory (invariant 111)
+        run: ./scripts/node-files-are-private.sh
+      - name: security-tests.sh reads a real ALLOW and a real DENY from the policy plane (invariant 112)
+        run: ./scripts/policy-probe-gets-its-verdicts.sh
 
       # Added 2026-10-19. hub/add-site.sh reads the Cloud's version from a name:tag@sha256 reference, the form
       # the manifests pin. v1.5.3 read the digest as the tag and refused every pinned install.

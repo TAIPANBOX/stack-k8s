@@ -7,7 +7,7 @@ name: closuree2e
 
 services:
   init-volumes:
-    image: busybox:1.36
+    image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
     user: "0:0"
     command:
       - sh
@@ -28,7 +28,7 @@ services:
   # line: the gateway cannot know whether it billed, so the call is retained
   # (tokenfuse invariant 50).
   stub:
-    image: busybox:1.36
+    image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
     command: ["sh", "-c", "while true; do sleep 3 | nc -l -p 8080 >/dev/null 2>&1; done"]
 
   tokenfuse-cloud:

@@ -36,6 +36,10 @@ done
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die()  { printf '\n!! %s\n' "$*" >&2; exit 1; }
 
+. "$HERE/host-name.sh"
+[ -z "$HOST" ] || hub_host_ok "$HOST" || die "--host takes a DNS name such as hub.example.com, and '$HOST' is not a host name. Nothing was applied."
+HOST="$(printf '%s' "$HOST" | tr '[:upper:]' '[:lower:]')"   # as Caddy logs it, and as the certificates are looked for
+
 command -v kubectl >/dev/null || die "kubectl not found"
 kubectl version -o json >/dev/null 2>&1 || die "no cluster: set KUBECONFIG"
 
@@ -67,8 +71,14 @@ if [ -n "$HOST" ]; then
   echo "   using --host $HOST; point its DNS at $ADDR yourself before"
   echo "   certificates can be issued for it"
 else
+  # Four numbers, not four labels: an AWS load balancer's host name has dots enough.
   case "$ADDR" in
-    *.*.*.*)
+    *[!0-9.]*) ADDR_IS=name ;;
+    *.*.*.*) ADDR_IS=ipv4 ;;
+    *) ADDR_IS=name ;;
+  esac
+  case "$ADDR_IS" in
+    ipv4)
       HOST="$(printf '%s' "$ADDR" | tr '.' '-').sslip.io"
       echo "   derived $HOST from the address, no DNS zone needed"
       ;;

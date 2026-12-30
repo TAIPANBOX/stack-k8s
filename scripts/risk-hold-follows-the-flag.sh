@@ -18,7 +18,7 @@
 #      ConfigMap wardryx-typed-hold. wardryx loads the file set once at start, so the optional source
 #      is what lets the hold exist only when the flag made it.
 #   2. `typed/mode.sh hold --typed-risk-signal` renders that ConfigMap with exactly one rule: target
-#      agent://*, hold_if_signal on action.risk_class, values drawn from the classes that hold
+#      "*", hold_if_signal on action.risk_class, values drawn from the classes that hold
 #      (destructive, external_send, financial; read_only and reversible_change are answers, not holds),
 #      min_probability 0.8, when_absent hold, and no key that could deny.
 #   3. `typed/mode.sh hold` WITHOUT the flag prints nothing, so no hold object exists unless asked.
@@ -117,8 +117,8 @@ else:
         rules = re.findall(r"^\s*- name: (\S+)\s*$", out, re.M)
         if len(rules) != 1:
             bad.append(f"{TYPED} hold with the flag renders {len(rules)} rule(s), expected exactly one")
-        if not re.search(r'target:\s*"?agent://\*"?\s*$', out, re.M):
-            bad.append(f"{TYPED} hold does not scope the rule to target agent://*")
+        if not re.search(r'target:\s*"\*"\s*$', out, re.M):
+            bad.append(f"{TYPED} hold does not put the rule on target \"*\", so an agent id with no agent:// scheme walks past it")
         if not re.search(r"name:\s*action\.risk_class\s*$", out, re.M):
             bad.append(f"{TYPED} hold does not read the signal action.risk_class")
         vals = re.search(r"values:\s*\[([^\]]*)\]", out)

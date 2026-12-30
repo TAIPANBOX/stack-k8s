@@ -239,9 +239,10 @@ data:
     # An agent whose error budget is spent has its calls put to a person (CLAUDE.md invariant 82). It
     # can add a hold and nothing else. No when_absent, on purpose: a file wardryx cannot believe holds
     # nobody, because this signal can only add a hold and a broken file must not stop every tool call.
-    # Narrow the target to the agents you mean, or delete the rule to measure and hold nobody.
+    # Narrow the target to the agents you mean, or delete the rule to measure and hold nobody. Every agent is
+    # "*": agent://* passes by an id with no agent:// scheme.
     - name: slo-burn-hold
-      target: "agent://*"
+      target: "*"
       hold_if_signal:
         name: slo_burn
         values: [exhausted, fast_burn]

@@ -200,7 +200,9 @@ if [ -n "$HCLOUD_TOKEN" ]; then
     echo "   could not detect your public address; set OPERATOR_IP=x.x.x.x and re-run"
   else
     echo "   your address, as the node sees it: $OPERATOR_IP"
-    sh_ "$FIRST" "cat > /tmp/fw.py" <<'PY'
+    # The program and the token are one stdin (CLAUDE.md invariant 111): the first line is the token, which `read`
+    # takes a byte at a time, and python3 reads the rest as its program. Nothing is written on the node.
+    fw_program() { cat <<'PY'
 import json, os, sys, urllib.request
 T = os.environ["HCLOUD_TOKEN"]; MY = sys.argv[1] + "/32"
 def api(path, payload=None, method="GET"):
@@ -248,7 +250,8 @@ else:
     print(f"   firewall {fw['id']} already covers all {len(servers)} node(s)")
 print(f"   everything inbound dropped except 22, 6443 and icmp from {MY}")
 PY
-    printf '%s\n' "$HCLOUD_TOKEN" | sh_ "$FIRST" "IFS= read -r HCLOUD_TOKEN; export HCLOUD_TOKEN; python3 /tmp/fw.py '$OPERATOR_IP' ${ALL_NODES[*]} && rm -f /tmp/fw.py"
+    }
+    { printf '%s\n' "$HCLOUD_TOKEN"; fw_program; } | sh_ "$FIRST" "IFS= read -r HCLOUD_TOKEN; export HCLOUD_TOKEN; exec python3 - '$OPERATOR_IP' ${ALL_NODES[*]}"
     echo "   NOTE: if your address changes, re-run this script or widen the rule, or you will be locked out."
   fi
 else
@@ -562,7 +565,7 @@ done
 say "Calico $CALICO_VERSION"
 vf_cat CALICO_SHA256 "Calico's tigera-operator.yaml" "$CALICO_VERSION" "https://raw.githubusercontent.com/projectcalico/calico/$CALICO_VERSION/manifests/tigera-operator.yaml" | k_ "create -f -" 2>/dev/null \
   || vf_cat CALICO_SHA256 "Calico's tigera-operator.yaml" "$CALICO_VERSION" "https://raw.githubusercontent.com/projectcalico/calico/$CALICO_VERSION/manifests/tigera-operator.yaml" | k_ "replace -f -"
-sh_ "$FIRST" "cat > /tmp/calico-installation.yaml" <<YAML
+calico_installation() { cat <<YAML
 apiVersion: operator.tigera.io/v1
 kind: Installation
 metadata:
@@ -582,8 +585,9 @@ metadata:
   name: default
 spec: {}
 YAML
+}
 for i in $(seq 1 30); do
-  k_ "apply -f /tmp/calico-installation.yaml" >/dev/null 2>&1 && break
+  calico_installation | k_ "apply -f -" >/dev/null 2>&1 && break
   sleep 5   # the operator's CRDs land a moment after the operator itself
 done
 say "waiting for Calico to make every node Ready"
@@ -693,7 +697,7 @@ k_ "get sc"
 # pod on one node. Retain, because the event log is the evidence trail: a
 # deleted claim should leave the data behind for an operator to look at.
 say "stack-rwx StorageClass"
-sh_ "$FIRST" "cat > /tmp/stack-rwx.yaml" <<'YAML'
+k_ "apply -f -" <<'YAML'
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
@@ -707,13 +711,12 @@ parameters:
   staleReplicaTimeout: "30"
   fsType: "ext4"
 YAML
-k_ "apply -f /tmp/stack-rwx.yaml"
 
 # The policy store's class (CLAUDE.md invariant 43, GOTCHAS 129): one readable
 # replica on the store's own node, revision counter on, a failed replica kept
 # 48 h for salvage, Retain. Not the default class, which stays Longhorn's.
 say "stack-policy StorageClass"
-sh_ "$FIRST" "cat > /tmp/stack-policy.yaml" <<'YAML'
+k_ "apply -f -" <<'YAML'
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
@@ -729,7 +732,6 @@ parameters:
   staleReplicaTimeout: "2880"
   fsType: "ext4"
 YAML
-k_ "apply -f /tmp/stack-policy.yaml"
 
 # ---- 6. the cloud controller, narrowed ------------------------------------
 # Only if a token was given. The CCM here does ONE job: turn a
@@ -742,7 +744,7 @@ if [ -n "$HCLOUD_TOKEN" ]; then
   secret_doc hcloud token="$HCLOUD_TOKEN" network="$NET_ID" \
     | sh_ "$FIRST" "/usr/local/bin/k3s kubectl -n kube-system apply -f -" >/dev/null
   vf_cat HCLOUD_CCM_SHA256 "hcloud-cloud-controller-manager's ccm-networks.yaml" "$CCM_VERSION" "https://github.com/hetznercloud/hcloud-cloud-controller-manager/releases/download/$CCM_VERSION/ccm-networks.yaml" | k_ "apply -f -"
-  sh_ "$FIRST" "cat > /tmp/ccm-args.yaml" <<'YAML'
+  k_ "-n kube-system patch deployment hcloud-cloud-controller-manager --patch-file /dev/stdin" <<'YAML'
 spec:
   # Recreate, and this is the whole reason the patch below can ever take
   # effect. The upstream manifest is applied first, so its pod starts with the
@@ -779,7 +781,6 @@ spec:
             # IPAM. Enabling them here is how you get a CCM that fights both.
             - "--controllers=service-lb-controller"
 YAML
-  k_ "-n kube-system patch deployment hcloud-cloud-controller-manager --patch-file /tmp/ccm-args.yaml"
   k_ "-n kube-system rollout status deployment/hcloud-cloud-controller-manager --timeout=120s"
 fi
 

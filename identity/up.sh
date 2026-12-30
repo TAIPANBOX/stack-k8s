@@ -87,6 +87,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+. "$ROOT/lib/try-again.sh" || exit 1
 NS="${NS:-agent-stack}"
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -252,7 +253,7 @@ identity_check() {
   [ -n "$img" ] || die "could not tell which gateway image to check the files with. $NOTHING"
   command -v docker >/dev/null 2>&1 \
     || die "docker is not on PATH. The gateway image reads the files in a throwaway container before anything changes, and this machine cannot start one. $NOTHING"
-  docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null 2>&1 \
+  docker image inspect "$img" >/dev/null 2>&1 || docker_pull "$img" \
     || die "could not pull $img to check the files with. $NOTHING"
   stage="$(mktemp -d "$SCRATCH/check.XXXXXX")" || die "could not make a staging directory"
   chmod 0755 "$stage"

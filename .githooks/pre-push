@@ -115,6 +115,8 @@ step "every scheduled drill can start, watches what it waits for, and runs once 
 step "the gateway's spend reaches the FinOps console (invariant 95)" "./scripts/costcrew-reads-the-gateway-spend.sh"
 step "every scenario is bound to a check that exists (invariant 92)" "./scripts/features-are-bound.sh"
 step "a piped deploy runs only a release tree cosign verified (invariant 94)" "./scripts/piped-tree-is-verified.sh"
+step "no script names a file in advance in a shared directory (invariant 111)" "./scripts/node-files-are-private.sh"
+step "security-tests.sh reads a real ALLOW and a real DENY from the policy plane (invariant 112)" "./scripts/policy-probe-gets-its-verdicts.sh"
 step "hub/add-site.sh reads a digest-pinned tokenfuse-cloud image" "./scripts/hub-add-site-reads-the-pinned-image.sh"
 step "the console approver key is minted once and wardryx verifies with it (invariant 67)" "./scripts/approver-key-is-minted.sh"
 step "the console preview key is minted once and wardryx seals to its public half (invariant 91)" "./scripts/preview-key-is-minted.sh"

@@ -55,7 +55,8 @@ retain() { # run id -> makes one call the stub abandons
     -d '{"model":"claude-haiku-4-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}'
 }
 
-bus_types() { docker run --rm -v closuree2e_events:/e:ro busybox:1.36 cat /e/tokenfuse.ndjson 2>/dev/null | jq -r --arg t "$1" 'select(.type == $t) | "\(.run_id) \(.agent_id) \(.severity)"'; }
+BUSYBOX="$(sed -nE 's/^ +image: (busybox@sha256:[0-9a-f]{64})$/\1/p' compose.yaml | sed -n 1p)"
+bus_types() { docker run --rm -v closuree2e_events:/e:ro "$BUSYBOX" cat /e/tokenfuse.ndjson 2>/dev/null | jq -r --arg t "$1" 'select(.type == $t) | "\(.run_id) \(.agent_id) \(.severity)"'; }
 bus_count() { bus_types "$1" | grep -c . || true; }
 # The bearer goes to curl on stdin (CLAUDE.md invariant 60), never on its command line.
 gw_retained() { printf 'header = "authorization: Bearer %s"\n' "$GATEWAY_ADMIN" | curl -fsS -m10 --config - "$GW/v1/retained"; }

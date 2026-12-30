@@ -6,6 +6,8 @@
 # manifests/*.yaml only, which is exactly why four probe pods there sat on
 # ghcr.io/taipanbox/genaryx-console:v0.1.1 after the manifests moved to
 # v0.1.2 with nothing noticing.
+# And `evidence/closure-e2e/compose.yaml`, whose busybox was a tag until 1.29.0: a run recorded as
+# evidence has to be the same run when somebody repeats it.
 #
 # The failure this refuses is quiet by construction: a pod that comes back
 # different after a restart nobody ran. `:latest` and `:main` move under the
@@ -24,7 +26,7 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.."
 
-IMAGE_SOURCES=(manifests/*.yaml security-tests.sh)
+IMAGE_SOURCES=(manifests/*.yaml security-tests.sh evidence/closure-e2e/compose.yaml)
 
 fail=0
 note() { printf '  \033[33mnote\033[0m %s\n' "$*"; }
@@ -44,10 +46,13 @@ while IFS= read -r line; do
   img="$(printf '%s' "$img" | tr -d ' "')"
   [ -n "$img" ] || continue
   count=$((count+1))
+  # ${NAME:-default} is judged by its default; a bare ${NAME} is what the run was told to use, and it says so.
+  case "$img" in '${'*':-'*'}') img="${img#*:-}"; img="${img%\}}" ;; esac
   case "$img" in
     *@sha256:*)               ;;
     ghcr.io/*:v[0-9]*)        ;;
     stack/*:dev)              ;;
+    '${'[A-Z]*'}')            ;;
     *:latest|*:main|*:master) bad "$img moves: a pod can come back different without a rollout" ;;
     *)
       hit=0

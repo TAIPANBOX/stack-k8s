@@ -343,7 +343,7 @@ PY_IMAGE = "python:3.12-alpine@sha256:e064671ca452259bab50e8e2c7bd896e39e9a343bb
 if TF != GW:
     fail(f"B: the broker runs {TF} and the gateway {GW}; they are one binary and one pin")
 for img in (TF, WX, BB, PY_IMAGE) + ((mimage,) if can_drill else ()):
-    if not img or (sh("docker", "image", "inspect", img).returncode != 0 and sh("docker", "pull", "-q", img).returncode != 0):
+    if not img or (sh("docker", "image", "inspect", img).returncode != 0 and sh("bash", "-c", '. lib/try-again.sh && docker_pull "$1"', "_", img).returncode != 0):
         print(f"FAIL: could not pull {img}, so the drills were not run and this measured NOTHING.")
         sys.exit(1)
 

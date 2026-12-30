@@ -139,7 +139,7 @@ if bad:
 older = re.sub(r"# An agent whose error budget.*?(?=# The allow-list rehearsal)", "", starter, flags=re.S)
 if sums(older) != "69d8f07b2b97f4c44c15100ed75858bc4e45191efc467acc0be8350e2f7346b3":
     print("FAIL: the starter without slo-burn-hold is not the older starter any more, so this measured NOTHING."); sys.exit(1)
-edited = starter.replace('target: "agent://*"', 'target: "agent://acme.example/support/*"', 1)
+edited = starter.replace('target: "*"', 'target: "agent://acme.example/support/*"', 1)
 gone = re.sub(r"^- name: mockryx-allow-list.*\n", "", edited, flags=re.M)
 if edited == starter or gone == edited:
     print("FAIL: the edits the operator makes in this test changed no line, so this measured NOTHING."); sys.exit(1)
@@ -158,6 +158,9 @@ cm("ours-blank-line-added", starter + "\n", starter)
 cm("older", older, older)
 cm("rule-deleted", older, starter)
 cm("edited", gone, starter)
+old = starter.replace('- name: slo-burn-hold\n  target: "*"\n', '- name: slo-burn-hold\n  target: "agent://*"\n') + "- target: agent://* # all of them\n  name: 'mine'\n  deny_tool: [x]\n"
+assert len(re.findall(r"^[- ]+target: \"?agent://\*", old, re.M)) == 2, "the starter's slo-burn-hold was not found"
+cm("schemeless", old, starter)
 cm("edited-and-applied", gone, gone)
 cm("no-annotation", older, None)
 cm("emptied", "", starter)
@@ -220,6 +223,9 @@ judge garbage stopped
 out="$(lib "$scratch/edited.json" policy_kept_guard)"
 grep -q "no line '- name:' for mockryx-allow-list," <<<"$out" || fail "C: the run does not say which rule of the starter the operator's file lacks: $out"
 grep -q 'security-tests.sh asks for' <<<"$out" || fail "C: the run does not say which check is red without the starter's rules"
+grep -q 'target agent://\*' <<<"$out" && fail "C: a kept file with no rule on agent://* is told that it has one: $out"
+out="$(lib "$scratch/schemeless.json" policy_kept_guard)"
+[ "$(grep -c 'slo-burn-hold, mine target agent://\*, which an agent id with no agent:// scheme passes by' <<<"$out")" = 1 ] || fail "C: a kept file whose rules pass by an id with no scheme does not get one line that names them: $out"
 for how in 'policy_kept_guard >/dev/null' policy_in_force; do
   asked="$(LIBQ="$how" lib "$scratch/edited.json" 'k_() { case "$*" in *jsonpath=*) python3 -c "import json, sys; sys.stdout.write(json.load(open(sys.argv[1]))[\"data\"][\"policy.yaml\"])" "$LIVE" ;; *) cat "$LIVE" ;; esac; }; eval "$LIBQ"; tool_hold_starter')"
   grep -q 'support/\*' <<<"$asked" || fail "C: the tool hold asks about the starter, and the operator's file is what will be in force ($how)"
@@ -233,7 +239,7 @@ import re, sys
 out = sys.argv[1]
 p = f"{out}/tree/manifests/00-base.yaml"
 s = open(p).read()
-t = s.replace('target: "agent://*"', 'target: "agent://acme.example/other/*"', 1)
+t = s.replace('target: "*"', 'target: "agent://acme.example/other/*"', 1)
 assert t != s
 open(p, "w").write(t)
 PY

@@ -456,6 +456,7 @@ fi
 . "$ROOT/lib/preview-mint.sh" || die "no lib/preview-mint.sh in $ROOT"
 . "$ROOT/lib/keyryx-install.sh" || die "no lib/keyryx-install.sh in $ROOT"
 . "$ROOT/lib/upstream-key.sh" || die "no lib/upstream-key.sh in $ROOT"
+. "$ROOT/lib/try-again.sh" || die "no lib/try-again.sh in $ROOT"
 . "$ROOT/lib/tool-hold.sh" || die "no lib/tool-hold.sh in $ROOT"
 
 # ---- the typed data mode, refused BEFORE anything is installed ---------------
@@ -754,7 +755,7 @@ else
   tar -cz -C "$ROOT" images manifests | sh_ "$BUILDER" 'mkdir -p /root/src/stack-k8s && tar -xz -C /root/src/stack-k8s'
 
   for r in $OPEN_REPOS; do
-    sh_ "$BUILDER" "cd /root/src && if [ -d $r ]; then git -C $r pull -q --ff-only || true; else git clone -q --depth 1 https://github.com/TAIPANBOX/$r.git; fi && echo '   $r ok'"
+    builder_source sh_ "$BUILDER" "$r"
   done
 
 
@@ -838,6 +839,7 @@ k_ "-n agent-stack delete job bus-owner --ignore-not-found"
 sh_ "$FIRST" 'cd /root/stack-k8s && KUBECTL="/usr/local/bin/k3s kubectl" bash policy/refresh.sh' \
   || die "could not bring this release's admission policies in before its manifests (policy/refresh.sh)"
 k_ "apply -k /root/stack-k8s/manifests"
+tool_hold_fresh_mark
 policy_kept_settle   # CLAUDE.md invariant 106: wardryx reads its policy file at start only
 
 # Admission (CLAUDE.md invariant 58): from here on the stack's namespace admits an image only when its

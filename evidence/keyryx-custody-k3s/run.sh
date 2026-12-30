@@ -183,8 +183,8 @@ for name in keyryx-wardryx-client keyryx-trailryx-client; do
 done
 wd="$(k get secret keyryx-wardryx-client -o jsonpath='{.data.credential}' | base64 -d | sha256sum | cut -d' ' -f1)"
 td="$(k get secret keyryx-trailryx-client -o jsonpath='{.data.credential}' | base64 -d | sha256sum | cut -d' ' -f1)"
-sed -e "s/@WARDRYX_DIGEST@/$wd/" -e "s/@TRAILRYX_DIGEST@/$td/" "$ROOT/keyryx/policy.json.tmpl" >/tmp/policy.json
-k create configmap keyryx-policy --from-file=policy.json=/tmp/policy.json --dry-run=client -o yaml | k apply -f - >/dev/null
+sed -e "s/@WARDRYX_DIGEST@/$wd/" -e "s/@TRAILRYX_DIGEST@/$td/" "$ROOT/keyryx/policy.json.tmpl" \
+  | k create configmap keyryx-policy --from-file=policy.json=/dev/stdin --dry-run=client -o yaml | k apply -f - >/dev/null
 applied="$(k apply -f "$ROOT/keyryx/manifests/59-keyryx.yaml" 2>&1)"; printf '%s\n' "$applied"
 grep -i 'warning\|forbidden\|error' <<<"$applied" && fail "the apply printed a warning or a refusal" || ok "59-keyryx.yaml applied under restricted with no warning"
 if k rollout status deployment/keyryx-custody --timeout=300s >/dev/null; then ok "custody v0.2.0 is Ready"; else fail "custody is not Ready"; k describe pod -l app=keyryx-custody | tail -20; k logs deploy/keyryx-custody --all-containers --tail=30; fi

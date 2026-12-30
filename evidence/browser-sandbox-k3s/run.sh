@@ -214,7 +214,25 @@ deploy() { # FILE: apply it, and wait for its one pod to run
   done
   return 1
 }
-browse() { # one fetch, the answer in $work/browse.json; the key goes on curl's stdin
+# One fetch, the answer in $work/browse.json; the key goes on curl's stdin. A page the runner's network did not
+# bring is asked for again, three times at most and said in the output: every control here is about the
+# sandbox. An answer that names anything else is the answer at once. A block that looks like a lost network is
+# asked for three times and stays the answer.
+browse() {
+  local code i
+  for i in 1 2 3; do
+    code="$(browse_once)"
+    { [ "$i" -lt 3 ] && network_lost "$code"; } || break
+    say "try $i: the network did not bring $PAGE, asking again" >&2
+    sleep $((i * 5))
+  done
+  printf '%s' "$code"
+}
+network_lost() { # HTTP_CODE: the page's network failed, by Chromium's or Go's own words for it
+  grep -qE 'ERR_(NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|CONNECTION_(RESET|CLOSED|REFUSED|TIMED_OUT)|TIMED_OUT|NETWORK_CHANGED|INTERNET_DISCONNECTED|ADDRESS_UNREACHABLE|SSL_PROTOCOL_ERROR)|no such host|i/o timeout|TLS handshake timeout|connection reset by peer' \
+    "$work/browse.json" 2>/dev/null || [ "$1" = 000 ]
+}
+browse_once() {
   printf 'header = "content-type: application/json"\nheader = "X-Scopyx-Key: %s"\n' "$key" \
     | curl -s -m 150 -K - -o "$work/browse.json" -w '%{http_code}' -X POST http://127.0.0.1:14300/ \
       -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"browse","arguments":{"url":"'"$PAGE"'"}}}'

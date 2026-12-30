@@ -42,6 +42,7 @@
 # is reported and fails.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+. lib/try-again.sh || exit 1
 
 problems=0
 fail() { printf 'FAIL: %s\n' "$*"; problems=$((problems + 1)); }
@@ -157,7 +158,7 @@ if [ -z "$img" ]; then
   fail "$M52 names no ghcr.io/taipanbox/tokenfuse image, so the broker's behaviour could not be measured"
 elif ! docker version >/dev/null 2>&1; then
   fail "no Docker here, so the broker image could not be run. This gate does not pass on a box that cannot run it."
-elif ! docker image inspect "$img" >/dev/null 2>&1 && ! docker pull -q "$img" >/dev/null 2>&1; then
+elif ! docker image inspect "$img" >/dev/null 2>&1 && ! docker_pull "$img"; then
   fail "could not pull $img, so the broker's behaviour could not be measured"
 else
   eargs=()

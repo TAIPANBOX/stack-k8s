@@ -60,7 +60,7 @@ jobs:
           set -euo pipefail
           v="$(sed -n 's/^K3S_VERSION="${K3S_VERSION:-\(v[^}]*\)}".*/\1/p' install.sh)"
           [ -n "$v" ] || { echo "install.sh pins no k3s version"; exit 1; }
-          curl -sfL https://get.k3s.io -o "$RUNNER_TEMP/k3s-install.sh"
+          curl -sfL --retry 4 --retry-all-errors https://get.k3s.io -o "$RUNNER_TEMP/k3s-install.sh"
           INSTALL_K3S_VERSION="$v" INSTALL_K3S_EXEC="server --disable=traefik --disable=servicelb --disable=metrics-server --write-kubeconfig-mode=0644" \
             sh "$RUNNER_TEMP/k3s-install.sh"
           for _ in $(seq 60); do
