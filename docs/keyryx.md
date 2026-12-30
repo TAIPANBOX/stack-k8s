@@ -55,7 +55,7 @@ claim is ReadWriteOnce, as the record seal does. The wiring is two patches under
 manifests do not change. Each reader reads the file only as a regular file, never
 through a link (heraldyx 0.10.0, pinned here, and the console from genaryx#134).
 heraldyx renders the seven `witness_*` types and mails the high ones. The console is pinned at
-`genaryx:v0.3.0`, which reads `GENARYX_EVENTS_EXTRA` and turns a high finding into an incident
+`genaryx:v0.4.0`, which reads `GENARYX_EVENTS_EXTRA` and turns a high finding into an incident
 (TAIPANBOX/genaryx#134, in the console image since genaryx-console v1.7.0).
 
 Not wired yet: vouchryx and tokenfuse. The Keyryx install patches wardryx's approval

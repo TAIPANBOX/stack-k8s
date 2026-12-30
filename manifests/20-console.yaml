@@ -61,7 +61,7 @@ spec:
           # repositories, which is why the four bundled tools' source commits
           # and its engines are labels on it: `docker inspect` answers "which
           # qryx is in this console", and that is the question an incident asks.
-          image: ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7
+          image: ghcr.io/taipanbox/genaryx:v0.4.0@sha256:6643881a7304dcb1b8085a8e88698c6ebde17c7e2d459fa828444686b9c7ce23
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef: { name: stack-wiring }
