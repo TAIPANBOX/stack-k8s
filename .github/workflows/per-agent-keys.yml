@@ -38,6 +38,7 @@ on:
       - evidence/per-agent-keys-k3s/**
       - evidence/held-call-k3s/**
       - lib/host-runtime.sh
+      - lib/restart.sh
       - lib/tool-hold.sh
       - lib/approver-mint.sh
       - lib/preview-mint.sh
@@ -64,6 +65,7 @@ on:
       - evidence/per-agent-keys-k3s/**
       - evidence/held-call-k3s/**
       - lib/host-runtime.sh
+      - lib/restart.sh
       - lib/tool-hold.sh
       - lib/approver-mint.sh
       - lib/preview-mint.sh

@@ -411,6 +411,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../.." && pwd)"
 . "$ROOT/lib/keyryx-install.sh" || die "no lib/keyryx-install.sh in $ROOT"
 . "$ROOT/lib/upstream-key.sh" || die "no lib/upstream-key.sh in $ROOT"
 . "$ROOT/lib/try-again.sh" || die "no lib/try-again.sh in $ROOT"
+. "$ROOT/lib/restart.sh" || die "no lib/restart.sh in $ROOT"
 . "$ROOT/lib/tool-hold.sh" || die "no lib/tool-hold.sh in $ROOT"
 
 # ---- the typed data mode, refused BEFORE anything is installed ---------------
@@ -867,7 +868,7 @@ if [ "$TYPED_EFFECTIVE" != off ]; then
   if [ "$TYPED_RISK_SIGNAL" = 1 ]; then
     "$ROOT/typed/mode.sh" hold ${TYPED_ARGS[@]+"${TYPED_ARGS[@]}"} | k_ "apply -f -" >/dev/null \
       || die "could not apply the wardryx hold rule"
-    k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
+    rollout_restart k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
       || die "could not restart wardryx to load the hold rule"
   fi
 fi
@@ -876,7 +877,7 @@ fi
 # when there was one to remove (CLAUDE.md invariant 65).
 if [ "$TYPED_RISK_SIGNAL" != 1 ]; then
   if [ -n "$(k_ "-n agent-stack delete configmap wardryx-typed-hold --ignore-not-found -o name")" ]; then
-    k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
+    rollout_restart k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
       || die "could not restart wardryx after removing the hold rule"
   fi
 fi
@@ -949,7 +950,7 @@ if [ -n "$CONSOLE_NODE" ]; then
       # The console resolved "do I have an operator" at startup and does not
       # look again, so without this restart the account exists on disk and the
       # sign-in page still says the box has none (GOTCHAS.md item 50).
-      k_ "-n agent-stack rollout restart deploy/genaryx-console" >/dev/null 2>&1 || true
+      rollout_restart k_ "-n agent-stack rollout restart deploy/genaryx-console" >/dev/null 2>&1 || true
       k_ "-n agent-stack rollout status deploy/genaryx-console --timeout=180s" >/dev/null 2>&1 || true
     else
       CONSOLE_PASSWORD=""

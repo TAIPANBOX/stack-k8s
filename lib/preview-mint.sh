@@ -26,6 +26,7 @@
 #   one of the two     refuses. A recipient the console's key does not match seals previews nobody can open.
 #   no console         nothing, and says so. Without a console there is no one to show a preview to, and wardryx
 #                      records each hold's preview as off.
+. "$(dirname "${BASH_SOURCE[0]:-$0}")/restart.sh"
 
 PREVIEW_NS="${PREVIEW_NS:-agent-stack}"
 PREVIEW_SECRET="console-preview-key"
@@ -128,7 +129,7 @@ POD
   rm -rf "$dir"
   # wardryx reads WARDRYX_PREVIEW_RECIPIENT at start, from an optional ConfigMap reference, so a pod that
   # started before the mint has none. One restart, on the first mint only.
-  k_ "-n $PREVIEW_NS rollout restart deployment/wardryx" >/dev/null \
+  rollout_restart k_ "-n $PREVIEW_NS rollout restart deployment/wardryx" >/dev/null \
     || die "the preview key was minted, but wardryx could not be restarted to read its recipient. Run: kubectl -n $PREVIEW_NS rollout restart deployment/wardryx"
   printf '   preview key: minted (%s, and %s with the public half). The private key was never printed.\n' \
     "$PREVIEW_SECRET" "$PREVIEW_CM"

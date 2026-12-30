@@ -191,6 +191,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/console-reads-the-gateway-trace.sh # invariant 113
 ./scripts/a-held-call-passes-once.sh # invariant 114
 ./scripts/broker-fits-its-memory.sh # invariant 115
+./scripts/restarts-are-not-lost.sh # invariant 116
 ./scripts/costcrew-reads-the-gateway-spend.sh # invariant 95
 ./scripts/vouchryx-issuer-is-the-doors.sh # invariant 99
 ./scripts/bedrock-door-is-hardened.sh # invariant 100
@@ -286,6 +287,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 61 A cloud node's SSH host key is verified before the first connection, and a launcher never accepts one on first use.
 - 64 A command fed on stdin over ssh gets that stdin once, and an agent that never registers stops the deploy.
 - 87 Nothing another project publishes is applied or run by an installer before its sha256 is checked.
+- 116 A restart asked for in the same second as another one is asked for again, and neither is lost nor ends a run.
 - 88 A deploy whose own proof failed ends red.
 - 94 A piped deploy runs only a release tree whose signed bundle cosign verified for this repository's release workflow at exactly that tag; main only when asked, unsigned and said so.
 - 107 What a launcher set after its apply is still there after the tunnel: `tunnel/up.sh` applies the tunnel's own objects and nothing `manifests/` declares.

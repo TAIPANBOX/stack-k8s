@@ -22,6 +22,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 NS="${NS:-agent-stack}"
 . "$HERE/host-name.sh"
+. "$HERE/../lib/restart.sh"
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die()  { printf '\n!! %s\n' "$*" >&2; exit 1; }
@@ -166,7 +167,7 @@ echo "   stack-keys: cloud_keys and wardryx_keys each gained one entry"
 say "restarting tokenfuse-cloud and wardryx so the new keys take effect"
 # Env vars sourced from a Secret are read once at container start; a Secret
 # patch alone changes nothing running until the pod restarts.
-kubectl -n "$NS" rollout restart deployment/tokenfuse-cloud deployment/wardryx >/dev/null
+rollout_restart kubectl -n "$NS" rollout restart deployment/tokenfuse-cloud deployment/wardryx >/dev/null
 kubectl -n "$NS" rollout status deployment/tokenfuse-cloud --timeout=120s \
   || die "tokenfuse-cloud did not roll out after the key change. kubectl -n $NS describe pod -l app=tokenfuse-cloud"
 kubectl -n "$NS" rollout status deployment/wardryx --timeout=120s \

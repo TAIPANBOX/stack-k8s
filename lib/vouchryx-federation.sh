@@ -32,6 +32,7 @@
 #
 # Needs in scope, from the caller: die(), note() and k_ (its kubectl runner, given ONE string). A refusal
 # names the variable and the rule, never the value it refused, so userinfo in a URL is not echoed.
+. "$(dirname "${BASH_SOURCE[0]:-$0}")/restart.sh"
 if ! declare -F die >/dev/null; then die() { printf '!! %s\n' "$*" >&2; exit 1; }; fi
 if ! declare -F note >/dev/null; then note() { printf '   %s\n' "$*"; }; fi
 
@@ -385,7 +386,7 @@ EOF
     # stops it (exit 2, the Deployment is Recreate), and a deploy that went on would report green over it.
     for d in $VXF_CONSUMERS; do
       if k_ "-n $VXF_NS get deployment $d -o name" >/dev/null 2>&1; then
-        k_ "-n $VXF_NS rollout restart deployment/$d" >/dev/null \
+        rollout_restart k_ "-n $VXF_NS rollout restart deployment/$d" >/dev/null \
           || die "could not restart $d onto the new issuer settings; the next deploy restarts every consumer again"
         if [ "$d" = vouchryx ]; then
           said="$(vouchryx_federation_loaded --after-restart)" \
@@ -406,7 +407,7 @@ EOF
       *)
         # Refused, or on another registry: one restart, so a pod in CrashLoopBackOff reads the settings now rather
         # than after its backoff, and a pod on an older registry reads the one written. Then it must come up on them.
-        k_ "-n $VXF_NS rollout restart deployment/vouchryx" >/dev/null || die "$said. Restarting vouchryx failed too."
+        rollout_restart k_ "-n $VXF_NS rollout restart deployment/vouchryx" >/dev/null || die "$said. Restarting vouchryx failed too."
         said="$(vouchryx_federation_loaded --after-restart)" \
           || die "$said. vouchryx does not run on the issuer settings already in place, after a restart; fix the setting it names, or take the peer away with VOUCHRYX_PEER_ISSUER=none."
         note "$said (after one restart)" ;;
