@@ -136,8 +136,10 @@ class H(BaseHTTPRequestHandler):
             return self.out(200, {"jsonrpc": "2.0", "id": 1, "result": {"isError": False, "content": []}})
         h = {"id": "ap-%d" % len(holds), "tcd": tcd, "pvd": sha("preview" + args), "state": "sealed" if len(args) <= 12288 else "truncated"}
         holds[h["id"]] = h
-        self.out(200, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32004, "message": "held", "data": {
-            "kind": "approval_required", "approval_id": h["id"], "retry": "same_call", "retry_after_s": 5}}})
+        error = {"code": -32004, "message": "blocked: tool requires approval (approval %s) (no policy grants it)" % h["id"]}
+        if h["state"] == "sealed":  # no approval opens a call nobody can be shown, so the broker asks for no repeat of it
+            error["data"] = {"kind": "approval_required", "approval_id": h["id"], "retry": "same_call", "retry_after_s": 5}
+        self.out(200, {"jsonrpc": "2.0", "id": 1, "error": error})
 
 
 s = HTTPServer(("127.0.0.1", 0), H)

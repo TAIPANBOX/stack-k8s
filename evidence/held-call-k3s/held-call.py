@@ -20,6 +20,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -71,8 +72,10 @@ def wardryx(method, path, body=None):
         return status, {"error": text}
 
 
-def call(task):
-    """The agent's tool call; returns ("passed", None), ("held", approval id) or stops."""
+def call(task, shown=True):
+    """The agent's tool call; returns ("passed", None), ("held", approval id) or stops. A hold says in `data` that the
+    same call can be sent again. One whose arguments are too long to be shown (shown=False) has no `data`: no approval
+    opens it, so there is nothing to repeat, and only the message names the hold."""
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
         "name": "ask", "arguments": {"template": "eval.outcome_met", "state": {"task": task, "final_answer": "4"}},
         "_meta": {"typryx/key": "{{secret:typryx_key}}"}}}
@@ -91,13 +94,16 @@ def call(task):
         return "passed", None
     error = answer.get("error") or {}
     data = error.get("data") or {}
-    if error.get("code") == -32004 and data.get("kind") == "approval_required" and data.get("approval_id"):
+    if error.get("code") == -32004 and shown and data.get("kind") == "approval_required" and data.get("retry") == "same_call":
         return "held", data["approval_id"]
+    named = re.search(r"\(approval ([A-Za-z0-9_-]+)\)", error.get("message") or "")
+    if error.get("code") == -32004 and not shown and not data and named:
+        return "held", named.group(1)
     stop("the broker neither passed the call nor held it for a person: " + text[:400])
 
 
-def held(task, why):
-    state, approval = call(task)
+def held(task, why, shown=True):
+    state, approval = call(task, shown)
     if state != "held":
         stop(why)
     return approval
@@ -167,7 +173,7 @@ refused(decide(first, statement(first, seen["tool_call_digest"], "none")), "appr
         "a person who was not shown the arguments approved the call")
 print("3. nor does a person who did not open its arguments")
 
-long_call = held("x" * 13000, "a tool call with long arguments was not held")
+long_call = held("x" * 13000, "a tool call with long arguments was not held", shown=False)
 unseen = preview(long_call)
 if unseen.get("state") != "truncated":
     stop("arguments of 13 kB have the preview state %s, want truncated" % unseen.get("state"))

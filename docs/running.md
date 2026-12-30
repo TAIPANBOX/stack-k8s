@@ -726,7 +726,8 @@ TOOL_HOLD=1 ./deploy.sh <your flags>     # turns it on, and shows anything still
 
 1. **The call is held.** The agent gets an error (`-32004`) that names the approval and says what to do: once a person
    approves, send the same call, with the same arguments, again. A client that reads the error's `data` finds
-   `kind: approval_required`, the `approval_id`, `retry: same_call` and how many seconds to wait.
+   `kind: approval_required`, the `approval_id`, `retry: same_call` and how many seconds to wait. A call whose arguments are
+   over 12 KiB gets no `data`: repeating it does not help.
 2. **A person decides in the console.** Each hold is listed with its tool and target. The person opens the arguments,
    which only the console can read, and approves or denies with a passkey. On a cluster installed at 1.29.0 or later a
    call with arguments can be approved only after they were opened, and one whose arguments are over 12 KiB cannot be shown
