@@ -437,6 +437,7 @@ while IFS= read -r form; do
 	printf '%b\n' "# tool-hold: begin\n$form\n# tool-hold: end" >"$c/held"
 	out="$(run "$c" "$guard")"
 	asks "$c" || fail "C: a second run takes the preview out of a floor that asks for it, written as: $form ($out)"
+	grep -q 'not plainly true or false' <<<"$out" && fail "C: a form YAML takes for true is named as one nobody can read: $form"
 done <<'FORMS'
 - name: tool-hold\n  target: "*"\n  require_preview: True\n  when_no_grant: hold
 - name: tool-hold\n  target: "*"\n  require_preview: TRUE # ours\n  when_no_grant: hold

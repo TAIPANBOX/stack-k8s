@@ -5621,11 +5621,11 @@ run_case "tool-hold-is-seeded: a cluster with a history is given the preview" fa
 run_case "tool-hold-is-seeded: an operator's True is not read" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "true|True|TRUE|y|Y|yes|Yes", "true|y|yes")')" \
-	"takes the preview out of a floor that asks for it, written as: - name: tool-hold\\n  target: \"*\"\\n  require_preview: True"
+	"is named as one nobody can read: - name: tool-hold\\n  target: \"*\"\\n  require_preview: True"
 run_case "tool-hold-is-seeded: a line end from another system hides the preview" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "\x7b gsub(/\\r/, \"\") \x7d\n", "\n")')" \
-	"takes the preview out"
+	"is named as one nobody can read"
 run_case "tool-hold-is-seeded: a value nobody can read is taken out" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "else print \"unclear \" $0", "else print \"no\"")')" \
@@ -5724,7 +5724,7 @@ run_case "tool-hold-is-seeded: a launcher takes no switch" fail \
 	"does not parse --tool-hold"
 run_case "tool-hold-is-seeded: the block moves on every run" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "  if [ \"$TOOL_HOLD_STATE\" != absent ] && [ \"$(tool_hold_current)\" = \"$want\" ]; then return 0; fi\n", "")')" \
+	"$(py 'edit("lib/tool-hold.sh", "  if [ \"$TOOL_HOLD_STATE\" != absent ] && [ \"$(tool_hold_current)\" = \"$want\" ]; then tool_hold_fresh_clear; return 0; fi\n", "")')" \
 	"a second run wrote something"
 run_case "tool-hold-is-seeded: a changed block does not restart wardryx" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -5736,7 +5736,7 @@ run_case "tool-hold-is-seeded: the replay check is gone" fail \
 	"never calls tool_hold_guard"
 run_case "tool-hold-is-seeded: the lib no longer asks" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "  [ -n \"$name\" ] || \x7b TOOL_HOLD_FRESH=1; return 0; \x7d\n", "  return 0\n")')" \
+	"$(py 'edit("lib/tool-hold.sh", "  if [ -z \"$name\" ]; then\n", "  if true; then\n")')" \
 	"the replay check is gone"
 run_case "tool-hold-is-seeded: the question comes after the apply" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
