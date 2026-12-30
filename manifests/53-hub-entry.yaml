@@ -116,10 +116,18 @@ data:
         path /v1/units /v1/budgets /v1/unit-budgets /v1/kills /v1/run-spend
       }
       handle @ingest {
-        reverse_proxy tokenfuse-cloud:8080
+        reverse_proxy tokenfuse-cloud:8080 {
+          transport http {
+            keepalive 60s
+          }
+        }
       }
       handle @polls {
-        reverse_proxy tokenfuse-cloud:8080
+        reverse_proxy tokenfuse-cloud:8080 {
+          transport http {
+            keepalive 60s
+          }
+        }
       }
       handle {
         respond 404

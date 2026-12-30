@@ -1157,6 +1157,10 @@ run_case "hub-entry-is-narrow: a route is added" fail \
 # gateway needs; dropping it silently brings back the 2026-10-05 defect (a
 # site that restarts counts its runs' spend from zero), so its absence fails
 # the gate rather than reading as "narrower is fine".
+run_case "hub-entry-is-narrow: a connection to the Cloud is kept longer than the Cloud keeps it" fail \
+	'./scripts/hub-entry-is-narrow.sh' \
+	"$(py 's = open("manifests/53-hub-entry.yaml").read(); assert s.count("keepalive 60s") == 2; open("manifests/53-hub-entry.yaml", "w").write(s.replace("keepalive 60s", "keepalive 120s", 1))')" \
+	"longer than 60 s"
 run_case "hub-entry-is-narrow: the site run-spend route is dropped" fail \
 	'./scripts/hub-entry-is-narrow.sh' \
 	"$(py 'edit("manifests/53-hub-entry.yaml",
