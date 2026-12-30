@@ -1,6 +1,6 @@
 # Keyryx on the cluster (opt-in)
 
-Keyryx (`ghcr.io/taipanbox/keyryx:v0.2.3`) is the key custody service and the
+Keyryx (`ghcr.io/taipanbox/keyryx:v0.2.4`) is the key custody service and the
 independent witness of the record. Off by default: `kubectl apply -k manifests/`
 never applies it. `keyryx/up.sh` turns it on, `keyryx/down.sh` turns it off and
 keeps every key and claim. v0.1.4 changes only delegated keys (at the bound of four
@@ -29,6 +29,9 @@ command runs inside custody's container, as custody's own uid:
 kubectl -n agent-stack exec deploy/keyryx-custody -c keyryx -- keyryx admin rotate wardryx-approval
 kubectl -n agent-stack exec deploy/keyryx-custody -c keyryx -- keyryx admin revoke <kid>
 ```
+
+The `<kid>` of an ML-DSA-65 key (`mldsa65:...`) is taken from keyryx 0.2.4, which is the pin here. An older one refuses
+the colon in it and changes nothing.
 
 Each change is announced on the bus as `key_rotated` (info) or `key_revoked` (high), in
 custody's own stream `keyryx-custody.ndjson` (`KEYRYX_EVENTS`, required from v0.2.0, the same

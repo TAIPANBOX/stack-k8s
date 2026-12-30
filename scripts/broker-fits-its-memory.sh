@@ -11,6 +11,8 @@
 #   B. The request is no smaller than the 1 MiB typryx and scopyx take, so nothing they accept is refused on the way.
 #   C. scopyx cuts a page at half the answer or less, so a long page arrives cut and marked, and not as an error. Half,
 #      because JSON writes some characters longer than the page does.
+#   D. The broker is tokenfuse v1.41.0 or later: before it, a request was read before its caller was known, and those requests
+#      were in no sum here.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 python3 - <<'PY'
@@ -47,6 +49,12 @@ def quantity(q):
 
 
 broker = container(B, "tokenfuse-mcp-broker", "broker")
+image = str(broker.get("image") or "")
+rel = re.search(r":v(\d+)\.(\d+)\.(\d+)@sha256:", image)
+if not rel:
+    problems.append(B + ": the broker's image names no release by tag and digest, so what the broker reads before it knows the caller measured NOTHING")
+elif tuple(int(x) for x in rel.groups()) < (1, 41, 0):
+    problems.append(B + ": the broker's image is tokenfuse v%s.%s.%s: below v1.41.0 the broker reads a request before it knows the caller, so requests waiting at the door are outside this sum" % rel.groups())
 calls = number(broker, B, "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS")
 answer = number(broker, B, "TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES")
 request = number(broker, B, "TOKENFUSE_MAX_BODY_BYTES")

@@ -66,7 +66,7 @@ spec:
           # 2026-09-02 on v0.4.3, the published
           # image carries /usr/local/bin/tokenfuse-cloud exactly as the local
           # build did.
-          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.39.0@sha256:61b0b065b7bbc2c743deb4360294ca6a9b3c61604ebc49c547bd40e743b6139e
+          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.41.0@sha256:abb0b2705a90892ca3ceadd2ab2955e0bf743402d41f306aac2a71878d4e8389
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse-cloud"]
           env:
@@ -215,7 +215,7 @@ spec:
           # called `tokenfuse`. Measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3 by listing /usr/local/bin
           # in the published image, which is the only way to know.
-          image: ghcr.io/taipanbox/tokenfuse:v1.39.0@sha256:94888c2e03d913cfbf61f1f8b2b56ce7604128d6bf9e313f28fa6596ca5dd020
+          image: ghcr.io/taipanbox/tokenfuse:v1.41.0@sha256:d8105d4174b54d878672370a799dc10fb06b040c3f10a33c2624e07725f41e61
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse"]
           env:
@@ -531,7 +531,7 @@ spec:
           # one thing worth checking before swapping a distroless-looking image
           # in underneath it: measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3, the published image has one (/usr/bin/dash).
-          image: ghcr.io/taipanbox/tokenfuse:v1.39.0@sha256:94888c2e03d913cfbf61f1f8b2b56ce7604128d6bf9e313f28fa6596ca5dd020
+          image: ghcr.io/taipanbox/tokenfuse:v1.41.0@sha256:d8105d4174b54d878672370a799dc10fb06b040c3f10a33c2624e07725f41e61
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -868,7 +868,7 @@ spec:
           volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
       containers:
         - name: idryx
-          image: ghcr.io/taipanbox/idryx:v1.6.0@sha256:834cdab694ab07a89aef7bc724a7ac97da315f571337aac3703ea94dbdbb4799
+          image: ghcr.io/taipanbox/idryx:v1.6.1@sha256:8d758bf653c7b6edb05745097a61bf0eeff396d9140aa636fdb82ef634d993e7
           imagePullPolicy: IfNotPresent
           # Double-dash flags here, and :8081 because idryx's own default 8080
           # collides with the cloud plane. Both quirks are up.sh's, kept so the
