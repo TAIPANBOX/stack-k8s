@@ -147,6 +147,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/run-budget-ceiling-is-set.sh # invariant 28 (its flag half is deploy-flags-agree.sh)
 ./scripts/firewall-is-enforce-by-default.sh # invariant 37 (its flag half is deploy-flags-agree.sh)
 ./scripts/pii-is-shadow-by-default.sh # invariant 38 (its flag half is deploy-flags-agree.sh)
+./scripts/pii-config-reaches-every-door.sh # invariant 38
 ./scripts/identity-files-are-checked.sh # invariant 39; needs Docker and pulls the gateway image
 ./scripts/metered-doors-require-keys.sh # invariant 50; needs Docker and pulls the gateway image
 ./scripts/broker-blocks-raw-secrets.sh # invariant 51; needs Docker and pulls the gateway image

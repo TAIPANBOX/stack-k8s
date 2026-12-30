@@ -2727,6 +2727,98 @@ run_case "pii-is-shadow-by-default: a deploy path checks the mode but does not s
 	"$TEETH_EDIT_111" \
 	"before its first apply"
 
+# pii-config (invariant 38): one file of countries for every gateway door and the MCP broker, off until it is given.
+run_case "pii-config: a manifest names a file nobody gave" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n", "            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n            - \x7b name: TOKENFUSE_PII_CONFIG, value: \"/x.json\" \x7d\n")')" \
+	"so a cluster that was given none is changed"
+
+run_case "pii-config: the Bedrock door is forgotten" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "tokenfuse-gateway-bedrock:gateway:TOKENFUSE_PII_CONFIG\n", "")')" \
+	"tokenfuse-gateway-bedrock (container gateway) is not given"
+
+run_case "pii-config: the broker is given the gateway's variable" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "broker:TOKENFUSE_MCP_PII_CONFIG", "broker:TOKENFUSE_PII_CONFIG")')" \
+	"is not given TOKENFUSE_MCP_PII_CONFIG"
+
+run_case "pii-config: a door can write to the file" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "\"readOnly\":true", "\"readOnly\":false")')" \
+	"is not given the file, read only"
+
+run_case "pii-config: the file is settled before the Bedrock door is made" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", "\npii_config_settle\n", "\n"); edit("deploy.sh", "\nbedrock_door_settle \"$ROOT\"\n", "\npii_config_settle\nbedrock_door_settle \"$ROOT\"\n")')" \
+	"does not settle the file after the Bedrock door"
+
+run_case "pii-config: a run without the flag loses the file" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "      [ -n \"$sha\" ] || return 0\n", "      return 0\n")')" \
+	"then one without it"
+
+run_case "pii-config: off leaves the doors on the file" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "  for door in $PIC_DOORS; do\n", "  for door in $([ -z \"$sha\" ] || echo \"$PIC_DOORS\"); do\n")')" \
+	"off does not free the doors"
+
+run_case "pii-config: a changed file rolls nothing" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "    note=\"\\\"$3\\\"\"\n", "    note=\"\\\"on\\\"\"\n")')" \
+	"with its sha256 on the pod template"
+
+run_case "pii-config: the doors are given the file only when it changed in this run" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "  for door in $PIC_DOORS; do\n", "  [ \"$sha\" != \"$(k_ \"-n $PIC_NS get configmap $PIC_CM --ignore-not-found\")\" ] || return 0\n  for door in $PIC_DOORS; do\n")')" \
+	"a run cut short after the ConfigMap, then one with the flag"
+
+run_case "pii-config: the file is read again after it was judged" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "      sha=\"$PIC_NEW\"\n", "      pii_config_check; sha=\"$PIC_NEW\"\n")')" \
+	"is not the bytes that were judged"
+
+run_case "pii-config: a JSON list is taken" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "if not isinstance(whole, dict):", "if False:")')" \
+	"a JSON list is taken"
+
+run_case "pii-config: a refusal prints the file" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "out(\"names a file that is not JSON: line %d, column %d\" % (e.lineno, e.colno))", "out(\"names a file that is not JSON: \" + e.doc)")')" \
+	"what the file holds is printed"
+
+run_case "pii-config: a deploy path checks the file after its first apply" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "\npii_config_check\n", "\n"); edit("cloud/gcp/deploy-gcp.sh", "\npii_config_settle\n", "\npii_config_check\npii_config_settle\n")')" \
+	"does not check the file before its first apply"
+
+run_case "pii-config: a deploy path stops taking the flag" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "    --pii-config) PII_CONFIG=\"$2\"; shift 2 ;;\n", "")')" \
+	"does not take --pii-config"
+
+run_case "pii-config: a door that refuses the file is passed over" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "    [ -z \"$said\" ] || die \"$name refuses", "    [ -z \"$said\" ] || note \"$name refuses")')" \
+	"does not end the run with the reason"
+
+run_case "pii-config: the doors run a tokenfuse without it" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'import re
+p = "manifests/52-tokenfuse-mcp-broker.yaml"; s = open(p).read(); n = re.sub(r"/tokenfuse:v[0-9.]+@", "/tokenfuse:v1.41.2@", s); assert n != s
+open(p, "w").write(n)')" \
+	"passes over the file without a word"
+
+run_case "pii-config: the library is gone (measured nothing)" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'import os; os.remove("lib/pii-config.sh")')" \
+	"measured NOTHING"
+
+run_case "pii-config: a comment names the file (must pass)" pass \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n", "            # e.g. TOKENFUSE_PII_CONFIG\n            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n")')"
+
 TEETH_EDIT_112="$(py 'edit("cloud/aws/deploy-aws.sh", "    --pii-mode) PII_MODE=\"$2\"; shift 2 ;;\n", "")')"
 run_case "deploy-flags-agree: a deploy path stops taking --pii-mode" fail \
 	'./scripts/deploy-flags-agree.sh' \
@@ -7142,7 +7234,7 @@ run_case "broker-memory: the scanners are outside the sum" fail \
 	"$BFM" \
 	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"13\"")
 edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MAX_BODY_BYTES, value: \"1048576\"", "TOKENFUSE_MAX_BODY_BYTES, value: \"65536\"")')" \
-	"can take 1026 MiB, most of it while a scanner reads, over the broker's limit"
+	"can take 1156 MiB, most of it while a scanner reads, over the broker's limit"
 run_case "broker-memory: the largest answer is left to the image" fail \
 	"$BFM" \
 	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES, value: \"2097152\" \x7d\n", "")')" \
