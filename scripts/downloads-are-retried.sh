@@ -177,5 +177,51 @@ for f in deploy.sh install.sh "$LIB"; do
 	[ -z "$outside" ] || bad "$f: a download does not go through fetch: $outside"
 done
 
+# ---- an image pull, and a source clone on the builder (lib/try-again.sh) ----------------------------------
+# Every pull and clone is in that file: one left outside it is one try.
+bare="$(git grep -nE 'docker"?,? "?pull|git clone' -- '*.sh' ':!lib/try-again.sh' ':!scripts/gates-have-teeth.sh' ':!scripts/downloads-are-retried.sh' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
+[ -z "$bare" ] || bad "an image pull or a clone is tried once: $bare"
+wf="$(git grep -nE 'curl .*https://' -- '.github/workflows/*.yml' | grep -vE ':[[:space:]]*#| --retry ' || true)"
+[ -z "$wf" ] || bad "a workflow downloads with one try: $wf"
+cat >"$fx/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+case "$(next docker)" in
+  ok) echo sha256:stub ;;
+  cut) echo 'error pulling image: read tcp: connection reset by peer' >&2; exit 1 ;;
+  denied) echo 'Error response from daemon: pull access denied for x, repository does not exist' >&2; exit 1 ;;
+  gone) echo 'Error response from daemon: manifest unknown' >&2; exit 1 ;;
+esac
+STUB
+cat >"$fx/bin/git" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >>"$CASE/git"
+[ "$1" = clone ] || exit 0
+into="${*: -1}"
+mkdir "$into" || exit 1
+echo half >"$into/file"
+[ "$(next clone)" = ok ] || exit 128
+echo whole >"$into/file"
+mkdir "$into/.git"
+STUB
+chmod +x "$fx/bin/docker" "$fx/bin/git"
+printf '%s\n' 'set -euo pipefail' '. lib/try-again.sh' 'docker_pull registry.invalid/x' 'echo PULLED' >"$work/pull.sh"
+printf '%s\n' 'set -euo pipefail' '. lib/try-again.sh' 'die() { printf "!! %s\n" "$*" >&2; exit 1; }' 'mkdir -p "$CASE/src"' \
+	'far() { bash -c "${2//\/root\/src/$CASE/src}"; }' 'builder_source far node tokenfuse' 'cat "$CASE/src/tokenfuse/file"' >"$work/clone.sh"
+if [ ! -f lib/try-again.sh ]; then
+	bad "no lib/try-again.sh: pulls and clones were measured NOTHING"
+else
+	run pull-cut "$work/pull.sh" "docker=cut cut ok"; passes PULLED; tries docker 3 3
+	run pull-dead "$work/pull.sh" docker=cut; refuses 'connection reset'; tries docker 3 5
+	run pull-denied "$work/pull.sh" docker=denied; refuses 'pull access denied'; tries docker 1 1
+	run pull-gone "$work/pull.sh" docker=gone; refuses 'manifest unknown'; tries docker 1 1
+	run clone-cut "$work/clone.sh" "clone=cut ok"; passes '^whole$'; tries clone 2 2
+	[ "$(ls "$work/case-clone-cut/src")" = tokenfuse ] || bad "clone-cut: a half clone is left beside the source"
+	run clone-dead "$work/clone.sh" clone=cut; refuses 'could not clone tokenfuse'; tries clone 3 5
+	[ ! -e "$work/case-clone-dead/src/tokenfuse" ] || bad "clone-dead: a half clone stands where the build reads its source"
+	mkdir -p "$work/case-clone-there/src/tokenfuse/.git"; echo whole >"$work/case-clone-there/src/tokenfuse/file"
+	run clone-there "$work/clone.sh"; passes '^whole$'; tries clone 0 0
+	grep -q ' pull -q --ff-only$' "$work/case-clone-there/git" 2>/dev/null || bad "clone-there: a source that is there is not brought up to date"
+fi
+
 [ "$problems" = 0 ] || exit 1
-echo "OK: downloads-are-retried (invariants 87 and 94): a cut download and an unfinished signature check are tried again within a limit; a 404, another identity and changed bytes are refused at once"
+echo "OK: downloads-are-retried (invariants 87 and 94): a cut download, image pull or clone and an unfinished signature check are tried again within a limit; a 404, another identity and changed bytes are refused at once"

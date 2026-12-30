@@ -118,7 +118,7 @@ if not rule:
 else:
     body = rule.group(1)
     for want, why in {
-        'target: "agent://*"': "it does not cover every agent",
+        'target: "*"': "it does not cover every agent: an id with no agent:// scheme walks past agent://*",
         "name: slo_burn": "it reads no slo_burn signal",
         "values: [exhausted, fast_burn]": "it does not hold on exhausted and fast_burn",
         "min_probability: 1": "it names no probability, and wardryx does nothing with a rule that has none",

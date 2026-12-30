@@ -62,6 +62,7 @@
 # reported and fails.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+. lib/try-again.sh || exit 1
 ROOT="$(pwd -P)"
 
 SECTIONS="${IDENTITY_SECTIONS:-ABCDE}"
@@ -551,7 +552,7 @@ if want C || want D; then
     fail "no Docker here, so the gateway image could not read anything. This gate does not pass on a machine that cannot run it."
   elif [ -z "$IMG" ]; then
     fail "the manifests name no tokenfuse gateway image, so the second half could not be run"
-  elif ! docker image inspect "$IMG" >/dev/null 2>&1 && ! docker pull -q "$IMG" >/dev/null 2>&1; then
+  elif ! docker image inspect "$IMG" >/dev/null 2>&1 && ! docker_pull "$IMG"; then
     fail "could not pull $IMG, so the second half could not be run"
   else
     docker_ok=1

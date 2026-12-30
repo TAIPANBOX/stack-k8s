@@ -32,8 +32,11 @@ for p in json.load(sys.stdin)["items"]:
 
 grep -qx "$CLUSTER" <<<"$(kind get clusters 2>/dev/null)" || kind create cluster --name "$CLUSTER" --wait 120s >/dev/null || { echo "RUN_EXIT=2"; exit 2; }
 
+work="$(mktemp -d)" || exit 2
+trap 'rm -rf "$work"' EXIT
+
 step "objects, derived from manifests/"
-python3 - >/tmp/costcrew-focus-objects.json <<'PY'
+python3 - >"$work/objects.json" <<'PY'
 import json, sys
 sys.path.insert(0, "scripts/lib")
 import miniyaml
@@ -69,12 +72,12 @@ out += [st, find(cc, "Deployment", "costcrew"),
          "data": {"TRAILRYX_TRUST_DOMAIN": "acme.example", "COSTCREW_OWNER": "ops@acme.example"}}]
 print(json.dumps({"apiVersion": "v1", "kind": "List", "items": out}))
 PY
-python3 -c 'import json; d=json.load(open("/tmp/costcrew-focus-objects.json")); print("\n".join(i["kind"]+" "+i["metadata"]["name"] for i in d["items"]))'
+python3 -c 'import json, sys; d=json.load(open(sys.argv[1])); print("\n".join(i["kind"]+" "+i["metadata"]["name"] for i in d["items"]))' "$work/objects.json"
 
 for pass in 1 2; do
 step "apply, pass $pass (the second run is the real test)"
 k delete job -n $NS bus-owner --ignore-not-found >/dev/null 2>&1
-k apply -f /tmp/costcrew-focus-objects.json >/dev/null || bad "apply"
+k apply -f "$work/objects.json" >/dev/null || bad "apply"
 k -n $NS wait --for=condition=complete job/bus-owner --timeout=180s >/dev/null && ok "bus-owner completed" || { bad "bus-owner did not complete"; k -n $NS logs job/bus-owner | tail -5; }
 k -n $NS rollout status deploy/tokenfuse-gateway --timeout=300s >/dev/null && ok "gateway pod ready" || bad "gateway pod not ready"
 k -n $NS rollout status deploy/costcrew --timeout=300s >/dev/null && ok "costcrew ready" || bad "costcrew not ready"
@@ -82,8 +85,8 @@ done
 
 step "the owner's directories, as a pod of the gateway's identity sees them"
 k -n $NS run focus-stat --rm -i --restart=Never --image=busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e \
-  --overrides='{"spec":{"securityContext":{"runAsUser":20010,"runAsGroup":20010,"runAsNonRoot":true},"containers":[{"name":"s","image":"busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e","command":["sh","-c","stat -c \"%n %u:%g %a\" /bus/focus /bus/focus/gateway"],"volumeMounts":[{"name":"e","mountPath":"/bus","readOnly":true}]}],"volumes":[{"name":"e","persistentVolumeClaim":{"claimName":"stack-events"}}]}}' 2>/dev/null | tee /tmp/costcrew-focus-stat.txt
-grep -q '^/bus/focus 20000:10003 2751$' /tmp/costcrew-focus-stat.txt && grep -q '^/bus/focus/gateway 20000:20010 2775$' /tmp/costcrew-focus-stat.txt \
+  --overrides='{"spec":{"securityContext":{"runAsUser":20010,"runAsGroup":20010,"runAsNonRoot":true},"containers":[{"name":"s","image":"busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e","command":["sh","-c","stat -c \"%n %u:%g %a\" /bus/focus /bus/focus/gateway"],"volumeMounts":[{"name":"e","mountPath":"/bus","readOnly":true}]}],"volumes":[{"name":"e","persistentVolumeClaim":{"claimName":"stack-events"}}]}}' 2>/dev/null | tee "$work/stat.txt"
+grep -q '^/bus/focus 20000:10003 2751$' "$work/stat.txt" && grep -q '^/bus/focus/gateway 20000:20010 2775$' "$work/stat.txt" \
   && ok "focus/ 20000:10003 2751, focus/gateway 20000:20010 2775" || bad "the owner's directories are not as invariant 95 says"
 
 step "costcrew says where it reads"
@@ -107,10 +110,10 @@ grep -q 'wrote /var/lib/stack/focus/gateway/focus-gateway.csv' <<<"$(k -n $NS lo
 
 step "the export, as the costcrew pod's mount holds it"
 k -n $NS run focus-read --rm -i --restart=Never --image=busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e \
-  --overrides='{"spec":{"securityContext":{"runAsUser":10003,"runAsGroup":10003,"runAsNonRoot":true,"supplementalGroups":[10001]},"containers":[{"name":"r","image":"busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e","command":["sh","-c","ls -la /f/gateway; head -c 2000 /f/gateway/focus-gateway.csv; echo; if touch /f/gateway/x 2>/dev/null; then echo WROTE; else echo REFUSED-WRITE; fi"],"volumeMounts":[{"name":"e","mountPath":"/f","subPath":"focus","readOnly":true}]}],"volumes":[{"name":"e","persistentVolumeClaim":{"claimName":"stack-events"}}]}}' 2>/dev/null | tee /tmp/costcrew-focus-read.txt
-grep -q 'focus-proof' /tmp/costcrew-focus-read.txt && ok "the export carries the agent's call" || bad "the export does not carry agent://acme.example/agents/focus-proof"
-grep -q 'REFUSED-WRITE' /tmp/costcrew-focus-read.txt && ok "costcrew's identity cannot write the export" || bad "costcrew's identity could write the export"
-grep -q 'partial' /tmp/costcrew-focus-read.txt && bad "a partial file is left beside the export" || ok "no partial file beside the export"
+  --overrides='{"spec":{"securityContext":{"runAsUser":10003,"runAsGroup":10003,"runAsNonRoot":true,"supplementalGroups":[10001]},"containers":[{"name":"r","image":"busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e","command":["sh","-c","ls -la /f/gateway; head -c 2000 /f/gateway/focus-gateway.csv; echo; if touch /f/gateway/x 2>/dev/null; then echo WROTE; else echo REFUSED-WRITE; fi"],"volumeMounts":[{"name":"e","mountPath":"/f","subPath":"focus","readOnly":true}]}],"volumes":[{"name":"e","persistentVolumeClaim":{"claimName":"stack-events"}}]}}' 2>/dev/null | tee "$work/read.txt"
+grep -q 'focus-proof' "$work/read.txt" && ok "the export carries the agent's call" || bad "the export does not carry agent://acme.example/agents/focus-proof"
+grep -q 'REFUSED-WRITE' "$work/read.txt" && ok "costcrew's identity cannot write the export" || bad "costcrew's identity could write the export"
+grep -q 'partial' "$work/read.txt" && bad "a partial file is left beside the export" || ok "no partial file beside the export"
 
 step "costcrew reads it at start"
 k -n $NS rollout restart deploy/costcrew >/dev/null && k -n $NS rollout status deploy/costcrew --timeout=300s >/dev/null

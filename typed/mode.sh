@@ -533,7 +533,7 @@ emit_risk_hold() {
   [ "$RISK" = 1 ] && [ "$EFFECTIVE" != off ] || return 0
   printf -- '---\n# wardryx holds a tool call that arrives with no action.risk_class signal, for a person to approve\n# (CLAUDE.md invariant 65). A signal can only hold: this rule never denies.\n'
   printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: wardryx-typed-hold, namespace: %s, labels: { app: wardryx, plane: policy } }\ndata:\n  typed-risk-hold.yaml: |\n' "$NS"
-  printf '    - name: typed-risk-hold\n      target: "agent://*"\n      hold_if_signal:\n        name: action.risk_class\n        values: [destructive, external_send, financial]\n        min_probability: 0.8\n        when_absent: hold\n'
+  printf '    - name: typed-risk-hold\n      target: "*"\n      hold_if_signal:\n        name: action.risk_class\n        values: [destructive, external_send, financial]\n        min_probability: 0.8\n        when_absent: hold\n'
 }
 
 secrets() {

@@ -139,7 +139,7 @@ if bad:
 older = re.sub(r"# An agent whose error budget.*?(?=# The allow-list rehearsal)", "", starter, flags=re.S)
 if sums(older) != "69d8f07b2b97f4c44c15100ed75858bc4e45191efc467acc0be8350e2f7346b3":
     print("FAIL: the starter without slo-burn-hold is not the older starter any more, so this measured NOTHING."); sys.exit(1)
-edited = starter.replace('target: "agent://*"', 'target: "agent://acme.example/support/*"', 1)
+edited = starter.replace('target: "*"', 'target: "agent://acme.example/support/*"', 1)
 gone = re.sub(r"^- name: mockryx-allow-list.*\n", "", edited, flags=re.M)
 if edited == starter or gone == edited:
     print("FAIL: the edits the operator makes in this test changed no line, so this measured NOTHING."); sys.exit(1)
@@ -233,7 +233,7 @@ import re, sys
 out = sys.argv[1]
 p = f"{out}/tree/manifests/00-base.yaml"
 s = open(p).read()
-t = s.replace('target: "agent://*"', 'target: "agent://acme.example/other/*"', 1)
+t = s.replace('target: "*"', 'target: "agent://acme.example/other/*"', 1)
 assert t != s
 open(p, "w").write(t)
 PY

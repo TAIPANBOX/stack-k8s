@@ -76,7 +76,7 @@ for want in ('{ name: VOUCHRYX_AGENTS_FILE, value: "/etc/vouchryx/agents/agents"
 if shutil.which("docker") is None or subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
     nothing("no Docker daemon")
 if subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True).returncode != 0 and \
-        subprocess.run(["docker", "pull", "-q", IMAGE], capture_output=True).returncode != 0:
+        subprocess.run(["bash", "-c", '. lib/try-again.sh && docker_pull "$1"', "_", IMAGE], capture_output=True).returncode != 0:
     nothing(f"the pinned image {IMAGE} could not be pulled")
 
 tmp = pathlib.Path(tempfile.mkdtemp())

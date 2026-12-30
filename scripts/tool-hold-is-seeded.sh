@@ -36,6 +36,7 @@
 #  scenarios: features/a-tool-call-nothing-grants-waits-for-a-person.feature)
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+. lib/try-again.sh || exit 1
 ROOT="$(pwd -P)"
 
 status=0
@@ -60,8 +61,8 @@ PIN="$(sed -nE 's/^ +image: (ghcr\.io\/taipanbox\/wardryx:v[^ ]+@sha256:[0-9a-f]
 [ -n "$PIN" ] || fail "A: manifests/10-planes.yaml pins no wardryx by tag and digest, so the pin was not measured"
 VER="$(sed -nE 's/.*wardryx:v([0-9]+\.[0-9]+)\.[0-9]+@sha256:.*/\1/p' <<<"$PIN")"
 case "$VER" in
-	2.[6-9] | 2.[1-9][0-9] | [3-9].*) ;;
-	*) fail "A: manifests/10-planes.yaml pins wardryx ${VER:-?}, older than 2.6.0, which refuses when_no_grant at load" ;;
+	2.[7-9] | 2.[1-9][0-9] | [3-9].*) ;;
+	*) fail "A: manifests/10-planes.yaml pins wardryx ${VER:-?}, older than 2.7.0, which refuses when_no_grant (2.6.0) or require_preview (2.7.0) at load" ;;
 esac
 grep -qE 'wardryx:v[0-9]' lib/tool-hold.sh tool-hold/agents.sh && fail "A: the image the question runs in is written down a second time: it is read from the manifest, and a second pin drifts"
 
@@ -90,6 +91,9 @@ for path in launchers:
     clear = first(r"delete configmap wardryx-typed-hold")
     if source is None:
         bad.append(f"{path} does not source lib/tool-hold.sh")
+    minted = first(r"^preview_mint_settle\b")
+    if minted is None or (settle is not None and settle < minted):
+        bad.append(f"{path} writes the block before the preview key is settled, so a new cluster is taken for one with previews off")
     if first(r'--tool-hold\) TOOL_HOLD="\$2"') is None:
         bad.append(f"{path} does not parse --tool-hold")
     if first(r'^TOOL_HOLD="\$\{TOOL_HOLD:-\}"$') is None:
@@ -146,8 +150,12 @@ k_() {
   printf '%s\n' "$*" >>"$C/k.log"
   case "$*" in
     *"get configmap wardryx-tool-hold --ignore-not-found -o name") if [ -f "$C/held" ]; then printf 'configmap/wardryx-tool-hold\n'; fi ;;
+    *"get configmap wardryx-tool-hold -o jsonpath="*annotations*) sed -nE 's/^  annotations: \{ tool-hold-preview: "?([a-z]+)"? \}$/\1/p' "$C/heldcm" 2>/dev/null || true ;;
     *"get configmap wardryx-tool-hold -o jsonpath="*) fact held ;;
     *"get configmap stack-wiring"*) fact domain ;;
+    *"get configmap wardryx-preview-recipient --ignore-not-found -o name")
+      if [ -f "$C/unread" ]; then return 1; fi
+      if [ -f "$C/previews" ]; then printf 'configmap/wardryx-preview-recipient\n'; fi ;;
     *"get deployment wardryx"*) if [ -f "$C/wardryx" ]; then printf 'deployment.apps/wardryx\n'; fi ;;
     *"get deployment scopyx"*) if [ -f "$C/scopyx" ]; then printf 'deployment.apps/scopyx\n'; fi ;;
     *"exec -i deploy/genaryx-console"*) cat >/dev/null; if [ -f "$C/store" ]; then cat "$C/store"; else return 1; fi ;;
@@ -202,7 +210,7 @@ report() { # DIR TOTAL UNEXAMINED [AGENT TOOL]...: a replay report, as wardryx p
 	} >"$c/report"
 }
 applied_block() { # DIR: every ConfigMap the run applied that is the floor's own
-	grep -l 'name: wardryx-tool-hold, namespace' "$1"/applied.* 2>/dev/null || true
+	grep -lE 'name: wardryx-tool-hold(, namespace|$)' "$1"/applied.* 2>/dev/null || true
 }
 
 # ---- B. the block ----------------------------------------------------------------------
@@ -374,6 +382,118 @@ out="$(run "$c" "$guard")"
 grep -q 'grant-operator-web' "$c"/applied.* 2>/dev/null || fail "C: a cluster that gained a scopyx did not get the web grant on the next run"
 [ -s "$c/restarted" ] || fail "C: a changed block does not restart wardryx"
 
+# The preview (require_preview, wardryx 2.7.0): a new cluster's floor asks for it, and no other's is changed.
+asks() { grep -qxF '      require_preview: true' "$(applied_block "$1" | tail -n 1)" 2>/dev/null; }
+c="$(box c-preview previews)"
+out="$(run "$c" "$guard")"
+asks "$c" || fail "C: a new cluster's floor does not ask for the argument preview: $out"
+run "$c" "TOOL_HOLD_FRESH=1; tool_hold_block" | sed '/^rc=/d' >"$c/held"
+[ "$(sed -n 2,5p "$c/held")" = '- name: tool-hold
+  target: "*"
+  require_preview: true
+  when_no_grant: hold' ] || fail "C: the floor that asks for the preview is not the four lines stack-single writes: $(sed -n 2,5p "$c/held")"
+: >"$c/wardryx"; rm -f "$c"/applied.* "$c/restarted"
+out="$(run "$c" "$guard")"
+[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a second run of a cluster whose floor asks for the preview wrote something: $out"
+
+c="$(box c-preview-nohistory wardryx previews)"
+report "$c" 0 0
+run "$c" "$guard" >/dev/null
+asks "$c" || fail "C: a first run cut short, with no decision yet, ends without the preview"
+
+c="$(box c-preview-off)"
+out="$(run "$c" "$guard")"
+grep -q '^settled$' <<<"$out" || fail "C: a new cluster with previews off did not go through: $out"
+asks "$c" && fail "C: the floor asks for a preview nobody can open, so no held call with arguments could be granted"
+[ "$(grep -c 'previews are off here' <<<"$out")" = 1 ] || fail "C: a new cluster with previews off is not told in one line that the field is left out: $out"
+c="$(box c-preview-unread unread)"
+[ "$(rc_of "$(run "$c" "$guard")")" = 1 ] || fail "C: a recipient that could not be read is taken for previews off"
+
+c="$(box c-preview-old wardryx previews)"
+run "$c" "tool_hold_block" | sed '/^rc=/d' >"$c/held"
+out="$(run "$c" "$guard")"
+[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a floor that was there before is rewritten to ask for the preview: $out"
+[ "$(grep -c "add '  require_preview: true' after" <<<"$out")" = 1 ] || fail "C: an existing floor without the preview gets no line that says what to add: $out"
+c="$(box c-preview-upgrade wardryx previews)"
+report "$c" 12 0
+out="$(run "$c" "$guard")"
+asks "$c" && fail "C: a cluster with a history gets the preview nobody there chose"
+grep -q "add '  require_preview: true' after" <<<"$out" || fail "C: an upgraded cluster is not told what to add: $out"
+
+# What an operator wrote by hand stays asked for in every form YAML takes, through a run that rewrites the block.
+forms=0
+while IFS= read -r form; do
+	forms=$((forms + 1))
+	c="$(box "c-form-$forms" wardryx previews)"
+	printf '%b\n' "# tool-hold: begin\n$form\n# tool-hold: end" >"$c/held"
+	out="$(run "$c" "$guard")"
+	asks "$c" || fail "C: a second run takes the preview out of a floor that asks for it, written as: $form ($out)"
+done <<'FORMS'
+- name: tool-hold\n  target: "*"\n  require_preview: True\n  when_no_grant: hold
+- name: tool-hold\n  target: "*"\n  require_preview: TRUE # ours\n  when_no_grant: hold
+- name: tool-hold\n  target: "*"\n  require_preview : true\n  when_no_grant: hold
+- name: tool-hold\r\n  target: "*"\r\n  require_preview: true\r\n  when_no_grant: hold\r
+- require_preview: true\n  name: tool-hold\n  target: "*"\n  when_no_grant: hold
+- name: tool-hold\n  when_no_grant: hold\n  target: "*"\n  "require_preview":   yes
+- name: "tool-hold"\n  target: "*"\n  \0047require_preview\0047: on\n  when_no_grant: hold
+- {name: tool-hold, target: "*", require_preview: true, when_no_grant: hold}
+-   name: tool-hold\n    target: "*"\n    when_no_grant: hold\n    require_preview:\ttrue
+FORMS
+[ "$forms" = 9 ] || fail "C: $forms forms of the field were tried, not 9"
+for form in false False FALSE '"false"x' '# require_preview: true'; do
+	c="$(box "c-no-$forms" wardryx previews)"
+	forms=$((forms + 1))
+	case "$form" in '#'*) line="  $form" ;; *) line="  require_preview: $form" ;; esac
+	printf '%s\n' '# tool-hold: begin' '- name: tool-hold' '  target: "*"' "$line" '  when_no_grant: hold' '# tool-hold: end' >"$c/held"
+	out="$(run "$c" "$guard")"
+	case "$form" in
+		*x)
+			[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a value nobody can read is taken out or replaced: $out"
+			grep -qF "$line" <<<"$out" || fail "C: a value nobody can read is not named: $out" ;;
+		*) asks "$c" && fail "C: a floor whose operator said no ($form) asks for the preview" ;;
+	esac
+done
+for form in '' '~' 1 '|' no off fAlse '&a true' '!!bool true'; do
+	c="$(box "c-unclear-$forms" wardryx previews)"
+	forms=$((forms + 1))
+	printf '%s\n' '- name: tool-hold' '  target: "*"' "  require_preview: $form" '  when_no_grant: hold' >"$c/held"
+	out="$(run "$c" "$guard")"
+	grep -q '^settled$' <<<"$out" || fail "C: a value nobody can read ended the run: $out"
+	[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a value nobody can read is taken out or replaced: '$form'"
+	grep -qF "  require_preview: $form" <<<"$out" || fail "C: a value nobody can read is not named: '$form'"
+done
+# The key can hide: behind an escape, in a merge, or after a "#" that is inside quotes.
+for form in '"require\\u005fpreview": true' '<<: *ours' '"note": "a #b", require_preview: true'; do
+	c="$(box "c-hidden-$forms" wardryx previews)"
+	forms=$((forms + 1))
+	printf '%s\n' '- name: tool-hold' '  target: "*"' "  $form" '  when_no_grant: hold' >"$c/held"
+	out="$(run "$c" "$guard")"
+	[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a value nobody can read is taken out or replaced: '$form'"
+	grep -qF "  $form" <<<"$out" || fail "C: a value nobody can read is not named: '$form'"
+done
+# The hold turned off and on again asks for what it asked for.
+for was in true false; do
+	c="$(box "c-offon-$was" wardryx previews)"
+	report "$c" 12 0
+	printf '%s\n' '- name: tool-hold' '  target: "*"' "  require_preview: $was" '  when_no_grant: hold' >"$c/held"
+	run "$c" "$guard" TOOL_HOLD=0 >/dev/null
+	cp "$(applied_block "$c" | tail -n 1)" "$c/heldcm"; : >"$c/held"; rm -f "$c"/applied.*
+	run "$c" "$guard" TOOL_HOLD=1 >/dev/null
+	if [ "$was" = true ]; then asks "$c" || fail "C: the hold turned off and on again no longer asks for the preview"
+	else asks "$c" && fail "C: the hold turned off and on again asks for a preview it did not ask for"; fi
+done
+c="$(box c-new-off previews)"
+run "$c" "$guard" TOOL_HOLD=0 >/dev/null
+cp "$(applied_block "$c" | tail -n 1)" "$c/heldcm"; : >"$c/held"; : >"$c/wardryx"; rm -f "$c"/applied.*
+report "$c" 12 0
+run "$c" "$guard" TOOL_HOLD=1 >/dev/null
+asks "$c" || fail "C: a cluster installed with the hold off does not ask for the preview when the hold is turned on"
+c="$(box c-preview-lost wardryx)"
+printf '%s\n' '- name: tool-hold' '  target: "*"' '  require_preview: true' '  when_no_grant: hold' >"$c/held"
+out="$(run "$c" "$guard")"
+asks "$c" || fail "C: a run with previews off takes the preview out of a floor that asks for it"
+grep -q 'no held call with arguments can be granted' <<<"$out" || fail "C: a floor that asks for a preview nobody can open is not named: $out"
+
 for word in 2 yes on; do
 	c="$(box "c-word-$word")"
 	[ "$(rc_of "$(run "$c" "tool_hold_check '$word'")")" != 0 ] || fail "C: --tool-hold took the word $word"
@@ -424,7 +544,7 @@ BUSYBOX="$(sed -nE 's/^ +image: (busybox@sha256:[0-9a-f]{64})$/\1/p' manifests/1
 }
 for image in "$PIN" "$BUSYBOX"; do
 	if ! docker image inspect "$image" >/dev/null 2>&1; then
-		docker pull -q "$image" >/dev/null || {
+		docker_pull "$image" || {
 			printf 'FAIL: could not pull %s, so the seeds were not put to the image and this measured NOTHING.\n' "$image"
 			exit 1
 		}
@@ -441,7 +561,9 @@ mkdir -p "$e/policy" "$e/shim" "$e/box"
 c="$(box e-box wardryx)"
 printf 'acme.example' >"$c/domain"
 : >"$c/scopyx"
-run "$c" tool_hold_block | sed '/^rc=/d' >"$e/policy/tool-hold.yaml"
+: >"$c/previews"
+run "$c" 'TOOL_HOLD_FRESH=1; tool_hold_block' | sed '/^rc=/d' >"$e/policy/tool-hold.yaml"
+grep -qxF '  require_preview: true' "$e/policy/tool-hold.yaml" || fail "E: the block put to the image does not ask for the preview, so the image was not asked about it"
 run "$c" tool_hold_starter | sed '/^rc=/d' | sed 's/^    //' >"$e/policy/policy.yaml"
 chmod -R a+rX "$e"
 docker run -d --name "$live-wardryx" --user 65532:10001 -p 127.0.0.1::8090 \

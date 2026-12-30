@@ -402,6 +402,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../.." && pwd)"
 . "$ROOT/lib/preview-mint.sh" || die "no lib/preview-mint.sh in $ROOT"
 . "$ROOT/lib/keyryx-install.sh" || die "no lib/keyryx-install.sh in $ROOT"
 . "$ROOT/lib/upstream-key.sh" || die "no lib/upstream-key.sh in $ROOT"
+. "$ROOT/lib/try-again.sh" || die "no lib/try-again.sh in $ROOT"
 . "$ROOT/lib/tool-hold.sh" || die "no lib/tool-hold.sh in $ROOT"
 
 # ---- the typed data mode, refused BEFORE anything is installed ---------------
@@ -574,8 +575,7 @@ else
   tar -cz -C "$ROOT" images manifests | su_ "$BUILDER" 'sh -c "mkdir -p /root/src/stack-k8s && tar -xz -C /root/src/stack-k8s"'
 
   for r in $OPEN_REPOS; do
-    su_ "$BUILDER" "sh -c \"cd /root/src && if [ -d $r ]; then git -C $r pull -q --ff-only || true; else git clone -q --depth 1 https://github.com/TAIPANBOX/$r.git; fi\"" \
-      && echo "   $r ok"
+    builder_source su_ "$BUILDER" "$r"
   done
 
 

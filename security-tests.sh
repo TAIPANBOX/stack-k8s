@@ -620,57 +620,70 @@ head_ "11b. the policy plane has actually decided something"
 # turns that into total denial; `failmode=open` would turn the identical fault
 # into total bypass. Both look like "policy is working" from outside.
 #
-# So ask the gateway for one real ALLOW and one real DENY. Neither probe
-# reaches the model provider, so neither costs anything:
+# So ask the gateway for one real ALLOW and one real DENY, with the drills' own key: the gateway answers an
+# unnamed caller 401 before it asks any policy (CLAUDE.md invariants 50 and 112). Both probes declare a budget
+# of one micro-dollar, less than any call costs, so whatever the policy says neither reaches the provider:
 #
-#   ALLOW: a budget smaller than any call. The PDP has to say allow before
-#          the ledger gets to say 402, so a 402 IS a positive verdict.
-#   DENY:  a tool the shipped policy forbids for agent://mockryx.local/*.
+#   ALLOW: the PDP has to say allow before the ledger gets to say 402, so a 402 IS a positive verdict.
+#   DENY:  a tool the shipped policy forbids for agent://mockryx.local/*. A 402 here means it was allowed.
 #
 # Run from inside the gateway pod against its own port, because this is a
 # question about the gateway's decision path and not about who may reach it.
 # No curl in that image, so the request is spoken over bash's /dev/tcp.
 # The probe goes through a file: a heredoc inside $( ) does not parse under bash 3.2,
 # which is /bin/bash on macOS, and it stopped this whole script at this block (GOTCHAS 131).
+# The key goes ahead of it on the same stdin: never into the file, never on a command line.
+pdp_key="$(kc get secret drills-client-key -o go-template='{{index .data "client_key" | base64decode}}' 2>/dev/null)"
+case "$pdp_key" in *[!A-Za-z0-9_.-]*) pdp_key="" ;; esac
 pdp_file="$(mktemp "${TMPDIR:-/tmp}/sec-pdp.XXXXXX")"
 cat > "$pdp_file" <<'PDPPROBE'
 ask() {
-  body="$1"; extra="$2"
+  run="$1"; body="$2"
   exec 3<>/dev/tcp/127.0.0.1/4100 || { echo "unreachable"; return; }
-  printf 'POST /v1/messages HTTP/1.1\r\nHost: localhost\r\nx-api-key: probe\r\nanthropic-version: 2023-06-01\r\ncontent-type: application/json\r\nx-fuse-run-id: sec-probe-pdp\r\nx-fuse-agent-id: agent://mockryx.local/sec-probe\r\n%sContent-Length: %d\r\nConnection: close\r\n\r\n%s' \
-    "$extra" "${#body}" "$body" >&3
-  timeout 8 cat <&3 2>/dev/null | tr -d '\r'
+  printf 'POST /v1/messages HTTP/1.1\r\nHost: localhost\r\nx-api-key: probe\r\nanthropic-version: 2023-06-01\r\ncontent-type: application/json\r\nx-fuse-key: %s\r\nx-fuse-run-id: sec-probe-%s-%s\r\nx-fuse-agent-id: agent://mockryx.local/sec-probe\r\nx-fuse-budget-usd: 0.000001\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s' \
+    "$probe_key" "$run" "$RANDOM$RANDOM" "${#body}" "$body" >&3
+  timeout 8 cat <&3 2>/dev/null | tr -d '\r' | grep -iE '^HTTP/|^x-fuse-wardryx' | tr '\n' ' '
   exec 3<&- 3>&-
 }
 tiny='{"model":"claude-haiku-4-5-20251001","max_tokens":8,"messages":[{"role":"user","content":"probe"}]}'
 tooled='{"model":"claude-haiku-4-5-20251001","max_tokens":8,"tools":[{"name":"shell_exec","description":"p","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"probe"}]}'
-echo "ALLOWPROBE $(ask "$tiny" 'x-fuse-budget-usd: 0.0000001
-' | head -1)"
-echo "DENYPROBE $(ask "$tooled" 'x-fuse-budget-usd: 5.0
-' | grep -iE '^HTTP/|^x-fuse-wardryx' | tr '\n' ' ')"
+echo "ALLOWPROBE $(ask allow "$tiny")"
+echo "DENYPROBE $(ask deny "$tooled")"
 PDPPROBE
-pdp_out="$(kc exec -i deploy/tokenfuse-gateway -- bash -s < "$pdp_file" 2>/dev/null)"
+pdp_out=""
+[ -z "$pdp_key" ] || pdp_out="$({ printf "probe_key='%s'\n" "$pdp_key"; cat "$pdp_file"; } | kc exec -i deploy/tokenfuse-gateway -- bash -s 2>/dev/null)"
 rm -f "$pdp_file"
+pdp_allow="$(sed -n 's/^ALLOWPROBE //p' <<<"$pdp_out")"
+pdp_deny="$(sed -n 's/^DENYPROBE //p' <<<"$pdp_out")"
 
-case "$pdp_out" in
-  *"ALLOWPROBE HTTP/1.1 402"*)
-    ok "the PDP returned a real ALLOW (a 402 means policy passed and the ledger stopped it)" ;;
-  *"ALLOWPROBE HTTP/1.1 403"*)
-    bad "every managed call is DENIED: the gateway is not getting verdicts, only failmode (check 11 cannot see this)" ;;
-  *unreachable*|"")
-    note "could not reach the gateway from its own pod: this check proved nothing" ;;
-  *)
-    note "unexpected allow-probe result, read it by hand: $(printf '%s' "$pdp_out" | head -1)" ;;
-esac
+if [ -z "$pdp_key" ]; then
+  note "no drills' key in Secret drills-client-key (your own client keys, identity/up.sh, or none yet), so the policy plane was not asked for a verdict"
+else
+  case "$pdp_allow" in
+    *" 402"*)
+      ok "the PDP returned a real ALLOW (a 402 means policy passed and the ledger stopped it)" ;;
+    *" 401"*)
+      bad "the gateway refuses the drills' key (Secret drills-client-key), so every drill is refused too" ;;
+    *" 403"*[Hh]old*)
+      note "the PDP holds the probe's agent for a person (its error budget may be spent): a real verdict, and not an ALLOW" ;;
+    *" 403"*)
+      bad "every managed call is DENIED: the gateway is not getting verdicts, only failmode (check 11 cannot see this)" ;;
+    *unreachable*|"")
+      note "could not reach the gateway from its own pod: this check proved nothing" ;;
+    *)
+      note "unexpected allow-probe result, read it by hand: $pdp_allow" ;;
+  esac
 
-case "$pdp_out" in
-  *"DENYPROBE"*"403"*"deny"*)
-    ok "the PDP returned a real DENY (forbidden tool refused with x-fuse-wardryx: deny)" ;;
-  *"DENYPROBE"*"200"*)
-    bad "a tool the policy forbids was ALLOWED: the PDP is answering but not enforcing" ;;
-  *)
-    note "deny-probe inconclusive, read it by hand: $(printf '%s' "$pdp_out" | grep DENYPROBE || echo none)" ;;
-esac
+  case "$pdp_allow|$pdp_deny" in
+    *" 402"*"|"*" 403"*deny*)
+      ok "the PDP returned a real DENY (forbidden tool refused with x-fuse-wardryx: deny)" ;;
+    *"|"*" 402"*|*"|"*" 200"*)
+      bad "a tool the policy forbids was ALLOWED: the PDP is answering but not enforcing" ;;
+    *)
+      note "deny-probe says nothing on its own, read it by hand: ${pdp_deny:-none}" ;;
+  esac
+fi
+pdp_key=""
 
 head_ "11d. a key speaks for its own agent, and is held to its rate"
 # CLAUDE.md invariant 102. The console holds one client key, Felyx's, bound to exactly

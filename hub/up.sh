@@ -36,6 +36,9 @@ done
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die()  { printf '\n!! %s\n' "$*" >&2; exit 1; }
 
+. "$HERE/host-name.sh"
+[ -z "$HOST" ] || hub_host_ok "$HOST" || die "--host takes a DNS name such as hub.example.com, and '$HOST' is not a host name. Nothing was applied."
+
 command -v kubectl >/dev/null || die "kubectl not found"
 kubectl version -o json >/dev/null 2>&1 || die "no cluster: set KUBECONFIG"
 

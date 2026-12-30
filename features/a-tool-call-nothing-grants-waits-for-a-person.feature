@@ -19,6 +19,26 @@ Feature: A tool call nothing grants waits for a person
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a cloud launcher never writes the block"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: wardryx does not read the ConfigMap"
 
+  Scenario: On a new cluster a held call is granted only by somebody who opened its arguments
+    Given a new cluster whose console can show a call's arguments
+    When a launcher writes the tool hold
+    Then the floor carries require_preview, and a cluster with previews off is told in one line that it does not
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a new cluster's floor does not ask for the preview"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: the floor asks for a preview nobody can open"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a launcher writes the block before the preview key"
+
+  Scenario: An existing floor keeps what it says about the preview
+    Given a cluster whose floor was written before, or by the operator's own hand
+    When a launcher runs again
+    Then the field is not added and not taken out, in whatever form it was written, and one line says what to add
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a floor that was there is rewritten to ask for the preview"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a cluster with a history is given the preview"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: an operator's True is read as no"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a line end from another system hides the preview"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a value nobody can read is taken out"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a key hidden by an escape or a merge is taken out"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: the hold turned off forgets that it asked for the preview"
+
   Scenario: A model call of the same agent passes
     Given the same agent
     When it calls a model
@@ -143,9 +163,9 @@ Feature: A tool call nothing grants waits for a person
 
   Scenario: The pin is one pin
     Given the image the question runs and the image the manifests name
-    Then they are one digest, of 2.6.0 or later
+    Then they are one digest, of 2.7.0 or later
     # -> gates-have-teeth.sh "tool-hold-is-seeded: the question runs another image"
-    # -> gates-have-teeth.sh "tool-hold-is-seeded: the pin goes below 2.6.0"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: the pin goes below 2.7.0"
 
   Scenario: A plain apply installs no floor
     Given nobody asked the cluster's history

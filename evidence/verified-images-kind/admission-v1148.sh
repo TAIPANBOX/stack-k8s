@@ -26,13 +26,14 @@ ADMIT=(
 )
 REFUSE="genaryx-console-v1147 ghcr.io/taipanbox/genaryx-console@sha256:0f688de13628990984b9b422a14b1e3c1b0803bf3d1e08310adfb8903478d739"
 
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "$work"' EXIT
 echo "== 1. the signatures, checked with cosign v2.4.0 (the pinned image)"
 for entry in "${ADMIT[@]}" "$REFUSE"; do
   name=${entry%% *}; img=${entry#* }
-  docker run --rm "$COSIGN" verify --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISS" "$img" >/tmp/adm-cosign.$$ 2>&1
-  echo "  $name ${img#*@}: cosign exit $? ($(grep -o 'no signatures found' /tmp/adm-cosign.$$ | head -1; grep -c 'Verification for' /tmp/adm-cosign.$$ | sed 's/^/verified claims: /' ))"
+  docker run --rm "$COSIGN" verify --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISS" "$img" >"$work/cosign" 2>&1
+  echo "  $name ${img#*@}: cosign exit $? ($(grep -o 'no signatures found' "$work/cosign" | head -1; grep -c 'Verification for' "$work/cosign" | sed 's/^/verified claims: /' ))"
 done
-rm -f /tmp/adm-cosign.$$
 
 echo "== 2. the controller that runs (policy/PIN) and the one the cluster reports"
 grep -E '^(release|commit|image):' policy/PIN | sed 's/^/  pin: /'

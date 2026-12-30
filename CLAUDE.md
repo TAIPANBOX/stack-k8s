@@ -186,6 +186,8 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/features-are-bound.sh # invariant 92
 ./scripts/piped-tree-is-verified.sh # invariant 94
 ./scripts/downloads-are-retried.sh # invariants 87 and 94
+./scripts/node-files-are-private.sh # invariant 111
+./scripts/policy-probe-gets-its-verdicts.sh # invariant 112
 ./scripts/costcrew-reads-the-gateway-spend.sh # invariant 95
 ./scripts/vouchryx-issuer-is-the-doors.sh # invariant 99
 ./scripts/bedrock-door-is-hardened.sh # invariant 100
@@ -195,7 +197,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/vouchryx-reads-what-the-launcher-writes.sh # invariant 99; needs Docker and pulls the vouchryx image
 ./scripts/invariants-are-indexed.sh # invariant 110
 ./scripts/teeth-shards-cover-every-case.sh # invariant 49; lists the cases, runs none
-./scripts/gates-have-teeth.sh     # invariant 9; needs a clean tree (CI runs it in six shards, invariant 49)
+./scripts/gates-have-teeth.sh     # invariant 9; needs a clean tree (CI runs it in six shards, invariant 49); TEETH_ONLY=REGEX runs the matching cases
 ```
 
 `felyx-through-the-gateway.sh` was in both callers and missing from this list until
@@ -285,6 +287,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 107 What a launcher set after its apply is still there after the tunnel: `tunnel/up.sh` applies the tunnel's own objects and nothing `manifests/` declares.
 - 12 Cluster DNS runs on more than one node wherever there is more than one node.
 - 98 Every node a k3s installer prepares gets containerd's own AppArmor profile with the stacked peer of containerd#14487, and an NFS client that asks for no directory delegations, before its k3s starts; a node that would still deny a container process a signal to its own child stops the install.
+- 111 No script names a file in advance in a directory every user of a machine can write to, and an installer leaves no file of its own on a node.
 
 ### Volumes, the policy store and rollouts
 
@@ -378,6 +381,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 49 The teeth run is split into six CI shards, and together they run every case exactly once.
 - 81 A check says what the text holds, not which of a writer and its reader finished first.
 - 92 Every scenario under `features/` is bound to a check that exists, and every binding names one.
+- 112 Check 11b of `security-tests.sh` reads a real ALLOW and a real DENY with the drills' key, and no answer lets its probes reach a provider.
 - 110 `CLAUDE.md` carries every invariant by number and title, and the text lives in one file per invariant.
 
 

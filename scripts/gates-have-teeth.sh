@@ -178,9 +178,10 @@ run_case() {
 		printf '%s\n' "$name" >&3
 		return
 	fi
-	# TEETH_MATCH=<regex> runs only the cases whose name matches, for a quick local check of one gate's
-	# cases. It changes no position, so the shards stay as they are; CI never sets it.
-	if [ -n "${TEETH_MATCH:-}" ] && ! grep -Eq -- "$TEETH_MATCH" <<<"$name"; then
+	# TEETH_ONLY=REGEX runs only the cases whose name matches REGEX (the name stack-single uses; TEETH_MATCH until
+	# 1.29.0): a change runs the cases it touches. It changes no position, so the shards stay as they are; CI
+	# never sets it.
+	if [ -n "${TEETH_ONLY:-}" ] && ! grep -q -E -- "$TEETH_ONLY" <<<"$name"; then
 		return
 	fi
 	ran=$((ran + 1))
@@ -593,6 +594,7 @@ n = 0
 for f in sorted(glob.glob("manifests/*.yaml")):
     subprocess.run(["git", "mv", f, f[:-5] + ".yml"], check=True)
     n += 1
+subprocess.run(["git", "mv", "evidence/closure-e2e/compose.yaml", "evidence/closure-e2e/compose.yml"], check=True)
 subprocess.run(["git", "mv", "security-tests.sh", "security-tests.sh.bak"], check=True)
 n += 1
 assert n, "no manifests and no security-tests.sh in this repo"')" \
@@ -1055,7 +1057,7 @@ run_case "policy-store-survives-a-partition: an installer marks the class as the
 	"$TEETH_EDIT_19" \
 	"marked as the default class"
 
-TEETH_EDIT_20="$(py 'edit("install.sh", "k_ \"apply -f /tmp/stack-policy.yaml\"", "k_ \"apply -f /tmp/stack-policy.yaml\"\nk_ \"-n longhorn-system patch settings.longhorn.io auto-salvage --type merge -p {value:false}\"")')"
+TEETH_EDIT_20="$(py 'edit("install.sh", "say \"stack-policy StorageClass\"\n", "say \"stack-policy StorageClass\"\nk_ \"-n longhorn-system patch settings.longhorn.io auto-salvage --type merge -p {value:false}\"")')"
 run_case "policy-store-survives-a-partition: an installer turns auto-salvage off" fail \
 	'./scripts/policy-store-survives-a-partition.sh' \
 	"$TEETH_EDIT_20" \
@@ -1066,7 +1068,7 @@ run_case "policy-store-survives-a-partition: an installer never writes the class
 	"$(py 'import re
 p = "cloud/aws/install-aws.sh"
 s = open(p).read()
-t = re.sub(r"say .stack-policy StorageClass.*?apply -f /tmp/stack-policy.yaml.\n", "", s, count=1, flags=re.S)
+t = re.sub(r"say .stack-policy StorageClass.*?\nYAML\n", "", s, count=1, flags=re.S)
 assert t != s, "the stack-policy block was not found"
 open(p, "w").write(t)')" \
 	"never creates the stack-policy StorageClass"
@@ -1652,7 +1654,7 @@ run_case "slo-signal-is-wired: the file does not exist until the first spent bud
 	"reports unreadable"
 run_case "slo-signal-is-wired: the policy carries no rule" fail \
 	'./scripts/slo-signal-is-wired.sh' \
-	"$(py 'edit("manifests/00-base.yaml", "    - name: slo-burn-hold\n      target: \"agent://*\"\n      hold_if_signal:\n        name: slo_burn\n        values: [exhausted, fast_burn]\n        min_probability: 1\n", "")')" \
+	"$(py 'edit("manifests/00-base.yaml", "    - name: slo-burn-hold\n      target: \"*\"\n      hold_if_signal:\n        name: slo_burn\n        values: [exhausted, fast_burn]\n        min_probability: 1\n", "")')" \
 	"holds nobody"
 run_case "slo-signal-is-wired: the rule holds on a broken file" fail \
 	'./scripts/slo-signal-is-wired.sh' \
@@ -5598,8 +5600,48 @@ run_case "tool-hold-is-seeded: a cloud launcher never writes the block" fail \
 	"never calls tool_hold_settle"
 run_case "tool-hold-is-seeded: the floor narrows to agent ids with a scheme" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "    \x27  target: \"*\"\x27 \\\n", "    \x27  target: \"agent://*\"\x27 \\\n")')" \
+	"$(py 'edit("lib/tool-hold.sh", "    \x27  target: \"*\"\x27\n", "    \x27  target: \"agent://*\"\x27\n")')" \
 	"walks past it"
+run_case "tool-hold-is-seeded: a new cluster's floor does not ask for the preview" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "  if tool_hold_preview_wanted; then printf \x27%s\\n\x27 \x27  require_preview: true\x27; fi\n", "")')" \
+	"does not ask for the argument preview"
+run_case "tool-hold-is-seeded: the floor asks for a preview nobody can open" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "= 1 ] && tool_hold_previews_on\n", "= 1 ]\n")')" \
+	"asks for a preview nobody can open"
+run_case "tool-hold-is-seeded: a floor that was there is rewritten to ask for the preview" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "then tool_hold_floor_asks \"$body\"; return; fi", "then tool_hold_previews_on; return; fi")')" \
+	"rewritten to ask for the preview"
+run_case "tool-hold-is-seeded: a cluster with a history is given the preview" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "[ \"$total\" != 0 ] || TOOL_HOLD_FRESH=1", "TOOL_HOLD_FRESH=1")')" \
+	"gets the preview nobody there chose"
+run_case "tool-hold-is-seeded: an operator's True is read as no" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "true|True|TRUE|yes", "true|yes")')" \
+	"takes the preview out of a floor that asks for it, written as: - name: tool-hold\\n  target: \"*\"\\n  require_preview: True"
+run_case "tool-hold-is-seeded: a line end from another system hides the preview" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "\x7b gsub(/\\r/, \"\") \x7d\n", "\n")')" \
+	"takes the preview out"
+run_case "tool-hold-is-seeded: a value nobody can read is taken out" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "else print \"unclear \" $0", "else print \"no\"")')" \
+	"a value nobody can read is taken out or replaced"
+run_case "tool-hold-is-seeded: a key hidden by an escape or a merge is taken out" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "    /\\\\/ || /<</ || /#.*require_preview/ \x7b print \"unclear \" $0; next \x7d\n", "")')" \
+	"a value nobody can read is taken out or replaced: '<<: *ours"
+run_case "tool-hold-is-seeded: the hold turned off forgets that it asked for the preview" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "then keep=asks; fi", "then keep=; fi")')" \
+	"turned off and on again no longer asks"
+run_case "tool-hold-is-seeded: a launcher writes the block before the preview key" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("deploy.sh", "\npreview_mint_settle\n", "\n"); edit("deploy.sh", "\ntool_hold_settle\n", "\ntool_hold_settle\npreview_mint_settle\n")')" \
+	"before the preview key is settled"
 run_case "tool-hold-is-seeded: the floor is written as a word wardryx refuses" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "\x27  when_no_grant: hold\x27", "\x27  when_no_grant: holds\x27")')" \
@@ -5642,7 +5684,7 @@ run_case "tool-hold-is-seeded: felyx gets a grant it does not need" fail \
 	"the block has rules other than"
 run_case "tool-hold-is-seeded: TOOL_HOLD=0 leaves the block" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "tool_hold_empty_document | k_ \"apply -f -\"", "tool_hold_block | tool_hold_document | k_ \"apply -f -\"")')" \
+	"$(py 'edit("lib/tool-hold.sh", "tool_hold_empty_document \"$keep\" | k_ \"apply -f -\"", "tool_hold_block | tool_hold_document | k_ \"apply -f -\"")')" \
 	"TOOL_HOLD=0 leaves the block"
 run_case "tool-hold-is-seeded: TOOL_HOLD=0 keeps serving the block" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -5674,7 +5716,7 @@ run_case "tool-hold-is-seeded: the replay check is gone" fail \
 	"never calls tool_hold_guard"
 run_case "tool-hold-is-seeded: the lib no longer asks" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "  [ -n \"$(k_ \"-n agent-stack get deployment wardryx --ignore-not-found -o name\")\" ] || return 0\n", "  return 0\n")')" \
+	"$(py 'edit("lib/tool-hold.sh", "  [ -n \"$name\" ] || \x7b TOOL_HOLD_FRESH=1; return 0; \x7d\n", "  return 0\n")')" \
 	"the replay check is gone"
 run_case "tool-hold-is-seeded: the question comes after the apply" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -5728,10 +5770,10 @@ run_case "tool-hold-is-seeded: the question runs another image" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "  image=\"$(tool_hold_image)\"\n", "  image=\"ghcr.io/taipanbox/wardryx:v2.5.1@sha256:2d3c0c9c0798156d3f05b82d0e63cf5b38ee4b9875d6bdbac1829f219c26abf7\"\n")')" \
 	"written down a second time"
-run_case "tool-hold-is-seeded: the pin goes below 2.6.0" fail \
+run_case "tool-hold-is-seeded: the pin goes below 2.7.0" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'import re; p = "manifests/10-planes.yaml"; s = open(p).read(); s, n = re.subn(r"wardryx:v\d+\.\d+\.\d+@sha256", "wardryx:v2.5.1@sha256", s); assert n == 1, n; open(p, "w").write(s)')" \
-	"older than 2.6.0"
+	"$(py 'import re; p = "manifests/10-planes.yaml"; s = open(p).read(); s, n = re.subn(r"wardryx:v\d+\.\d+\.\d+@sha256", "wardryx:v2.6.1@sha256", s); assert n == 1, n; open(p, "w").write(s)')" \
+	"older than 2.7.0"
 run_case "tool-hold-is-seeded: wardryx does not read the ConfigMap" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "              - configMap: \x7b name: wardryx-tool-hold, optional: true \x7d\n", "")')" \
@@ -6813,6 +6855,113 @@ run_case "downloads-are-retried: a download goes round the helper" fail \
 	"$DAR" \
 	"$(py 's = open("deploy.sh").read(); open("deploy.sh", "w").write(s + "curl -fsSL -o /tmp/x https://example.invalid/x\n")')" \
 	"a download does not go through fetch"
+run_case "downloads-are-retried: an image pull that was cut is not tried again" fail \
+	"$DAR" \
+	"$(py 'edit("lib/try-again.sh", "TRY_AGAIN=4", "TRY_AGAIN=1")')" \
+	"pull-cut: it did not pass"
+run_case "downloads-are-retried: a pull the registry refused is tried again" fail \
+	"$DAR" \
+	"$(py 'edit("lib/try-again.sh", "*denied* | ", "")')" \
+	"pull-denied: docker was asked"
+run_case "downloads-are-retried: a clone that was cut stands where the build reads its source" fail \
+	"$DAR" \
+	"$(py 'edit("lib/try-again.sh", "$r.git $r.new && mv $r.new $r", "$r.git $r")')" \
+	"clone-dead: a half clone stands"
+run_case "downloads-are-retried: a pull goes round the helper" fail \
+	"$DAR" \
+	"$(py 'edit("identity/up.sh", "docker_pull \"$img\"", "docker pull -q \"$img\"")')" \
+	"an image pull or a clone is tried once"
+run_case "downloads-are-retried: a workflow downloads with one try" fail \
+	"$DAR" \
+	"$(py 'edit(".github/workflows/browser-sandbox.yml", " --retry 4 --retry-all-errors", "")')" \
+	"a workflow downloads with one try"
+
+# No file with a name known in advance in a directory every user can write to (CLAUDE.md invariant 111).
+NFP=./scripts/node-files-are-private.sh
+run_case "node-files: an installer writes a document into /tmp on a node again" fail \
+	"$NFP" \
+	"$(py 's = open("cloud/gcp/install-gcp.sh").read(); open("cloud/gcp/install-gcp.sh", "w").write(s + "sh_ \"$FIRST\" \"cat > /tmp/stack-rwx.yaml\" </dev/null\n")')" \
+	"/tmp/stack-rwx.yaml is a name known in advance"
+run_case "node-files: a process id is taken for a private name" fail \
+	"$NFP" \
+	"$(py 's = open("tunnel/up.sh").read(); open("tunnel/up.sh", "w").write(s + "ls >\"/var/tmp/up.$$\"\n")')" \
+	"is a name known in advance"
+run_case "node-files: the Hetzner token goes on the firewall step's command line" fail \
+	"$NFP" \
+	"$(py 'edit("install.sh", "\"IFS= read -r HCLOUD_TOKEN; export HCLOUD_TOKEN; exec python3", "\"IFS= read -r HCLOUD_TOKEN; export HCLOUD_TOKEN=\x27$HCLOUD_TOKEN\x27; exec python3")')" \
+	"the token is on a command line"
+run_case "node-files: the firewall program loses the token" fail \
+	"$NFP" \
+	"$(py 'edit("install.sh", "\"IFS= read -r HCLOUD_TOKEN; export HCLOUD_TOKEN; exec python3", "\"IFS= read -r HCLOUD_TOKEN; exec python3")')" \
+	"does not get the token"
+run_case "node-files: the firewall step is gone (measured nothing)" fail \
+	"$NFP" \
+	"$(py 'edit("install.sh", "fw_program; \x7d | sh_ ", "fw_program; \x7d | far_ ")')" \
+	"measured NOTHING"
+run_case "node-files: a file made by mktemp is not a fault" pass \
+	"$NFP" \
+	"$(py 's = open("tunnel/up.sh").read(); open("tunnel/up.sh", "w").write(s + "another=\"$(mktemp \"$\x7bTMPDIR:-/tmp\x7d/up.XXXXXX\")\"\n")')"
+
+# Check 11b of security-tests.sh reads a real ALLOW and a real DENY (CLAUDE.md invariant 112).
+PPV=./scripts/policy-probe-gets-its-verdicts.sh
+run_case "policy-probe: the probes send no key" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "x-fuse-key: %s", "x-fuse-none: %s")')" \
+	"there is no real ALLOW"
+run_case "policy-probe: the probes declare a budget a call fits in" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "x-fuse-budget-usd: 0.000001", "x-fuse-budget-usd: 5.0")')" \
+	"a probe reached the provider"
+run_case "policy-probe: a tool the policy let through is a note" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "      bad \"a tool the policy forbids was ALLOWED", "      note \"a tool the policy forbids was ALLOWED")')" \
+	"lets the forbidden tool through is not reported"
+run_case "policy-probe: a denial with no verdict behind it counts as a DENY" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "    *\" 402\"*\"|\"*\" 403\"*deny*)", "    *\"|\"*\" 403\"*deny*)")')" \
+	"a denial nobody decided is read as a real DENY"
+run_case "policy-probe: the key goes on kubectl's command line" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "kc exec -i deploy/tokenfuse-gateway -- bash -s 2>/dev/null)\"\nrm -f \"$pdp_file\"", "kc exec -i deploy/tokenfuse-gateway -- bash -s \"$pdp_key\" 2>/dev/null)\"\nrm -f \"$pdp_file\"")')" \
+	"the key is on kubectl"
+run_case "policy-probe: check 11b is gone (measured nothing)" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "head_ \"11b.", "head_ \"11x.")')" \
+	"measured NOTHING"
+
+# The hub's host and the Cloud's version are read as what they are, not as text for a file or a program.
+HAS=./scripts/hub-add-site-reads-the-pinned-image.sh
+run_case "hub-host: add-site.sh writes any host into a site's settings" fail \
+	"$HAS" \
+	"$(py 'edit("hub/add-site.sh", "hub_host_ok \"$HUB_HOST\"", "true")')" \
+	"add-site.sh takes a host that is not a DNS name"
+run_case "hub-host: up.sh stores any host" fail \
+	"$HAS" \
+	"$(py 'edit("hub/up.sh", "|| hub_host_ok \"$HOST\" ||", "|| true ||")')" \
+	"up.sh takes a host that is not a DNS name"
+run_case "hub-host: no host is good enough" fail \
+	"$HAS" \
+	"$(py 'edit("hub/host-name.sh", "-le 243", "-le 3")')" \
+	"refuses the good host"
+
+# Both hold rules of the starter policy cover an id with no agent:// scheme.
+run_case "slo-signal-is-wired: the rule passes by an id with no scheme" fail \
+	'./scripts/slo-signal-is-wired.sh' \
+	"$(py 'edit("manifests/00-base.yaml", "    - name: slo-burn-hold\n      target: \"*\"\n", "    - name: slo-burn-hold\n      target: \"agent://*\"\n")')" \
+	"does not cover every agent"
+run_case "risk-hold: the hold passes by an id with no scheme" fail \
+	'./scripts/risk-hold-follows-the-flag.sh' \
+	"$(py 'edit("typed/mode.sh", "typed-risk-hold\\n      target: \"*\"", "typed-risk-hold\\n      target: \"agent://*\"")')" \
+	"does not put the rule on target"
+run_case "pinned-images: a tag that moves, planted in the closure run" fail \
+	'./scripts/pinned-images.sh' \
+	"$(py 'import re
+p = "evidence/closure-e2e/compose.yaml"
+s = open(p).read()
+t = re.sub(r"busybox@sha256:[0-9a-f]+", "busybox:1.36", s, count=1)
+assert t != s
+open(p, "w").write(t)')" \
+	"busybox:1.36"
 
 # A piped deploy runs only a release tree cosign verified (CLAUDE.md invariant 94). Each case takes one
 # property away; the braces in the py bodies are \x7b and \x7d.
@@ -7284,6 +7433,9 @@ fi
 # A shard that owns no case has measured nothing, and CI must not show it green.
 if [ -n "$shard_i" ] && [ "$ran" -eq 0 ]; then
 	printf 'shard %s/%s owns no case, so it measured NOTHING\n' "$shard_i" "$shard_n"
+	failures=$((failures + 1))
+elif [ "$ran" -eq 0 ]; then
+	printf 'no case ran, so this measured NOTHING\n'
 	failures=$((failures + 1))
 fi
 
