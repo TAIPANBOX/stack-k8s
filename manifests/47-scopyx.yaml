@@ -139,6 +139,8 @@ spec:
             # the first anybody hears of it is a bill or a rate-limit from the
             # site being fetched. Raise it deliberately.
             - { name: SCOPYX_MAX_FETCHES_PER_HOUR, value: "200" }
+            # A longer page is cut here and marked as cut; the broker takes answers of 2 MiB (CLAUDE.md invariant 115).
+            - { name: SCOPYX_MAX_BYTES, value: "1048576" }
             # The MCP broker forwards a call with nothing of the caller's, so the key arrives at
             # params._meta["scopyx/key"], written by the agent as {{secret:scopyx_key_<agent>}} and filled in from
             # the broker's vault on the last hop (scopyx v1.2.0). The door reads up to 1 MiB of the body to find it,

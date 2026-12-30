@@ -13,6 +13,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+. "$ROOT/lib/restart.sh"
 NS="${NS:-agent-stack}"
 k() { kubectl -n "$NS" "$@"; }
 
@@ -26,7 +27,7 @@ echo "== removing the trusted issuer (ConfigMap vouchryx-trusted-issuers)"
 k delete configmap vouchryx-trusted-issuers --ignore-not-found=true >/dev/null
 
 echo "== rolling vouchryx to forget it (it stays up, agents-only)"
-k rollout restart deployment/vouchryx >/dev/null
+rollout_restart k rollout restart deployment/vouchryx >/dev/null
 k rollout status deployment/vouchryx --timeout=120s >/dev/null
 
 echo "done. vouchryx trusts its enrolled agents only; the revoke key in the vouchryx-keys Secret is kept."

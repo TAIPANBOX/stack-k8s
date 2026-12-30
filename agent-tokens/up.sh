@@ -26,6 +26,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+. "lib/restart.sh"
 NS=agent-stack
 REGISTRY=""
 CHECK_ONLY=0
@@ -103,7 +104,7 @@ echo "   registry, workload issuer and JWKS written as ConfigMaps (digests and p
 if [ "$OLD_ISSUERS" = "$(cat "$ISS_TMP")" ]; then
   echo "the registry reaches vouchryx at its next reread (kubelet's ConfigMap sync plus up to 5 s); vouchryx was not restarted."
 else
-  kubectl -n "$NS" rollout restart deployment/vouchryx >/dev/null
+  rollout_restart kubectl -n "$NS" rollout restart deployment/vouchryx >/dev/null
   kubectl -n "$NS" rollout status deployment/vouchryx --timeout=180s >/dev/null || die "vouchryx did not roll out with the workload issuer. kubectl -n $NS logs deploy/vouchryx"
   echo "vouchryx rolled for the workload issuer. An agent pod is labelled taipanbox.dev/agent-token=true (see agent-tokens/example-agent.yaml)."
 fi

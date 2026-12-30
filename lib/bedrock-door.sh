@@ -22,6 +22,7 @@
 #
 # The callers define die, say and k_ (kubectl, local or on the node, reading stdin). note is defined here
 # when the caller has none.
+. "$(dirname "${BASH_SOURCE[0]:-$0}")/restart.sh"
 
 if ! declare -F note >/dev/null; then note() { printf '   %s\n' "$*"; }; fi
 # The one secret generator (CLAUDE.md invariant 41), sourced here so a caller cannot reach the mint without it.
@@ -175,7 +176,7 @@ bedrock_door_settle() {
       || die "could not roll the Bedrock door onto its key and limits"
     [ -z "$old_sha" ] || [ "$old_sha" = "$key_sha" ] || note "Bedrock key: the Secret holds a new key, the door restarted onto it"
   elif [ "$BRD_MAP_CHANGED" = 1 ]; then
-    k_ "-n $BRD_NS rollout restart deployment/$BRD_DEPLOY" >/dev/null || die "could not restart the Bedrock door onto its new map"
+    rollout_restart k_ "-n $BRD_NS rollout restart deployment/$BRD_DEPLOY" >/dev/null || die "could not restart the Bedrock door onto its new map"
   fi
   if [ -n "${RUN_BUDGET_CEILING:-}" ]; then
     k_ "-n $BRD_NS set env deploy/$BRD_DEPLOY -c gateway TOKENFUSE_MAX_RUN_BUDGET_USD=$RUN_BUDGET_CEILING" >/dev/null \

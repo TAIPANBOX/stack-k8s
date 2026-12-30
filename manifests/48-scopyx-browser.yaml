@@ -165,6 +165,8 @@ spec:
             # different amount of work and a different amount of somebody
             # else's bandwidth. Raise it deliberately.
             - { name: SCOPYX_MAX_FETCHES_PER_HOUR, value: "60" }
+            # A longer page is cut here and marked as cut; the broker takes answers of 2 MiB (CLAUDE.md invariant 115).
+            - { name: SCOPYX_MAX_BYTES, value: "1048576" }
             # As in 47: the MCP broker hands the key over in params._meta (scopyx v1.2.0, G2.1).
             - { name: SCOPYX_ACCEPT_KEY_IN_META, value: "1" }
           envFrom:

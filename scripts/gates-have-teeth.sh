@@ -4483,7 +4483,7 @@ run_case "preview: the mint pod carries a service account token" fail \
 	"carries a service account token"
 run_case "preview: wardryx is not restarted after the mint" fail \
 	'./scripts/preview-key-is-minted.sh' \
-	"$(py 'edit("lib/preview-mint.sh", "k_ \"-n $PREVIEW_NS rollout restart deployment/wardryx\" >/dev/null \\\n    || die", "true \\\n    || die")')" \
+	"$(py 'edit("lib/preview-mint.sh", "rollout_restart k_ \"-n $PREVIEW_NS rollout restart deployment/wardryx\" >/dev/null \\\n    || die", "true \\\n    || die")')" \
 	"does not restart wardryx"
 run_case "preview: a half pair is repaired instead of refused" fail \
 	'./scripts/preview-key-is-minted.sh' \
@@ -5717,7 +5717,7 @@ run_case "tool-hold-is-seeded: TOOL_HOLD=0 leaves the block" fail \
 	"TOOL_HOLD=0 leaves the block"
 run_case "tool-hold-is-seeded: TOOL_HOLD=0 keeps serving the block" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "    if [ \"$TOOL_HOLD_STATE\" = on ]; then\n      k_ \"-n agent-stack rollout restart", "    if false; then\n      k_ \"-n agent-stack rollout restart")')" \
+	"$(py 'edit("lib/tool-hold.sh", "    if [ \"$TOOL_HOLD_STATE\" = on ]; then\n      rollout_restart k_ \"-n agent-stack rollout restart", "    if false; then\n      rollout_restart k_ \"-n agent-stack rollout restart")')" \
 	"wardryx kept serving it"
 run_case "tool-hold-is-seeded: a cluster that said 0 is asked again" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -5737,7 +5737,7 @@ run_case "tool-hold-is-seeded: the block moves on every run" fail \
 	"a second run wrote something"
 run_case "tool-hold-is-seeded: a changed block does not restart wardryx" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "  k_ \"-n agent-stack rollout restart deployment/wardryx\" >/dev/null \\\n    || die \"could not restart wardryx to load the tool hold\"\n", "")')" \
+	"$(py 'edit("lib/tool-hold.sh", "  rollout_restart k_ \"-n agent-stack rollout restart deployment/wardryx\" >/dev/null \\\n    || die \"could not restart wardryx to load the tool hold\"\n", "")')" \
 	"wardryx not restarted"
 run_case "tool-hold-is-seeded: the replay check is gone" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -7106,6 +7106,72 @@ run_case "console-trace: a comment above the settings is reworded (must pass)" p
 	"$CRT" \
 	"$(py 'edit("manifests/20-console.yaml", "Empty is \"not configured\", and the console says so", "Empty means not configured, and the console says so")')"
 
+# The MCP broker fits its memory limit (CLAUDE.md invariant 115).
+BFM=./scripts/broker-fits-its-memory.sh
+run_case "broker-memory: twice the calls in the same memory" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"16\"")')" \
+	"over the broker's limit"
+run_case "broker-memory: the memory limit goes back to 256Mi" fail \
+	"$BFM" \
+	"$(py 'p = "manifests/52-tokenfuse-mcp-broker.yaml"; s = open(p).read(); i = s.index("cpu: 30m"); j = s.index("memory: 1Gi", i); open(p, "w").write(s[:j] + "memory: 256Mi" + s[j + 11:])')" \
+	"over the broker's limit of 256 MiB"
+run_case "broker-memory: the largest answer is left to the image" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES, value: \"2097152\" \x7d\n", "")')" \
+	"does not set TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES"
+run_case "broker-memory: the largest request is left to the image" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: TOKENFUSE_MAX_BODY_BYTES, value: \"1048576\" \x7d\n", "")')" \
+	"does not set TOKENFUSE_MAX_BODY_BYTES"
+run_case "broker-memory: a request typryx takes is refused by the broker" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MAX_BODY_BYTES, value: \"1048576\"", "TOKENFUSE_MAX_BODY_BYTES, value: \"65536\"")')" \
+	"which typryx and scopyx take"
+run_case "broker-memory: a browser page is longer than an answer" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/48-scopyx-browser.yaml", "SCOPYX_MAX_BYTES, value: \"1048576\"", "SCOPYX_MAX_BYTES, value: \"33554432\"")')" \
+	"the agent gets an error"
+run_case "broker-memory: the broker's manifest is gone (measured nothing)" fail \
+	"$BFM" \
+	"$(py 'import os
+os.remove("manifests/52-tokenfuse-mcp-broker.yaml")')" \
+	"measured NOTHING"
+run_case "broker-memory: fewer calls (must pass)" pass \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"6\"")')"
+
+# A restart in the same second as another one (CLAUDE.md invariant 116).
+RNL=./scripts/restarts-are-not-lost.sh
+run_case "restart: a launcher restarts wardryx by itself" fail \
+	"$RNL" \
+	"$(py 'p = "deploy.sh"; s = open(p).read(); o = "rollout_restart k_ \"-n agent-stack rollout restart deployment/wardryx\""; assert s.count(o) == 2; open(p, "w").write(s.replace(o, o[16:], 1))')" \
+	"deploy.sh restarts without rollout_restart"
+run_case "restart: a script calls the function and does not have it" fail \
+	"$RNL" \
+	"$(py 'edit("hub/up.sh", ". \"$ROOT/lib/restart.sh\"\n", "")')" \
+	"hub/up.sh calls rollout_restart and does not source"
+run_case "restart: the refusal of the second ends the run again" fail \
+	"$RNL" \
+	"$(py 'edit("lib/restart.sh", "        *\"restart has already been triggered within the past second\"*) ;;\n", "")')" \
+	"C. the tool hold"
+run_case "restart: every refusal is asked again" fail \
+	"$RNL" \
+	"$(py 'edit("lib/restart.sh", "*) try=5 ;;", "*) ;;")')" \
+	"B. another refusal is asked"
+run_case "restart: the refusal is asked for ever" fail \
+	"$RNL" \
+	"$(py 'edit("lib/restart.sh", "[ \"$try\" -ge 5 ]", "[ \"$try\" -ge 5000 ]")')" \
+	"B. a refusal that never ends"
+run_case "restart: the function is gone (measured nothing)" fail \
+	"$RNL" \
+	"$(py 'import os
+os.remove("lib/restart.sh")')" \
+	"measured NOTHING"
+run_case "restart: one try fewer (must pass)" pass \
+	"$RNL" \
+	"$(py 's = open("lib/restart.sh").read(); assert s.count("try=5") == 1; s = s.replace("try=5", "try=4").replace("-ge 5 ]", "-ge 4 ]"); open("lib/restart.sh", "w").write(s)')"
+
 # The hub's host and the Cloud's version are read as what they are, not as text for a file or a program.
 HAS=./scripts/hub-add-site-reads-the-pinned-image.sh
 run_case "hub-host: add-site.sh writes any host into a site's settings" fail \
@@ -7415,7 +7481,7 @@ run_case "vouchryx-issuer: a vouchryx still starting stops a deploy that changed
 	"a vouchryx still starting (no refusal in its log) stops the deploy"
 run_case "vouchryx-issuer: a refusing vouchryx is not restarted when nothing changed" fail \
 	"$VXF" \
-	"$(py 'edit("lib/vouchryx-federation.sh", "        k_ \"-n $VXF_NS rollout restart deployment/vouchryx\" >/dev/null || die", "        true || die")')" \
+	"$(py 'edit("lib/vouchryx-federation.sh", "        rollout_restart k_ \"-n $VXF_NS rollout restart deployment/vouchryx\" >/dev/null || die", "        true || die")')" \
 	"the settle does not restart vouchryx alone once"
 
 # The launcher never accepts what the pinned vouchryx refuses (invariant 99): asked of vouchryx itself, in Docker.

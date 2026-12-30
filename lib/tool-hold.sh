@@ -47,6 +47,7 @@
 # deleted before this returns.
 #
 # Needs in scope, from the caller: die(), k_ (its kubectl runner, given ONE string), and ROOT.
+. "$(dirname "${BASH_SOURCE[0]:-$0}")/restart.sh"
 if ! declare -F die >/dev/null; then die() { printf '!! %s\n' "$*" >&2; exit 1; }; fi
 if ! declare -F note >/dev/null; then note() { printf '   %s\n' "$*"; }; fi
 if ! declare -F say >/dev/null; then say() { printf '\n>> %s\n' "$*"; }; fi
@@ -462,7 +463,7 @@ tool_hold_settle() {
     tool_hold_empty_document "$keep" | k_ "apply -f -" >/dev/null || die "could not leave the tool hold out"
     tool_hold_fresh_clear
     if [ "$TOOL_HOLD_STATE" = on ]; then
-      k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
+      rollout_restart k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
         || die "could not restart wardryx after taking the tool hold out"
     fi
     note "tool hold: off, on your word. An agent's tool call passes unless a rule stops it, and the next run keeps this"
@@ -473,7 +474,7 @@ tool_hold_settle() {
   if [ "$TOOL_HOLD_STATE" != absent ] && [ "$(tool_hold_current)" = "$want" ]; then tool_hold_fresh_clear; return 0; fi
   tool_hold_document <<<"$want" | k_ "apply -f -" >/dev/null || die "could not apply the tool hold"
   tool_hold_fresh_clear
-  k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
+  rollout_restart k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
     || die "could not restart wardryx to load the tool hold"
   note "tool hold: on. A tool call nothing grants waits for a person, and model calls pass. Give an agent a tool: ./tool-hold/agents.sh agent-allow <agent> <tool[,tool]|all> --why 'text'"
 }

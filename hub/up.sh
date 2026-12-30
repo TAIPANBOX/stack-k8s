@@ -22,6 +22,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+. "$ROOT/lib/restart.sh"
 NS="${NS:-agent-stack}"
 HOST=""
 
@@ -99,7 +100,7 @@ else
   kubectl -n "$NS" patch configmap stack-hub-entry --type merge \
     -p "{\"data\":{\"host\":\"$HOST\"}}" >/dev/null
   say "restarting hub-ingress so Caddy picks up the new HUB_HOST"
-  kubectl -n "$NS" rollout restart deployment/hub-ingress >/dev/null
+  rollout_restart kubectl -n "$NS" rollout restart deployment/hub-ingress >/dev/null
 fi
 
 say "waiting for the rollout"

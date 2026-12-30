@@ -32,6 +32,7 @@
 #
 # Needs in scope, from the caller: die(), note(), k_ (its kubectl runner, given ONE string), and ROOT.
 # python3 on the machine that runs it, which the launchers need already.
+. "$(dirname "${BASH_SOURCE[0]:-$0}")/restart.sh"
 if ! declare -F die >/dev/null; then die() { printf '!! %s\n' "$*" >&2; exit 1; }; fi
 if ! declare -F note >/dev/null; then note() { printf '   %s\n' "$*"; }; fi
 
@@ -170,7 +171,7 @@ policy_tree_tar() { # manifests/ and policy/ as a gzipped tar on stdout
 
 policy_kept_settle() {
   [ -n "$POLICY_RESTART" ] || return 0
-  k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
+  rollout_restart k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
     || die "the policy file changed and wardryx could not be restarted to read it. Run: kubectl -n agent-stack rollout restart deployment/wardryx"
   POLICY_RESTART=""
 }

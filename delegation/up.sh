@@ -30,6 +30,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+. "$ROOT/lib/restart.sh"
 NS="${NS:-agent-stack}"
 
 ISSUER=""
@@ -119,7 +120,7 @@ vouchryx_mint_settle
 
 # vouchryx reads its trusted issuers at start, so it is rolled to read the ConfigMap written above.
 say "rolling vouchryx to read the trusted issuer"
-k rollout restart deployment/vouchryx >/dev/null
+rollout_restart k rollout restart deployment/vouchryx >/dev/null
 k rollout status deployment/vouchryx --timeout=120s \
   || die "vouchryx did not roll out. kubectl -n $NS describe pod -l app=vouchryx"
 
