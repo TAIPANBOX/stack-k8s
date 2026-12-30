@@ -8,6 +8,12 @@ Feature: the MCP broker fits its memory
     # -> gates-have-teeth.sh "broker-memory: twice the calls in the same memory"
     # -> gates-have-teeth.sh "broker-memory: the memory limit goes back to 256Mi"
 
+  Scenario: a scanner reads an answer
+    Given a call holds the most while its answer is scanned
+    When the gate adds up what the broker can hold
+    Then what the scanner takes is in the sum
+    # -> gates-have-teeth.sh "broker-memory: the scanners are outside the sum"
+
   Scenario: the sizes are this stack's own
     Given the image has defaults for a larger machine
     Then the manifest names each number itself

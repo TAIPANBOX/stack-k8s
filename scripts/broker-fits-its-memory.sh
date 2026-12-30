@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 # CLAUDE.md invariant 115: the MCP broker's calls at once, times the most one of them can hold, fit its memory limit.
 #
-# One call can hold its request and its upstream's answer at the same time. In the worst shape (an array of the shortest
-# values) JSON takes 16 times its size once parsed (tokenfuse invariant 190). The broker holds each of the two parsed twice at
-# most: the arguments are cloned for the tool-call check, and an answer is read again after a secret is taken out of it. As text
-# each is there three times: as it came, as it is scanned and as it goes out. That is 2 x 16 + 3 = 35 times the size.
+# One call can hold its request and its upstream's answer at the same time. An array of the shortest values takes 16 times its
+# size once parsed (tokenfuse invariant 190). A call holds the most at one of two moments, and never at both:
+#
+#   - An answer is read again after something was masked in it. The broker holds each of the two parsed twice at most: the
+#     arguments are cloned for the tool-call check, and the answer is parsed anew. As text each is there three times: as it came,
+#     as it is scanned and as it goes out. That is 2 x 16 + 3 = 35 times the size of both.
+#   - A scanner reads an answer (from tokenfuse 1.41.1 it reads the values of the document). The second parsed copies are not
+#     there: the clone of the arguments is gone before the call is sent, and the answer is parsed anew only when the scanner is
+#     done. What is there: the request parsed (16), the answer parsed and twice as text (18), the scanner itself, at most 3.25
+#     times the document and 13 MiB (asserted in tokenfuse's crates/core/tests/dlp_memory.rs), and what the scans before it found,
+#     32 bytes each: 4 MiB of secrets, and personal data at most once in 6 bytes, which is 5.34 times the answer. With 2 MiB for
+#     the memory of the patterns that is 16 times the request, 27 times the answer and 19 MiB. While the arguments are scanned
+#     there is no answer yet, and it is 27 times the request and 19 MiB.
 #
 #   A. The three numbers are set in manifests/52-tokenfuse-mcp-broker.yaml, not left to tokenfuse's defaults (128 calls, 64 MiB an
-#      answer, 16 MiB a request), and calls x 35 x (answer + request) + 64 MiB for the process is within the limit.
+#      answer, 16 MiB a request), and calls x the larger of the two moments + 64 MiB for the process is within the limit.
 #   B. The request is no smaller than the 1 MiB typryx and scopyx take, so nothing they accept is refused on the way.
 #   C. scopyx cuts a page at half the answer or less, so a long page arrives cut and marked, and not as an error. Half,
 #      because JSON writes some characters longer than the page does.
@@ -60,9 +69,12 @@ answer = number(broker, B, "TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES")
 request = number(broker, B, "TOKENFUSE_MAX_BODY_BYTES")
 limit = quantity(broker["resources"]["limits"].get("memory"))
 if calls and answer and request:
-    worst = calls * 35 * (answer + request) + 64 * MIB
+    parsed_again = 35 * (answer + request)
+    scanned = max(16 * request + 27 * answer, 27 * request) + 19 * MIB
+    worst = calls * max(parsed_again, scanned) + 64 * MIB
+    most = "most of it while a scanner reads" if scanned > parsed_again else "most of it as parsed JSON"
     if worst > limit:
-        problems.append(f"{B}: {calls} calls of {answer / MIB:g} MiB answers and {request / MIB:g} MiB requests can take {worst // MIB} MiB, over the broker's limit of {limit // MIB} MiB")
+        problems.append(f"{B}: {calls} calls of {answer / MIB:g} MiB answers and {request / MIB:g} MiB requests can take {worst // MIB} MiB, {most}, over the broker's limit of {limit // MIB} MiB")
     if request < MIB:
         problems.append(f"{B}: the broker refuses a request of 1 MiB, which typryx and scopyx take")
 for path in ("manifests/47-scopyx.yaml", "manifests/48-scopyx-browser.yaml"):
