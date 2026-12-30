@@ -7106,6 +7106,41 @@ run_case "console-trace: a comment above the settings is reworded (must pass)" p
 	"$CRT" \
 	"$(py 'edit("manifests/20-console.yaml", "Empty is \"not configured\", and the console says so", "Empty means not configured, and the console says so")')"
 
+# The MCP broker fits its memory limit (CLAUDE.md invariant 115).
+BFM=./scripts/broker-fits-its-memory.sh
+run_case "broker-memory: twice the calls in the same memory" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"16\"")')" \
+	"over the broker's limit"
+run_case "broker-memory: the memory limit goes back to 256Mi" fail \
+	"$BFM" \
+	"$(py 'p = "manifests/52-tokenfuse-mcp-broker.yaml"; s = open(p).read(); i = s.index("cpu: 30m"); j = s.index("memory: 1Gi", i); open(p, "w").write(s[:j] + "memory: 256Mi" + s[j + 11:])')" \
+	"over the broker's limit of 256 MiB"
+run_case "broker-memory: the largest answer is left to the image" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES, value: \"2097152\" \x7d\n", "")')" \
+	"does not set TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES"
+run_case "broker-memory: the largest request is left to the image" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: TOKENFUSE_MAX_BODY_BYTES, value: \"1048576\" \x7d\n", "")')" \
+	"does not set TOKENFUSE_MAX_BODY_BYTES"
+run_case "broker-memory: a request typryx takes is refused by the broker" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MAX_BODY_BYTES, value: \"1048576\"", "TOKENFUSE_MAX_BODY_BYTES, value: \"65536\"")')" \
+	"which typryx and scopyx take"
+run_case "broker-memory: a browser page is longer than an answer" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/48-scopyx-browser.yaml", "SCOPYX_MAX_BYTES, value: \"1048576\"", "SCOPYX_MAX_BYTES, value: \"33554432\"")')" \
+	"the agent gets an error"
+run_case "broker-memory: the broker's manifest is gone (measured nothing)" fail \
+	"$BFM" \
+	"$(py 'import os
+os.remove("manifests/52-tokenfuse-mcp-broker.yaml")')" \
+	"measured NOTHING"
+run_case "broker-memory: fewer calls (must pass)" pass \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"6\"")')"
+
 # The hub's host and the Cloud's version are read as what they are, not as text for a file or a program.
 HAS=./scripts/hub-add-site-reads-the-pinned-image.sh
 run_case "hub-host: add-site.sh writes any host into a site's settings" fail \

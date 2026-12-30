@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# CLAUDE.md invariant 115: the MCP broker's calls at once, times the most one of them can hold, fit its memory limit.
+#
+# One call can hold its request and its upstream's answer at the same time. In the worst shape (an array of the shortest
+# values) JSON takes 16 times its size once parsed (tokenfuse invariant 190). The broker holds each of the two parsed twice at
+# most: the arguments are cloned for the tool-call check, and an answer is read again after a secret is taken out of it. As text
+# each is there three times: as it came, as it is scanned and as it goes out. That is 2 x 16 + 3 = 35 times the size.
+#
+#   A. The three numbers are set in manifests/52-tokenfuse-mcp-broker.yaml, not left to tokenfuse's defaults (128 calls, 64 MiB an
+#      answer, 16 MiB a request), and calls x 35 x (answer + request) + 64 MiB for the process is within the limit.
+#   B. The request is no smaller than the 1 MiB typryx and scopyx take, so nothing they accept is refused on the way.
+#   C. scopyx cuts a page at half the answer or less, so a long page arrives cut and marked, and not as an error. Half,
+#      because JSON writes some characters longer than the page does.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+python3 - <<'PY'
+import os, re, sys
+sys.path.insert(0, "scripts/lib")
+import miniyaml
+MIB = 1 << 20
+B = "manifests/52-tokenfuse-mcp-broker.yaml"
+problems = []
+
+
+def container(path, deployment, name):
+    if not os.path.isfile(path):
+        print(f"FAIL: {path} is not there, so this measured NOTHING"); sys.exit(1)
+    for d in miniyaml.load_all(open(path).read()):
+        if isinstance(d, dict) and d.get("kind") == "Deployment" and d["metadata"]["name"] == deployment:
+            for c in d["spec"]["template"]["spec"]["containers"]:
+                if c["name"] == name:
+                    return c
+    print(f"FAIL: {path} has no container {name} in {deployment}, so this measured NOTHING"); sys.exit(1)
+
+
+def number(c, path, name):
+    v = next((str(e.get("value", "")) for e in c["env"] if e["name"] == name), None)
+    if v is None or not re.fullmatch(r"[1-9][0-9]*", v):
+        problems.append(f"{path} does not set {name} to a whole number, so the image's own default stands")
+        return None
+    return int(v)
+
+
+def quantity(q):
+    m = re.fullmatch(r"([0-9]+)(Mi|Gi)", str(q))
+    return int(m[1]) * (MIB if m[2] == "Mi" else 1 << 30) if m else 0
+
+
+broker = container(B, "tokenfuse-mcp-broker", "broker")
+calls = number(broker, B, "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS")
+answer = number(broker, B, "TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES")
+request = number(broker, B, "TOKENFUSE_MAX_BODY_BYTES")
+limit = quantity(broker["resources"]["limits"].get("memory"))
+if calls and answer and request:
+    worst = calls * 35 * (answer + request) + 64 * MIB
+    if worst > limit:
+        problems.append(f"{B}: {calls} calls of {answer / MIB:g} MiB answers and {request / MIB:g} MiB requests can take {worst // MIB} MiB, over the broker's limit of {limit // MIB} MiB")
+    if request < MIB:
+        problems.append(f"{B}: the broker refuses a request of 1 MiB, which typryx and scopyx take")
+for path in ("manifests/47-scopyx.yaml", "manifests/48-scopyx-browser.yaml"):
+    page = number(container(path, "scopyx", "scopyx"), path, "SCOPYX_MAX_BYTES")
+    if page and answer and page * 2 > answer:
+        problems.append(f"{path}: a page of {page / MIB:g} MiB can be over the broker's answer of {answer / MIB:g} MiB, and then the agent gets an error")
+if problems:
+    for p in problems:
+        print("FAIL:", p)
+    sys.exit(1)
+print(f"OK: broker-fits-its-memory (invariant 115): {calls} calls at once can take {worst // MIB} MiB of the broker's {limit // MIB} MiB, and a scopyx page fits an answer")
+PY

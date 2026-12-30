@@ -240,6 +240,12 @@ spec:
             # this set a tools/call to scopyx must name its run in x-fuse-run-id, and an answer whose label
             # the gateway did not take is withheld. scripts/scopyx-reads-go-through-the-broker.sh holds it.
             - { name: TOKENFUSE_MCP_UPSTREAM_LABELS, value: "scopyx=web" }
+            # What the broker can hold at once, sized to the memory limit below (CLAUDE.md invariant 115): eight calls, each with a
+            # request of 1 MiB, the most typryx and scopyx take, and an answer of 2 MiB. A ninth call is told to come back in a second
+            # (-32011) and was not sent. Raise a number here and the limit has to go up with it.
+            - { name: TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: "8" }
+            - { name: TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES, value: "2097152" }
+            - { name: TOKENFUSE_MAX_BODY_BYTES, value: "1048576" }
             # Which agent and tool may resolve which secret: TOKENFUSE_MCP_SECRET_SCOPES is in
             # tokenfuse-mcp-broker-keys beside the vault it scopes (see the header), and a vault entry with
             # no rule stops the broker at start.
@@ -342,7 +348,7 @@ spec:
             capabilities: { drop: ["ALL"] }
           resources:
             requests: { cpu: 30m, memory: 64Mi }
-            limits: { memory: 256Mi }
+            limits: { memory: 1Gi }
       volumes:
         - name: events
           persistentVolumeClaim: { claimName: stack-events }

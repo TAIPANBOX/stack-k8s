@@ -513,6 +513,8 @@ jobs:
         run: ./scripts/console-reads-the-gateway-trace.sh
       - name: the walk of a held call stops at every step that could be wrong (invariant 114)
         run: ./scripts/a-held-call-passes-once.sh
+      - name: the MCP broker's calls at once fit its memory limit (invariant 115)
+        run: ./scripts/broker-fits-its-memory.sh
 
       # Added 2026-10-19. hub/add-site.sh reads the Cloud's version from a name:tag@sha256 reference, the form
       # the manifests pin. v1.5.3 read the digest as the tag and refused every pinned install.
