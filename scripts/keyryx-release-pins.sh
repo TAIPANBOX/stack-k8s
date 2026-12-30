@@ -20,7 +20,7 @@ import sys
 
 PINS = {
     "keyryx": ("v0.2.3", "sha256:4ff15aaa56d2b76d5433749a976cf299a15e9798c04c16b032787c697c29164f"),
-    "trailryx-node": ("v1.9.0", "sha256:04232c404843939ec4475339dceb2314e7d6076b42cf9c546018fd0098ff2f59"),
+    "trailryx-node": ("v1.10.0", "sha256:4b5d32af628518a719ff7ab605b8b5111c9b71dd62423d3d5abae47e2cf56140"),
 }
 bad = []
 
@@ -56,5 +56,5 @@ if bad:
         print("FAIL " + b)
     print(f"{len(bad)} problem(s). See CLAUDE.md invariant 72.")
     sys.exit(1)
-print("OK: custody, the witness and the record seal run the release pins: keyryx v0.2.3 and trailryx-node v1.9.0, each by tag and digest.")
+print("OK: custody, the witness and the record seal run the release pins: keyryx v0.2.3 and trailryx-node v1.10.0, each by tag and digest.")
 PY
