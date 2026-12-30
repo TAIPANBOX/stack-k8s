@@ -60,3 +60,10 @@ Feature: the NetworkPolicy says which side of the line it sits on, and what it s
     Then it says it measured nothing
     # -> gates-have-teeth.sh "network-policy-names-its-boundary: the agent-pod network is gone"
     # -> gates-have-teeth.sh "network-policy-names-its-boundary: the overlay is gone"
+
+  Scenario: an agent reaches neither console
+    Given the console admits the load balancer and the tunnel, and CostCrew's console admits nobody
+    When a rule lets an agent pod or another plane open a connection to one of them
+    Then the gate refuses it
+    # -> gates-have-teeth.sh "network-policy-names-its-boundary: an agent pod is let into the console"
+    # -> gates-have-teeth.sh "network-policy-names-its-boundary: CostCrew's console is opened with the planes"

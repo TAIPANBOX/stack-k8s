@@ -20,11 +20,11 @@
 #   subPath that does not exist yet itself, as root 0777 (measured).
 #
 # One uid and one group per producer, numbered as stack-single numbers them where it has one:
-#   wardryx 20001  vouchryx 20002  typryx 20005  gateway 20010  MCP broker 20012  control plane 20013
+#   wardryx 20001  vouchryx 20002  idryx 20004  typryx 20005  gateway 20010  MCP broker 20012  control plane 20013
 #   verdryx-slo 20020  console 20030  drills 20040  chain verifier 10002  costcrew 10003
 #   and Keyryx custody 20101, which writes custody/ beside the bus, not streams/
-# The owner is in all twelve and in 10001: thirteen groups. NFS with AUTH_SYS honours sixteen (measured:
-# a chgrp to the seventeenth is refused on Longhorn RWX), so the table has room for three more.
+# With the Bedrock door 20011, the owner is in all of them and in 10001: fifteen groups. NFS with AUTH_SYS honours sixteen (measured:
+# a chgrp to the seventeenth is refused on Longhorn RWX), so the table has room for one more.
 #
 # The Job runs on every apply: it is idempotent, refuses a streams/ or a stream it does not own, and
 # is deleted ten minutes after it finishes so that the next apply runs it again. A stream of the
@@ -96,6 +96,7 @@ data:
     	tokenfuse-openai.ndjson:20011 \
     	wardryx.ndjson:20001 \
     	vouchryx.ndjson:20002 \
+    	idryx-risk.ndjson:20004 \
     	typryx.ndjson:20005 \
     	verdryx.ndjson:20020 \
     	console.ndjson:20030 \
@@ -185,7 +186,7 @@ spec:
         runAsUser: 20000
         runAsGroup: 10001
         # every producer's group, so the owner can give each stream to its producer (chgrp)
-        supplementalGroups: [20001, 20002, 20005, 20010, 20011, 20012, 20013, 20020, 20030, 20040, 10002, 10003, 20101]
+        supplementalGroups: [20001, 20002, 20004, 20005, 20010, 20011, 20012, 20013, 20020, 20030, 20040, 10002, 10003, 20101]
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: owner

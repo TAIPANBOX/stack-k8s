@@ -594,7 +594,7 @@ spec:
         # the budget that caused it. No `|| true`: a routine that cannot measure must not look like a
         # fleet with nothing to report, so a failure stops the container and the pod shows it.
         - name: verdryx-slo
-          image: ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7
+          image: ghcr.io/taipanbox/genaryx:v0.4.0@sha256:6643881a7304dcb1b8085a8e88698c6ebde17c7e2d459fa828444686b9c7ce23
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -847,9 +847,9 @@ spec:
       # usable by a compromised container for discovery and SelfSubjectReview,
       # and by any future RBAC binding an operator adds to `default`.
       automountServiceAccountToken: false
-      # supplementalGroups 10001: streams/ is 20000:10001 2750, so only the bus group may enter it
-      # and read the streams (CLAUDE.md invariants 59 and 89).
-      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, supplementalGroups: [10001], seccompProfile: { type: RuntimeDefault } }
+      # uid and group 20004, idryx's own as in stack-single: it writes one stream, idryx-risk.ndjson, through this group
+      # (CLAUDE.md invariants 89 and 117). supplementalGroups 10001 enters the bus and reads the others.
+      securityContext: { runAsNonRoot: true, runAsUser: 20004, runAsGroup: 20004, supplementalGroups: [10001], seccompProfile: { type: RuntimeDefault } }
       # Leave a dead node in 30 s, not the default 300 s. One replica, no
       # ReadWriteOnce claim, so nothing ties this pod to the node it is on;
       # the default toleration alone kept the gateway refused for 360 s after
@@ -863,12 +863,12 @@ spec:
       initContainers:
         - name: bus-ready
           image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
-          securityContext: { runAsNonRoot: true, runAsUser: 65532, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
+          securityContext: { runAsNonRoot: true, runAsUser: 20004, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
           command: ["sh", "-c", "i=0; until [ -f /bus/streams/.layout ]; do i=$((i+1)); if [ $i -gt 300 ]; then echo 'streams/.layout is not there: the bus-owner Job has not made the bus'; exit 1; fi; sleep 2; done"]
           volumeMounts: [{ name: events, mountPath: /bus, readOnly: true }]
       containers:
         - name: idryx
-          image: ghcr.io/taipanbox/idryx:v1.5.0@sha256:a2a0b486b7a078bbba7805796a1c930f59f6c782881d5cffcf0346aaf0366f27
+          image: ghcr.io/taipanbox/idryx:v1.6.0@sha256:834cdab694ab07a89aef7bc724a7ac97da315f571337aac3703ea94dbdbb4799
           imagePullPolicy: IfNotPresent
           # Double-dash flags here, and :8081 because idryx's own default 8080
           # collides with the cloud plane. Both quirks are up.sh's, kept so the
@@ -879,15 +879,38 @@ spec:
             - "0.0.0.0:8081"
             - "--load"
             - "tokenfuse:/var/lib/stack/events/tokenfuse.ndjson"
+            - "--load"
+            - "tokenfuse:/var/lib/stack/events/tokenfuse-cloud.ndjson"
+            - "--load"
+            - "tokenfuse:/var/lib/stack/events/tokenfuse-mcp.ndjson"
+            - "--load"
+            - "tokenfuse:/var/lib/stack/events/tokenfuse-openai.ndjson"
+          # One risk level per agent (CLAUDE.md invariant 117): GET /api/risk, which the console reads, and `agent_risk` on the
+          # bus. A level stands on the money plane's four journals, the only evidence this stack feeds idryx. The other five
+          # planes (registry, permissions, egress, mcp, skills) are declared out, and every answer lists them: waiting for a
+          # plane nobody feeds would leave every agent `unknown`. When you feed one, add its --load here and its name below;
+          # `skills` takes the reports of `tokenfuse skill-scan`.
+          env:
+            - { name: IDRYX_RISK_PLANES, value: "spend_firewall" }
+            # Empty is their normal state: no incident, no tool call, no Bedrock door. The gateway's own journal is not here,
+            # so a gateway that stopped writing takes `baseline` away.
+            - { name: IDRYX_RISK_QUIET, value: "tokenfuse-cloud.ndjson,tokenfuse-mcp.ndjson,tokenfuse-openai.ndjson" }
+            # The journal and the domain its agents are named under come together or not at all: serve does not start with
+            # the first alone. lib/site-facts.sh writes both once the deploy knows the trust domain. serve is the one writer
+            # of the file, and it needs sources that are read again: neither --db nor --refresh 0.
+            - name: IDRYX_RISK_EVENTS
+              valueFrom: { configMapKeyRef: { name: stack-site, key: risk_events, optional: true } }
+            - name: IDRYX_TRUST_DOMAIN
+              valueFrom: { configMapKeyRef: { name: stack-site, key: trust_domain, optional: true } }
           ports: [{ name: http, containerPort: 8081 }]
           # Stop taking traffic before stopping: the endpoint leaves the
           # Service while this sleeps. Without it a rolling update refused 3
           # gateway probes in 0.8 s (2026-09-26). CLAUDE.md invariant 21.
           lifecycle: { preStop: { sleep: { seconds: 5 } } }
           volumeMounts:
-            # Read-only: idryx builds its graph FROM the log and never writes
-            # to it, and the mount should say so.
-            - { name: events, mountPath: /var/lib/stack/events, subPath: streams, readOnly: true }
+            # Read-write for one file, idryx-risk.ndjson, the only one its group may write. The directory is the owner's, so
+            # it can add, rename or remove no name, and every other stream stays read only to it (CLAUDE.md invariant 89).
+            - { name: events, mountPath: /var/lib/stack/events, subPath: streams }
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             initialDelaySeconds: 2
@@ -897,7 +920,7 @@ spec:
             capabilities: { drop: ["ALL"] }
           resources:
             requests: { cpu: 50m, memory: 96Mi }
-            limits: { memory: 512Mi }
+            limits: { memory: 1Gi }
       volumes:
         - name: events
           persistentVolumeClaim: { claimName: stack-events }

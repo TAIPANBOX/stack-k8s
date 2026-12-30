@@ -324,6 +324,11 @@ spec:
             - { name: TOKENFUSE_MCP_TAINT_GATEWAY, value: "http://tokenfuse-gateway:4100" }
             - { name: TOKENFUSE_MCP_TAINT_GATEWAY_KEY_FILE, value: "/run/taint/key" }
             - { name: TOKENFUSE_MCP_TAINT_FAILMODE, value: "closed" }
+            # Where a person approves a held call: a client that can show a page is sent to <address>/approvals/<id>, and any
+            # other gets the refusal as before (CLAUDE.md invariant 117). The console's address, with no path, from ConfigMap
+            # stack-site, which a deploy that knows it writes; absent or empty, no client is sent anywhere.
+            - name: TOKENFUSE_APPROVAL_URL_BASE
+              valueFrom: { configMapKeyRef: { name: stack-site, key: console_url, optional: true } }
           envFrom:
             # NOT optional. Missing here is not an unconfigured feature, it
             # is a door with nothing on it or a vault with nothing in it; see

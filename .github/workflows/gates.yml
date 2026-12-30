@@ -517,6 +517,8 @@ jobs:
         run: ./scripts/broker-fits-its-memory.sh
       - name: a restart in the same second as another one is asked for again (invariant 116)
         run: ./scripts/restarts-are-not-lost.sh
+      - name: every agent has one risk level on what idryx is fed, and it reaches the bus (invariant 117)
+        run: ./scripts/the-risk-level-reaches-the-bus.sh
 
       # Added 2026-10-19. hub/add-site.sh reads the Cloud's version from a name:tag@sha256 reference, the form
       # the manifests pin. v1.5.3 read the digest as the tag and refused every pinned install.

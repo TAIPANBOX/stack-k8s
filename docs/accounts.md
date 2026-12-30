@@ -54,6 +54,10 @@ stack. The same check went red on a policy widened to all egress, on the namespa
 without its gateway rule and on a missing policy, and it went red on a cluster whose policy controller was off. The stack's own pods in that
 run were stand-ins with the real labels and ports, generated from these manifests; no stack image ran there.
 
+No agent opens a connection to the console or to CostCrew's console. The console admits the load balancer's network and the
+tunnel, both on 7420, because that is how a person gets in. CostCrew's console admits nobody: an operator reads it through
+`kubectl port-forward`, and its crew leaves files for it.
+
 What it does not confine, said plainly:
 
 - **An agent outside `agent-stack`**: another namespace, another cluster, a laptop. Nothing here applies to it.

@@ -23,6 +23,8 @@
 #   4. the pods that carry the label (the overlay's agent, the example agent) carry exactly it, in the namespace the
 #      policies apply to; the overlay is in no default apply set and no launcher applies it.
 #   5. agent-tokens/confine-check.sh probes as open exactly the (app, port) pairs 58 opens, and names the same label.
+#   6. an agent reaches neither the console nor CostCrew's: over every NetworkPolicy an operator can apply, the console admits
+#      the load balancer's network and the tunnel on 7420, and CostCrew's console admits nobody. Any other rule is refused.
 #
 # A subject that is gone fails: a missing file measures nothing, and this gate says so.
 set -uo pipefail
@@ -249,6 +251,49 @@ if check:
         fail(f"{CHECK} does not default NS to {NAMESPACE}")
     if len(re.findall(r'expect agent "\$NS" "\$AGENT_POD" .* blocked\s*(?:;|$)', check, re.M)) < 4:
         fail(f"{CHECK} has fewer than four blocked rows for the agent pod, which is not a confinement proof")
+
+# ---- 6. who may open a connection to the two consoles ---------------------------------------------------
+sys.path.insert(0, "scripts/lib")
+import miniyaml
+
+LB = ("console-ingress-lb", [{"from": [{"ipBlock": {"cidr": "10.10.0.0/16"}}], "ports": [{"protocol": "TCP", "port": 7420}]}])
+TUNNEL = ("console-ingress-tunnel", [{"from": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "agent-tunnel"}},
+                                                "podSelector": {"matchLabels": {"plane": "tunnel"}}}],
+                                      "ports": [{"protocol": "TCP", "port": 7420}]}])
+WANT = {"genaryx-console": [LB, TUNNEL], "costcrew": []}
+objects = []
+for path in sorted(glob.glob("manifests/*.yaml") + glob.glob("keyryx/manifests/*.yaml") + ["tunnel/resources.yaml"]):
+    if os.path.exists(path):
+        objects += [(path, d) for d in miniyaml.load_all(open(path, encoding="utf-8").read()) if isinstance(d, dict)]
+
+
+def selects(selector, labels):
+    selector = selector or {}
+    if any(labels.get(k) != str(v) for k, v in (selector.get("matchLabels") or {}).items()):
+        return False
+    for e in selector.get("matchExpressions") or []:
+        has = labels.get(e["key"])
+        if not {"In": has in (e.get("values") or []), "NotIn": has not in (e.get("values") or []),
+                "Exists": has is not None, "DoesNotExist": has is None}[e["operator"]]:
+            return False
+    return True
+
+
+for name, want in WANT.items():
+    pod = next((d["spec"]["template"]["metadata"]["labels"] for _, d in objects
+                if d.get("kind") == "Deployment" and d["metadata"]["name"] == name), None)
+    if pod is None:
+        fail(f"there is no Deployment {name}, so who reaches it was measured as nothing")
+        continue
+    got = [(d["metadata"]["name"], d["spec"]["ingress"]) for _, d in objects
+           if d.get("kind") == "NetworkPolicy" and d["metadata"].get("namespace") == NAMESPACE
+           and d["spec"].get("ingress") and selects(d["spec"].get("podSelector"), pod)]
+    for rule in got:
+        if rule not in want:
+            fail(f"the NetworkPolicy {rule[0]} lets more than the listed callers open a connection to {name}")
+    for rule in want:
+        if rule not in got:
+            fail(f"the NetworkPolicy {rule[0]} no longer lets its caller reach {name}")
 
 if fails:
     print("FAIL: the NetworkPolicy's stated boundary and what the cluster has disagree:")

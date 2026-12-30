@@ -65,6 +65,7 @@ WRITERS = {
     "agent-conform.ndjson": (10002, [("manifests/40-routines-and-secrets.yaml", "CronJob", "agent-conform", "agent-conform")]),
     "costcrew.ndjson": (10003, [("manifests/49-costcrew.yaml", "Deployment", "costcrew", "costcrew"),
                                 ("manifests/49-costcrew.yaml", "CronJob", "costcrew-crew", "crew")]),
+    "idryx-risk.ndjson": (20004, [("manifests/10-planes.yaml", "Deployment", "idryx", "idryx")]),
     "typryx.ndjson": (20005, [("manifests/51-typryx.yaml", "Deployment", "typryx", "typryx")]),
     "tokenfuse-mcp.ndjson": (20012, [("manifests/52-tokenfuse-mcp-broker.yaml", "Deployment", "tokenfuse-mcp-broker", "broker")]),
     "tokenfuse-openai.ndjson": (20011, [("manifests/61-tokenfuse-gateway-bedrock.yaml", "Deployment", "tokenfuse-gateway-bedrock", "gateway")]),

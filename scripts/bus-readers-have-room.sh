@@ -21,6 +21,7 @@ READERS = [
     ("manifests/40-routines-and-secrets.yaml", "agent-conform", "re-reads every stream to check its prev_hash chain"),
     ("manifests/40-routines-and-secrets.yaml", "trailryx", "seals the whole bus into the record"),
     ("manifests/40-routines-and-secrets.yaml", "idryx-rescan", "loads every stream it scores"),
+    ("manifests/10-planes.yaml", "idryx", "loads the money plane's four streams again every 15 seconds"),
     ("manifests/45-heraldyx.yaml", "heraldyx", "reads every stream it alerts on"),
 ]
 UNIT = {"Ki": 1 / 1024, "Mi": 1, "Gi": 1024}
