@@ -32,6 +32,7 @@ on:
       - manifests/54-delegation.yaml
       - agent-tokens/up.sh
       - manifests/10-planes.yaml
+      - manifests/11-bus.yaml
       - manifests/52-tokenfuse-mcp-broker.yaml
       - verify.sh
       - security-tests.sh
@@ -39,6 +40,7 @@ on:
       - evidence/held-call-k3s/**
       - lib/host-runtime.sh
       - lib/restart.sh
+      - lib/site-facts.sh
       - lib/tool-hold.sh
       - lib/approver-mint.sh
       - lib/preview-mint.sh
@@ -59,6 +61,7 @@ on:
       - manifests/54-delegation.yaml
       - agent-tokens/up.sh
       - manifests/10-planes.yaml
+      - manifests/11-bus.yaml
       - manifests/52-tokenfuse-mcp-broker.yaml
       - verify.sh
       - security-tests.sh
@@ -66,6 +69,7 @@ on:
       - evidence/held-call-k3s/**
       - lib/host-runtime.sh
       - lib/restart.sh
+      - lib/site-facts.sh
       - lib/tool-hold.sh
       - lib/approver-mint.sh
       - lib/preview-mint.sh

@@ -192,6 +192,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/a-held-call-passes-once.sh # invariant 114
 ./scripts/broker-fits-its-memory.sh # invariant 115
 ./scripts/restarts-are-not-lost.sh # invariant 116
+./scripts/the-risk-level-reaches-the-bus.sh # invariant 117
 ./scripts/costcrew-reads-the-gateway-spend.sh # invariant 95
 ./scripts/vouchryx-issuer-is-the-doors.sh # invariant 99
 ./scripts/bedrock-door-is-hardened.sh # invariant 100
@@ -340,6 +341,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 53 The gateway holds the provider key, from a file it mounts, and no agent-facing container holds one.
 - 54 The agent token is the door credential of the default install: the gateway and the MCP broker require it, a static key is admitted only from a named list, and every door verifies the token the same way.
 - 115 The MCP broker's calls at once, times the most one of them can hold, fit its memory limit.
+- 117 Every agent has one risk level on the evidence this stack feeds idryx, `idryx serve` is the one writer of it on the bus, and what was not looked at is said.
 - 62 A static client key is admitted at a door only when its key id is on that door's named allow-list, and every name on a list is a key this install mints and has a written reason.
 - 63 wardryx verifies the agent's own token and its DPoP proof itself, and answers 403 when the asserted agent is not the token's subject.
 - 74 The stack runs tokenfuse v1.39.0 by tag and digest, and each tokenfuse door accepts a proof only for its own addresses, while wardryx's agent-token door accepts the union.

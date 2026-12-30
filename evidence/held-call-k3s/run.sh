@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# CLAUDE.md invariants 113 and 114 on a real cluster: one held tool call from the hold to its one pass, with the floor that asks
-# for the arguments to be opened (invariant 83), and the gateway's call trace read from the console's own pod.
+# CLAUDE.md invariants 113, 114 and 117 on a real cluster: one held tool call from the hold to its one pass, with the floor that asks
+# for the arguments to be opened (invariant 83), the gateway's call trace read from the console's own pod,
+# and an agent's risk level on the bus after the gateway refused it a tool.
 #
 # Run by the job `held-call` of .github/workflows/per-agent-keys.yml on a GitHub-hosted runner with k3s on it, or by hand
 # where kubectl reaches an EMPTY k3s cluster on this machine. Spends nothing: the gateway answers from tokenfuse's own
@@ -39,7 +40,7 @@ die() { printf '!! %s\n' "$*" >&2; exit 1; }
 note() { printf '   %s\n' "$*"; }
 say() { printf '>> %s\n' "$*"; }
 k_() { eval "kubectl $1"; }
-for l in gen secret-doc approver-mint preview-mint tool-hold; do . "lib/$l.sh"; done
+for l in gen secret-doc approver-mint preview-mint site-facts tool-hold; do . "lib/$l.sh"; done
 tool_hold_guard
 kubectl apply -f "$W/objects.json" >/dev/null
 tool_hold_fresh_mark
@@ -47,6 +48,7 @@ kubectl -n agent-stack wait --for=condition=complete job/bus-owner --timeout=180
 ( ROOT="$W/keys" AGENT_KEYS=alpha bash evidence/per-agent-keys-k3s/deploy-path.sh "$ROOT" )
 approver_mint_settle
 preview_mint_settle
+site_facts_settle "https://console.$TRUST_DOMAIN"
 gw="$(kubectl -n agent-stack get secret gateway-client-keys -o jsonpath='{.data.client_keys}')"
 printf '\n%s\n' "$gw" | ./typed/mode.sh door-secrets --with-typed --have "" --trust-domain "$TRUST_DOMAIN" \
   | kubectl -n agent-stack create -f - >/dev/null
@@ -56,14 +58,14 @@ SH
 TRUST_DOMAIN="$TD" bash "$W/launch.sh" "$W" >"$W/launch.out" 2>&1; rc=$?
 sed 's/^/   | /' "$W/launch.out"
 [ "$rc" = 0 ] || stop "the deploy ended with $rc"
-for d in statefulset/policy-db deployment/vouchryx deployment/wardryx deployment/tokenfuse-gateway deployment/typryx deployment/tokenfuse-mcp-broker deployment/genaryx-console; do
+for d in statefulset/policy-db deployment/vouchryx deployment/wardryx deployment/idryx deployment/tokenfuse-gateway deployment/typryx deployment/tokenfuse-mcp-broker deployment/genaryx-console; do
   kc rollout status "$d" --timeout=300s >/dev/null 2>&1 || {
     kc describe "$d" | tail -15; kc logs "$d" --all-containers | head -60
     echo "-- the container before it, if it was restarted"; kc logs "$d" --all-containers --previous 2>/dev/null | head -80
     kc get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.name}{" restarts "}{.restartCount}{" last "}{.lastState}{"; "}{end}{"\n"}{end}'
     stop "$d did not come up"; }
 done
-ok "the policy plane, the gateway, the broker, typryx on its stub and the console are up"
+ok "the policy and identity planes, the gateway, the broker, typryx on its stub and the console are up"
 floor="$(kc get configmap wardryx-tool-hold -o jsonpath='{.data.tool-hold\.yaml}')"
 grep -q '^  require_preview: true$' <<<"$floor" && ok "the floor of this new cluster asks for the arguments to be opened (invariant 83)" \
   || stop "the floor of a new cluster does not ask for the argument preview"
@@ -90,6 +92,11 @@ else
   bad "the walk of a held call stopped"
   for d in tokenfuse-mcp-broker wardryx typryx; do kc logs "deploy/$d" --all-containers --tail=80 2>&1 | sed "s/^/   $d | /"; done
 fi
+if BROKER_URL=http://127.0.0.1:14200/mcp python3 evidence/held-call-k3s/risk-level.py asked "$W/box/drills/broker.key" "https://console.$TD"; then
+  ok "the broker names the console's address (invariant 117)"
+else
+  bad "a held call names no address to approve it at"
+fi
 
 step "the gateway's call trace, read by the console"
 # deploy/... execs into the pod that is there; a rollout has ended before each of these.
@@ -112,6 +119,43 @@ grep -q 'trace-1' <<<"$got" && ok "the console, uid $(console id -u), reads the 
 if console touch /var/lib/stack/traces/gateway/x >/dev/null; then bad "the console can write in the gateway's trace"; else ok "and cannot write there"; fi
 ./traces/down.sh >/dev/null 2>&1
 [ -z "$(console printenv TOKENFUSE_DATA_DIR)" ] && ok "traces/down.sh puts the console back" || bad "traces/down.sh leaves the console naming the trace"
+
+step "the risk level of an agent, on the bus and in the API"
+ALPHA="agent://$TD/agents/alpha"
+BUS=/var/lib/stack/events/idryx-risk.ndjson
+levels() { # what the bus says of alpha, a record a line: level, the level before it, reasons
+  console cat "$BUS" | python3 -c '
+import json, sys
+for l in sys.stdin:
+    try: e = json.loads(l)
+    except ValueError: continue
+    if e.get("type") == "agent_risk" and e.get("agent_id") == sys.argv[1]:
+        print(e["data"]["level"], e["data"].get("previous", "-"), ",".join(e["data"]["reasons"]) or "-", "refresh" if e["data"]["refresh"] else "change")' "$ALPHA"
+}
+rises() { # waits up to a minute, four readings of the sources, for a level of alpha that stands on the refused tool
+  for _ in $(seq 12); do grep -q '^high .*tainted_agent:high' <<<"$(levels)" && return 0; sleep 5; done
+  return 1
+}
+forward tokenfuse-gateway 14100 4100
+if GATEWAY_URL=http://127.0.0.1:14100 python3 evidence/held-call-k3s/risk-level.py taint "$W/keys/agent-keys/alpha" "$ALPHA" && rises; then
+  ok "an agent refused a tool after it read the web is high on the bus within a minute"
+else
+  bad "no level on the bus stands on the refused tool"; kc logs deploy/idryx --tail=40 2>&1 | sed 's/^/   idryx | /'
+fi
+levels | sed 's/^/   | /'
+api="$(console python3 -c '
+import json, sys, urllib.request
+r = json.load(urllib.request.urlopen("http://idryx:8081/api/risk", timeout=20))
+print(r["schema"], next((a["level"] for a in r["agents"] if a["agent"] == sys.argv[1]), "none"), ",".join(sorted(r["declared_out"])))' "$ALPHA")"
+echo "   | $api"
+[ "$api" = "idryx.risk/v1 high egress,mcp,permissions,registry,skills" ] && ok "the API the console reads says the same, and names the five planes nobody feeds" || bad "the API and the bus disagree, or a plane is not declared out"
+before="$(levels | grep -c .)"
+kc rollout restart deployment/idryx >/dev/null && kc rollout status deployment/idryx --timeout=180s >/dev/null 2>&1 || bad "idryx does not come back"
+sleep 35   # two readings of the sources by the new process
+[ "$(levels | grep -c .)" = "$before" ] && ok "a restart of idryx repeats no level" || bad "a restart of idryx wrote alpha's level again"
+# While the old pod still held the file the new one says so once, and again when it has taken over: the last word counts.
+said="$(kc logs deploy/idryx --tail=60 2>&1 | grep 'the risk levels are' | tail -n 1)"
+case "$said" in *"not on the bus"*) bad "idryx cannot write its journal: $said" ;; *) ok "and idryx writes its journal" ;; esac
 
 echo
 echo "RUN_EXIT=$fail"

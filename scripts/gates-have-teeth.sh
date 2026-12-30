@@ -4059,7 +4059,7 @@ run_case "bus-names: the witness's findings file loses its keyryx stem" fail \
 	"is named for no source heraldyx reads from it"
 run_case "bus-names: the heraldyx pin goes back before the findings are read safely" fail \
 	'./scripts/bus-names-match-the-source-rule.sh' \
-	"$(py 'edit("manifests/45-heraldyx.yaml", "ghcr.io/taipanbox/heraldyx:v0.10.1@", "ghcr.io/taipanbox/heraldyx:v0.8.0@")')" \
+	"$(py 'edit("manifests/45-heraldyx.yaml", "ghcr.io/taipanbox/heraldyx:v0.11.0@", "ghcr.io/taipanbox/heraldyx:v0.8.0@")')" \
 	"older than v0.8.1"
 run_case "stream-files-are-precreated: the witness's findings file is not made before it starts" fail \
 	'./scripts/stream-files-are-precreated.sh' \
@@ -4397,7 +4397,7 @@ run_case "custody-announces: custody's bus-ready waits for the marker alone" fai
 	"does not wait for /bus/custody"
 run_case "custody-announces: the heraldyx patch carries an older heraldyx than the pin" fail \
 	'./scripts/keyryx-custody-announces.sh' \
-	"$(py 'edit("keyryx/heraldyx-findings-patch.yaml", "image: ghcr.io/taipanbox/heraldyx:v0.10.1@", "image: ghcr.io/taipanbox/heraldyx:v0.9.1@")')" \
+	"$(py 'edit("keyryx/heraldyx-findings-patch.yaml", "image: ghcr.io/taipanbox/heraldyx:v0.11.0@", "image: ghcr.io/taipanbox/heraldyx:v0.9.1@")')" \
 	"not the pin of manifests/45-heraldyx.yaml"
 run_case "custody-announces: the README stops showing how to revoke" fail \
 	'./scripts/keyryx-custody-announces.sh' \
@@ -4436,7 +4436,7 @@ run_case "bus-names: heraldyx reads custody's stream under a name it does not kn
 	"is named for no source heraldyx reads from it"
 run_case "bus-names: heraldyx goes back before it reads custody's stream" fail \
 	'./scripts/bus-names-match-the-source-rule.sh' \
-	"$(py 'edit("manifests/45-heraldyx.yaml", "ghcr.io/taipanbox/heraldyx:v0.10.1@", "ghcr.io/taipanbox/heraldyx:v0.9.1@")')" \
+	"$(py 'edit("manifests/45-heraldyx.yaml", "ghcr.io/taipanbox/heraldyx:v0.11.0@", "ghcr.io/taipanbox/heraldyx:v0.9.1@")')" \
 	"older than v0.10.0"
 
 # The Keyryx images and the record seal's trailryx-node are the release pins, by tag and digest (CLAUDE.md invariant 72).
@@ -5141,11 +5141,11 @@ run_case "bus-writers: a reader mounts the volume root read only" fail \
 	"container heraldyx: mounts the stack-events root;"
 run_case "bus-writers: a reader mounts the bus read-write" fail \
 	'./scripts/bus-writers-are-separate.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "- { name: events, mountPath: /var/lib/stack/events, subPath: streams, readOnly: true }", "- { name: events, mountPath: /var/lib/stack/events, subPath: streams }")')" \
-	"container idryx: mounts the bus read-write and is no writer in WRITERS"
+	"$(py 'edit("manifests/45-heraldyx.yaml", "- { name: events, mountPath: /var/lib/stack/events, subPath: streams, readOnly: true }", "- { name: events, mountPath: /var/lib/stack/events, subPath: streams }")')" \
+	"container heraldyx: mounts the bus read-write and is no writer in WRITERS"
 run_case "bus-writers: a pod runs as the bus owner" fail \
 	'./scripts/bus-writers-are-separate.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "runAsUser: 65532, runAsGroup: 65532, supplementalGroups: [10001], seccompProfile", "runAsUser: 20000, runAsGroup: 65532, supplementalGroups: [10001], seccompProfile")')" \
+	"$(py 'edit("manifests/45-heraldyx.yaml", "runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532", "runAsUser: 20000, runAsGroup: 65532, fsGroup: 65532")')" \
 	"runs as 20000, the bus owner"
 run_case "bus-writers: a pod starts without waiting for the owner" fail \
 	'./scripts/bus-writers-are-separate.sh' \
@@ -7140,6 +7140,78 @@ os.remove("manifests/52-tokenfuse-mcp-broker.yaml")')" \
 run_case "broker-memory: fewer calls (must pass)" pass \
 	"$BFM" \
 	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"6\"")')"
+
+# One risk level per agent (CLAUDE.md invariant 117).
+RLB=./scripts/the-risk-level-reaches-the-bus.sh
+run_case "risk-level: a plane nobody feeds counts" fail \
+	"$RLB" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"spend_firewall\"", "value: \"spend_firewall,skills\"")')" \
+	"the plane skills counts and nothing loads it"
+run_case "risk-level: no plane is named" fail \
+	"$RLB" \
+	"$(py 'edit("manifests/10-planes.yaml", "name: IDRYX_RISK_PLANES", "name: IDRYX_RISK_PLANE")')" \
+	"IDRYX_RISK_PLANES is not set"
+run_case "risk-level: the gateway's journal is declared quiet" fail \
+	"$RLB" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"tokenfuse-cloud.ndjson,", "value: \"tokenfuse.ndjson,tokenfuse-cloud.ndjson,")')" \
+	"journal is declared quiet"
+run_case "risk-level: the sources are read once" fail \
+	"$RLB" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \"0.0.0.0:8081\"\n", "            - \"0.0.0.0:8081\"\n            - \"--refresh\"\n            - \"0\"\n")')" \
+	"serve reads its sources once"
+run_case "risk-level: the journal is named without the domain" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", "  [ -z \"$1\" ] || printf \x27  trust_domain: \"%s\"\\n  risk_events: \"%s\"\\n\x27 \"$1\" \"$2\"\n", "  printf \x27  trust_domain: \"%s\"\\n  risk_events: \"/var/lib/stack/events/idryx-risk.ndjson\"\\n\x27 \"$1\"\n")')" \
+	"the placeholder names no journal"
+run_case "risk-level: the placeholder is taken for a domain" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", " && [ \"$td\" != set-me.invalid ]", "")')" \
+	"the placeholder names no journal"
+run_case "risk-level: a run that is not told forgets the domain" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", "td=\"$(site_kept trust_domain)\" || exit 1", "td=\"\"")')" \
+	"a run that is not told keeps the domain"
+run_case "risk-level: a tunnel's address is given to the broker" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", "=~ ^https://", "=~ ^https?://")')" \
+	"the address http://localhost:17420 is not used"
+run_case "risk-level: a run cut short is taken for done" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", "\"$url\" \"\" | k_", "\"$url\" \"$want\" | k_")')" \
+	"the run after a cut one restarts them"
+run_case "risk-level: a planted value is run as a command" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", "[ -n \"$url\" ] && [[", "[ -n \"$given\" ] && [["); edit("lib/site-facts.sh", "site_facts_document \"$td\" \"$events\" \"$url\" \"$want\" | k_ \"-n agent-stack apply -f -\" >/dev/null", "k_ \"-n agent-stack patch configmap stack-site --type merge -p \x27$want\x27\" >/dev/null")')" \
+	"a planted console_url is run as a command"
+run_case "risk-level: a planted address is kept" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", "[ -n \"$url\" ] && [[", "[ -n \"$given\" ] && [[")')" \
+	"a planted console_url is kept"
+run_case "risk-level: no launcher tells idryx the domain" fail \
+	"$RLB" \
+	"$(py 'import re
+p = "deploy.sh"; s = open(p).read(); n = re.sub(r"(?m)^site_facts_settle ", ": ", s); assert n != s; open(p, "w").write(n)')" \
+	"deploy.sh never calls site_facts_settle"
+run_case "risk-level: heraldyx is too old to read the level" fail \
+	"$RLB" \
+	"$(py 'edit("manifests/45-heraldyx.yaml", "taipanbox/heraldyx:v0.11.0@", "taipanbox/heraldyx:v0.10.1@")')" \
+	"is not heraldyx 0.11.0 or later"
+run_case "risk-level: the deploy is silent about the skills" fail \
+	"$RLB" \
+	"$(py 'edit("lib/site-facts.sh", "egress, mcp, skills.", "egress, mcp.")')" \
+	"does not tell the operator that skills is declared out"
+run_case "risk-level: the live run looks at no level" fail \
+	"$RLB" \
+	"$(py 'edit("evidence/held-call-k3s/run.sh", "idryx-risk.ndjson", "idryx.ndjson")')" \
+	"the job held-call reads no level off the bus"
+run_case "risk-level: the lib is gone (measured nothing)" fail \
+	"$RLB" \
+	"$(py 'import os
+os.remove("lib/site-facts.sh")')" \
+	"lib/site-facts.sh"
+run_case "risk-level: a plane that is fed and counted (must pass)" pass \
+	"$RLB" \
+	"$(py 'edit("manifests/10-planes.yaml", "value: \"spend_firewall\"", "value: \"spend_firewall,skills\""); edit("manifests/10-planes.yaml", "            - \"tokenfuse:/var/lib/stack/events/tokenfuse-openai.ndjson\"\n", "            - \"tokenfuse:/var/lib/stack/events/tokenfuse-openai.ndjson\"\n            - \"--load\"\n            - \"skills:/var/lib/skills/report.json\"\n")')"
 
 # A restart in the same second as another one (CLAUDE.md invariant 116).
 RNL=./scripts/restarts-are-not-lost.sh

@@ -271,6 +271,33 @@ reaction on its source, type and run id only. Run it outside `HERALDYX_QUIET` ho
 holds a high alert until they end, and the drill reports a Finding. With no heraldyx pod running, the job
 ends after 15 minutes rather than waiting for one. `scripts/drills-can-start.sh` holds the shape (CLAUDE.md invariant 90).
 
+## One risk level per agent
+
+idryx gives every agent one level, with the findings behind it. The console shows it beside the agent, `verify.sh` prints how many agents have each, and with a trust domain set every change goes to the bus as `agent_risk`, where heraldyx mails a rise to `high` or `critical`.
+
+| Level | What it means here |
+| --- | --- |
+| `critical` | a critical finding, or two high ones of different kinds, one of them something the agent did |
+| `high`, `elevated` | the worst finding is high, or medium |
+| `unknown` | nothing found, and the evidence has a gap: TokenFuse has not seen the agent for 30 days, or its journal was not read |
+| `baseline` | TokenFuse saw the agent and no rule fired. It does not say that the agent is safe |
+
+**What a level stands on.** This stack gives idryx one plane of evidence of six, `spend_firewall`: what the gateway, the MCP broker and the control plane wrote about the agent. The other five are declared out in `manifests/10-planes.yaml`, and every answer lists them, so read a `baseline` with that list beside it:
+
+| Declared out | It would say |
+| --- | --- |
+| `registry` | who owns the agent and whether its identity is attested |
+| `permissions` | what its cloud roles let it do |
+| `egress` | where it connects without the gateway |
+| `mcp` | which MCP servers it has that nobody declared |
+| `skills` | which of its skills no review stands behind, or changed after one |
+
+To count one of them, mount its export into the idryx pod, add a `--load source:path` for it and its name to `IDRYX_RISK_PLANES`. For `skills`, that is the report of `tokenfuse skill-scan`. A plane that counts and is not fed makes every agent `unknown`.
+
+**The trust domain.** `--trust-domain` on any launcher puts the levels on the bus. It is kept in ConfigMap `stack-site`, so a later run does not have to repeat it for this. With no domain, or one that is not a lower-case DNS name, the levels are in the console and the API only, and the deploy says so.
+
+**Where a person approves a held call.** A launcher that knows the console's `https` address (`--console-domain`, or `--console-url` on AWS and GCP) gives it to the MCP broker. An MCP client of revision 2026-07-28 that can show its user a page is then sent to `<address>/approvals/<id>`, and any other client gets the refusal as before. The page decides nothing by itself: the person approves with a passkey, as always. To take the address away, empty `console_url` in ConfigMap `stack-site` and restart `deployment/tokenfuse-mcp-broker`.
+
 ## How an agent reads the web
 
 An agent does not call scopyx. It calls tokenfuse's MCP broker (`52-tokenfuse-mcp-broker.yaml`), which holds
@@ -757,7 +784,7 @@ apply (`agent-conform`, in `40-routines-and-secrets.yaml`) runs it every 15
 minutes over the bus. A break becomes a `chain_broken` event (high) in
 `agent-conform.ndjson` on the bus, where heraldyx and the console already read; a
 chain with no `prev_hash` at all is reported once as `chain_unchained` (low),
-since the field is optional. heraldyx v0.10.1, the version pinned here, has its own
+since the field is optional. heraldyx v0.11.0, the version pinned here, has its own
 sentence for `chain_broken`: it names the break and says that nothing was repaired,
 quarantined or stopped.
 

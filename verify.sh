@@ -284,7 +284,8 @@ for name, host, path, key in [
         ('alerts',    'http://tokenfuse-cloud:8080', '/v1/alerts',     CLOUD),
         ('policies',  'http://wardryx:8090',         '/v1/policies',   POLICY),
         ('approvals', 'http://wardryx:8090',         '/v1/approvals',  POLICY),
-        ('identities','http://idryx:8081',           '/api/identities', '')]:
+        ('identities','http://idryx:8081',           '/api/identities', ''),
+        ('risk',      'http://idryx:8081',           '/api/risk',       '')]:
     try:
         got[name] = g(host, path, key) or []
     except Exception as e:
@@ -295,6 +296,9 @@ if 'policies' in got:
     print('  policy   %d policies (%d console blocks), %d approvals' % (len(got['policies']), sum(1 for p in got['policies'] if p['id'].startswith('console-block')), len(got.get('approvals', []))))
 if 'identities' in got:
     print('  identity %d identities' % len(got['identities']))
+if got.get('risk'):
+    levels = [a['level'] for a in got['risk']['agents']]
+    print('  risk     %s; not looked at: %s' % (', '.join('%d %s' % (levels.count(l), l) for l in ('critical', 'high', 'elevated', 'unknown', 'baseline')), ', '.join(got['risk']['declared_out']) or 'nothing'))
 for b in bad:
     print('  UNREACHABLE ' + b)
 ")"

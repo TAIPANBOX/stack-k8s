@@ -1,6 +1,6 @@
 # The objects run.sh applies: those of evidence/per-agent-keys-k3s (the gateway on tokenfuse's own stub, no provider key), and
-# beside them, as manifests/ ships them, what a held call goes through: the policy plane with its store, the console and
-# the network policies. Changed: the stand-in console is the real one, the gateway asks wardryx again as 10-planes.yaml
+# beside them, as manifests/ ships them, what a held call goes through: the policy plane with its store, the identity plane,
+# the console and the network policies. Changed: the stand-in console is the real one, the gateway asks wardryx again as 10-planes.yaml
 # has it, and stack-keys holds wardryx's keys too.
 import json, os, secrets, subprocess, sys
 sys.path.insert(0, "scripts/lib")
@@ -31,7 +31,7 @@ out.append({"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "stack-po
     "password": password, "dsn": "postgres://" + ":".join(("wardryx", password)) + "@policy-db:5432/wardryx?sslmode=disable",
     "approval_secret": secrets.token_hex(32)}})
 out += load("15-policy-store.yaml") + load("20-console.yaml") + load("30-network-policy.yaml")
-out += [find(planes, "Deployment", "wardryx"), find(planes, "Service", "wardryx")]
+out += [find(planes, k, n) for n in ("wardryx", "idryx") for k in ("Deployment", "Service")]
 out += [find(zero, "PersistentVolumeClaim", "console-state"), find(zero, "ConfigMap", "stack-environment"), find(zero, "ConfigMap", "wardryx-policy")]
 
 # One node, no Longhorn: the store's class is k3s's own local-path under the name the manifest asks for, and stack-rwx is one

@@ -412,6 +412,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../.." && pwd)"
 . "$ROOT/lib/upstream-key.sh" || die "no lib/upstream-key.sh in $ROOT"
 . "$ROOT/lib/try-again.sh" || die "no lib/try-again.sh in $ROOT"
 . "$ROOT/lib/restart.sh" || die "no lib/restart.sh in $ROOT"
+. "$ROOT/lib/site-facts.sh" || die "no lib/site-facts.sh in $ROOT"
 . "$ROOT/lib/tool-hold.sh" || die "no lib/tool-hold.sh in $ROOT"
 
 # ---- the typed data mode, refused BEFORE anything is installed ---------------
@@ -744,6 +745,10 @@ if [ -n "$TRUST_DOMAIN" ]; then
   k_ "-n agent-stack patch cm stack-wiring --type merge -p '{\"data\":{\"TRAILRYX_TRUST_DOMAIN\":\"$TRUST_DOMAIN\"}}'" >/dev/null \
     || die "could not set the trust domain on stack-wiring"
 fi
+
+# What only the operator knows: the trust domain idryx names agents under on the bus, and the console's address for a held
+# call (CLAUDE.md invariant 117). After the apply and the trust domain; idryx and the broker restart only when it changed.
+site_facts_settle "$ALERT_CONSOLE_URL"
 
 # The gateway's client keys (CLAUDE.md invariant 50), after the trust domain because the
 # minted keys are bound to agent ids in it. The gateway's reference to the Secret is not
