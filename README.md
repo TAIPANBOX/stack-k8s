@@ -121,7 +121,7 @@ A sidecar container cannot be another container's stdin. So these four are not
 pods: they are binaries that must exist **inside the console image**. That is
 why the console image is a four-language build (Rust console, Go qryx and
 mockryx, Python verdryx and engram) rather than four Deployments. Since 1.19.0
-the image is genaryx's own release, `ghcr.io/taipanbox/genaryx:v0.2.0`, built,
+the image is genaryx's own release, `ghcr.io/taipanbox/genaryx:v0.3.0`, built,
 smoke-tested and signed by genaryx's release workflow and pulled here by digest;
 this repository no longer builds a console (`console-image.yml` and
 `images/console.Dockerfile` are gone).
@@ -131,9 +131,7 @@ Two more binaries sit in that image, and they are not tools in this table:
 console's policy and budget proofs, copied into the image by digest and named
 by its `dev.taipanbox.engine.*` labels. `images/console-engines.json` records
 those labels, and a gate holds them to the planes the manifests run (CLAUDE.md
-invariant 79): wardryx is v2.10.1 in the console while the policy plane runs v2.11.0, and tokenfuse
-is v1.37.0 while the gateway runs v1.38.0, both recorded lags that a genaryx
-release built with the current engines closes. The
+invariant 79): both are the planes' own, wardryx v2.11.0 and tokenfuse v1.38.0. The
 budget proof reads the gateway's calls once `./traces/up.sh` has put them on a claim both pods mount; by default they are
 a pod-local `emptyDir` that no other pod can mount, and the console says that no trace is configured
 ([docs/gateway.md](docs/gateway.md)).

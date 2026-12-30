@@ -415,7 +415,7 @@ run_case "agent-keys: the name none inside a list is accepted" fail \
 # with nothing noticing. Same fault, same gate, the other file it now reads.
 run_case "pinned-images: a tag that moves, planted in security-tests.sh" fail \
 	'./scripts/pinned-images.sh' \
-	"$(py 'edit("security-tests.sh", "image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3", "image: ghcr.io/taipanbox/genaryx:latest")')" \
+	"$(py 'edit("security-tests.sh", "image: ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7", "image: ghcr.io/taipanbox/genaryx:latest")')" \
 	"moves: a pod can come back different"
 
 # The default apply set must not publish anything to the world, and must not
@@ -4106,7 +4106,7 @@ run_case "verified-images: up.sh keeps the old console policy" fail \
 	"does not remove taipanbox-console"
 run_case "verified-images: a TAIPANBOX image carries a tag only" fail \
 	'./scripts/verified-images-are-enforced.sh' \
-	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3", "image: ghcr.io/taipanbox/genaryx:v0.2.0")')" \
+	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7", "image: ghcr.io/taipanbox/genaryx:v0.3.0")')" \
 	"image not pinned by digest"
 run_case "verified-images: an upstream image nobody allowed" fail \
 	'./scripts/verified-images-are-enforced.sh' \
@@ -4551,7 +4551,7 @@ run_case "approver: wardryx reads the JWK set from another file" fail \
 	"but the JWK set is mounted at"
 run_case "approver: the console is left on v1.1.48 while wardryx reads the JWK set" fail \
 	'./scripts/approver-key-is-minted.sh' \
-	"$(py 'edit("manifests/20-console.yaml", "ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1ea8912482fb8a89d99848c551704962f493b73c3dfeb322f335b07b3", "ghcr.io/taipanbox/genaryx-console:v1.1.48@sha256:311625121ba911746aa9a52b9fac7ae1a4730a89546636c86d6543214ea5dd07")')" \
+	"$(py 'edit("manifests/20-console.yaml", "ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a66476d8625f3a53173ef0efdc62d7d5d4f00077e27c125d25236dc7fb1f7", "ghcr.io/taipanbox/genaryx-console:v1.1.48@sha256:311625121ba911746aa9a52b9fac7ae1a4730a89546636c86d6543214ea5dd07")')" \
 	"every approval would be refused"
 run_case "approver: a TODO is left in place after the wiring" fail \
 	'./scripts/approver-key-is-minted.sh' \
@@ -4749,17 +4749,17 @@ run_case "workflow-checkouts: another repository checked out at a full commit (m
 run_case "console-engines: the stack moves wardryx and the console's stays behind, with no lag recorded" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); del d["lag"]["wardryx"]; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = "v2.10.1@sha256:" + "0" * 64; d["lag"].pop("wardryx", None); open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"gives no reason under lag"
 run_case "console-engines: the tokenfuse lag loses its reason" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["lag"]["tokenfuse"] = " "; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["tokenfuse"] = "v1.37.0@sha256:" + "0" * 64; d["lag"]["tokenfuse"] = " "; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"gives no reason under lag"
 run_case "console-engines: a lag is recorded for an engine that matches" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = "v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["lag"]["wardryx"] = "an old reason"; open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4767,11 +4767,11 @@ run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	"name 2 references for ghcr.io/taipanbox/tokenfuse"
 run_case "console-engines: one console reference moves alone" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf1", "ghcr.io/taipanbox/genaryx:v0.2.0@sha256:81067cf2")')" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a6647", "ghcr.io/taipanbox/genaryx:v0.3.0@sha256:232a6648")')" \
 	"but images/console-engines.json records"
 run_case "console-engines: the console goes back to genaryx-console in one manifest" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.2.0@", "image: ghcr.io/taipanbox/genaryx-console:v0.1.0@")')" \
+	"$(py 'edit("manifests/20-console.yaml", "image: ghcr.io/taipanbox/genaryx:v0.3.0@", "image: ghcr.io/taipanbox/genaryx-console:v0.1.0@")')" \
 	"but images/console-engines.json records"
 run_case "console-engines: the record of the engines is taken away (measured nothing)" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -4781,12 +4781,12 @@ os.remove("images/console-engines.json")')" \
 run_case "console-engines: the file records a wardryx the image does not carry, and the stack runs it too" fail \
 	'./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("74d1eb33", "74d1eb34"); open("images/console-engines.json", "w").write(json.dumps(d))')" \
+d = json.load(open("images/console-engines.json")); d["engines"]["wardryx"] = d["engines"]["wardryx"].replace("5d15ceb8", "5d15ceb9"); open("images/console-engines.json", "w").write(json.dumps(d))')" \
 	"its label dev.taipanbox.engine.wardryx is"
 run_case "console-engines: the lag reason reworded (must pass)" pass \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
 	"$(py 'import json
-d = json.load(open("images/console-engines.json")); d["lag"]["tokenfuse"] = d["lag"]["tokenfuse"].replace("closes it", "would close it"); open("images/console-engines.json", "w").write(json.dumps(d))')"
+d = json.load(open("images/console-engines.json")); d["engines"]["tokenfuse"] = "v1.37.0@sha256:" + "0" * 64; d["lag"]["tokenfuse"] = "a reason in other words"; open("images/console-engines.json", "w").write(json.dumps(d))')"
 
 # Every image this repository builds from is pinned whole (CLAUDE.md invariant 80).
 run_case "base-images: a moving tag comes back on the runtime base" fail \
