@@ -57,7 +57,11 @@ TRUST_DOMAIN="$TD" bash "$W/launch.sh" "$W" >"$W/launch.out" 2>&1; rc=$?
 sed 's/^/   | /' "$W/launch.out"
 [ "$rc" = 0 ] || stop "the deploy ended with $rc"
 for d in statefulset/policy-db deployment/vouchryx deployment/wardryx deployment/tokenfuse-gateway deployment/typryx deployment/tokenfuse-mcp-broker deployment/genaryx-console; do
-  kc rollout status "$d" --timeout=300s >/dev/null 2>&1 || { kc describe "$d" | tail -15; kc logs "$d" --all-containers --tail=15; stop "$d did not come up"; }
+  kc rollout status "$d" --timeout=300s >/dev/null 2>&1 || {
+    kc describe "$d" | tail -15; kc logs "$d" --all-containers | head -60
+    echo "-- the container before it, if it was restarted"; kc logs "$d" --all-containers --previous 2>/dev/null | head -80
+    kc get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .status.containerStatuses[*]}{.name}{" restarts "}{.restartCount}{" last "}{.lastState}{"; "}{end}{"\n"}{end}'
+    stop "$d did not come up"; }
 done
 ok "the policy plane, the gateway, the broker, typryx on its stub and the console are up"
 floor="$(kc get configmap wardryx-tool-hold -o jsonpath='{.data.tool-hold\.yaml}')"
