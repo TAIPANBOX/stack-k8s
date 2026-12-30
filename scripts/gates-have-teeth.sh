@@ -2558,8 +2558,8 @@ run_case "temp: the console's temp is mounted read-only" fail \
 
 run_case "temp: no container left that needs a temp" fail \
 	'./scripts/read-only-root-has-a-temp.sh' \
-	"$(py 'edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.14.0", "image: registry.invalid/costcrew:v0.6.0")
-edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.14.0", "image: registry.invalid/costcrew:v0.6.0")')" \
+	"$(py 'edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.15.0", "image: registry.invalid/costcrew:v0.6.0")
+edit("manifests/49-costcrew.yaml", "image: ghcr.io/taipanbox/costcrew:v0.15.0", "image: registry.invalid/costcrew:v0.6.0")')" \
 	"measured NOTHING"
 
 run_case "temp: TMPDIR inside the data volume instead of a /tmp mount" pass \
@@ -4458,7 +4458,7 @@ run_case "keyryx-release-pins: the record seal is left on trailryx-node v1.4.0" 
 	"is not the release pin"
 run_case "keyryx-release-pins: one keyryx digest is not the tag's" fail \
 	'./scripts/keyryx-release-pins.sh' \
-	"$(py 'p = "keyryx/manifests/59-keyryx.yaml"; s = open(p).read(); s = s.replace("4ff15aaa56d2b76d", "4ff15aaa56d2b76a", 1); open(p, "w").write(s)')" \
+	"$(py 'p = "keyryx/manifests/59-keyryx.yaml"; s = open(p).read(); s = s.replace("8137b5db69e2fe2a", "8137b5db69e2fe2b", 1); open(p, "w").write(s)')" \
 	"is not the release pin"
 run_case "keyryx-release-pins: the record seal's image is absent (measured nothing)" fail \
 	'./scripts/keyryx-release-pins.sh' \
@@ -7145,6 +7145,14 @@ run_case "broker-memory: the broker's manifest is gone (measured nothing)" fail 
 	"$(py 'import os
 os.remove("manifests/52-tokenfuse-mcp-broker.yaml")')" \
 	"measured NOTHING"
+run_case "broker-memory: the broker reads a request before its caller is known" fail \
+	"$BFM" \
+	"$(py 'import re
+p = "manifests/52-tokenfuse-mcp-broker.yaml"
+s, n = re.subn(r"tokenfuse:v[0-9]+\.[0-9]+\.[0-9]+@", "tokenfuse:v1.40.0@", open(p).read())
+assert n == 1
+open(p, "w").write(s)')" \
+	"is tokenfuse v1.40.0"
 run_case "broker-memory: fewer calls (must pass)" pass \
 	"$BFM" \
 	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"6\"")')"

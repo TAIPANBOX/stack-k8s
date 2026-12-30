@@ -23,3 +23,9 @@ Feature: the MCP broker fits its memory
     Given a page longer than the broker takes as an answer
     Then scopyx cuts and marks it, and the agent reads the part it got
     # -> gates-have-teeth.sh "broker-memory: a browser page is longer than an answer"
+
+  Scenario: a request waits for its place before it is read
+    Given the broker pinned at a release below tokenfuse v1.41.0, which reads a request before it knows the caller
+    When the gate adds up what the broker can hold
+    Then it refuses, because requests waiting at the door are in no sum
+    # -> gates-have-teeth.sh "broker-memory: the broker reads a request before its caller is known"
