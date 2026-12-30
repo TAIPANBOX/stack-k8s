@@ -6985,6 +6985,118 @@ run_case "policy-probe: check 11b is gone (measured nothing)" fail \
 	"$(py 'edit("security-tests.sh", "head_ \"11b.", "head_ \"11x.")')" \
 	"measured NOTHING"
 
+HCO='./scripts/a-held-call-passes-once.sh'
+
+run_case "a-held-call-passes-once: the walk stops looking at the second repeat" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "if held(\"2+2\", \"one approval opened the call twice\") == first:", "if False:")')" \
+	"B. opens-twice: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk never repeats the approved call" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "if call(\"2+2\")[0] != \"passed\":", "if False:")')" \
+	"B. repeat-held: the walk"
+
+run_case "a-held-call-passes-once: the walk does not try other arguments" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "if held(\"3+1\", \"the grant opened a call with other arguments\") == first:", "if False:")')" \
+	"B. opens-others: the walk"
+
+run_case "a-held-call-passes-once: the walk does not try a bare key" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "refused(decide(first), \"approver_statement_required\", \"an admin key alone decided a held call\")", "pass")')" \
+	"B. key-approves: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk does not try an unread call" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "refused(decide(first, statement(first, seen[\"tool_call_digest\"], \"none\")), \"approver_statement_mismatch\",\n        \"a person who was not shown the arguments approved the call\")", "pass")')" \
+	"B. unread-approved: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk does not try a call too long to show" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "refused(decide(long_call, statement(long_call, unseen[\"tool_call_digest\"], \"none\")), \"preview_required\",\n        \"a call whose arguments are too long to be shown was approved\")", "pass")')" \
+	"B. long-approved: the walk ends OK"
+
+run_case "a-held-call-passes-once: the walk signs a statement wardryx would refuse" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "\"typ\": \"approver-statement+jwt\"", "\"typ\": \"JWT\"")')" \
+	"A. the walk does not end OK"
+
+run_case "a-held-call-passes-once: the walk prints the statement" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "status, answer = decide(first, statement(first, seen[\"tool_call_digest\"], seen[\"pvd\"]))\n", "status, answer = decide(first, statement(first, seen[\"tool_call_digest\"], seen[\"pvd\"]))\nprint(answer)\n")')" \
+	"prints a key, a token or a statement"
+
+run_case "a-held-call-passes-once: the workflow stops walking the path" fail \
+	"$HCO" \
+	"$(py 'edit(".github/workflows/per-agent-keys.yml", "          ./evidence/held-call-k3s/run.sh 2>&1", "          true 2>&1")')" \
+	"does not run evidence/held-call-k3s/run.sh"
+
+run_case "a-held-call-passes-once: the floor changes and nobody walks the path" fail \
+	"$HCO" \
+	"$(py 'p = ".github/workflows/per-agent-keys.yml"; s = open(p).read(); a = "      - lib/tool-hold.sh\n"; assert s.count(a) == 2; open(p, "w").write(s.replace(a, "", 1))')" \
+	"does not run on a change of lib/tool-hold.sh"
+
+run_case "a-held-call-passes-once: the run no longer looks for a provider in what it applies" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/run.sh", "then stop \"an object of this run names a provider\"; fi", "then :; fi")')" \
+	"does not look for a provider"
+
+run_case "a-held-call-passes-once: the run walks a cluster whose floor asks for nothing" fail \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/run.sh", "stop \"the floor of a new cluster does not ask for the argument preview\"", "true")')" \
+	"walks without the floor"
+
+run_case "a-held-call-passes-once: the document forgets that the pass is one" fail \
+	"$HCO" \
+	"$(py 'edit("docs/running.md", "passes once", "passes")')" \
+	"does not say: passes once"
+
+run_case "a-held-call-passes-once: the walk is gone (measured nothing)" fail \
+	"$HCO" \
+	"$(py 'import os
+os.remove("evidence/held-call-k3s/held-call.py")')" \
+	"measured NOTHING"
+
+run_case "a-held-call-passes-once: a comment in the walk is reworded (must pass)" pass \
+	"$HCO" \
+	"$(py 'edit("evidence/held-call-k3s/held-call.py", "# DER: SEQUENCE", "# In DER, SEQUENCE")')"
+
+# The console reads the gateway's call trace (CLAUDE.md invariant 113). The braces in the py bodies are \x7b and \x7d.
+CRT=./scripts/console-reads-the-gateway-trace.sh
+run_case "console-trace: the console can write in the gateway's trace" fail \
+	"$CRT" \
+	"$(py 'edit("manifests/20-console.yaml", "mountPath: /var/lib/stack/traces, readOnly: true", "mountPath: /var/lib/stack/traces")')" \
+	"does not mount traces read only"
+run_case "console-trace: the console names a directory nothing fills" fail \
+	"$CRT" \
+	"$(py 'edit("manifests/20-console.yaml", "name: TOKENFUSE_DATA_DIR, value: \"\"", "name: TOKENFUSE_DATA_DIR, value: \"/var/lib/stack/traces/gateway\"")')" \
+	"is not declared empty"
+run_case "console-trace: the gateway gets a price book and the console does not" fail \
+	"$CRT" \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DATA_DIR, value: \"/var/lib/stack/traces/gateway\" \x7d\n", "            - \x7b name: TOKENFUSE_DATA_DIR, value: \"/var/lib/stack/traces/gateway\" \x7d\n            - \x7b name: TOKENFUSE_PRICE_BOOK, value: \"/etc/book.json\" \x7d\n")')" \
+	"TOKENFUSE_PRICE_BOOK is not the gateway"
+run_case "console-trace: the console joins a claim that is one node's" fail \
+	"$CRT" \
+	"$(py 'edit("traces/up.sh", "  *\" ReadWriteMany \"*) ;;", "  *) ;;")')" \
+	"the console is put on a claim that is one node"
+run_case "console-trace: a new claim is one node's although stack-rwx is there" fail \
+	"$CRT" \
+	"$(py 'edit("traces/up.sh", "MODE=ReadWriteMany", "MODE=ReadWriteOnce")')" \
+	"is not ReadWriteMany"
+run_case "console-trace: down.sh deletes a claim the console holds" fail \
+	"$CRT" \
+	"$(py 'edit("traces/down.sh", "if k get deployment genaryx-console", "if false && k get deployment genaryx-console")')" \
+	"does not put back the console, then the gateway"
+run_case "console-trace: traces/up.sh is gone (measured nothing)" fail \
+	"$CRT" \
+	"$(py 'import os
+os.remove("traces/up.sh")')" \
+	"MEASURED NOTHING"
+run_case "console-trace: a comment above the settings is reworded (must pass)" pass \
+	"$CRT" \
+	"$(py 'edit("manifests/20-console.yaml", "Empty is \"not configured\", and the console says so", "Empty means not configured, and the console says so")')"
+
 # The hub's host and the Cloud's version are read as what they are, not as text for a file or a program.
 HAS=./scripts/hub-add-site-reads-the-pinned-image.sh
 run_case "hub-host: add-site.sh writes any host into a site's settings" fail \

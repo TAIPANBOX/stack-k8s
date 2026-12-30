@@ -61,12 +61,21 @@ provider key. CLAUDE.md invariant 53 holds the rule and the gate that checks it.
 
 The gateway writes its trace directory, the cost and audit trail the FOCUS export and the budget check read, to an
 `emptyDir`, so a pod restart or a reschedule loses what was in it. `./traces/up.sh [--size 2Gi] [--storage-class NAME]`
-gives it a claim of its own, `gateway-traces` (ReadWriteOnce), and rolls the gateway onto it; `./traces/down.sh` puts the
+gives it a claim of its own, `gateway-traces`, and rolls the gateway onto it; `./traces/down.sh` puts the
 `emptyDir` back and keeps the claim, and `--delete-claim` deletes it. It is opt-in because the claim is a **billed disk**: on k3s
 with local-path it costs only the node's disk, but on AWS or GCP it creates an EBS volume or a persistent disk that bills hourly until
 it is deleted. Nothing prunes the directory, so the claim keeps what the gateway writes until it is deleted or full: the size is
 the retention. A later `kubectl apply -k manifests/` puts the `emptyDir` back, so run `traces/up.sh` again after one.
 CLAUDE.md invariant 105 holds it; `evidence/per-agent-keys-k3s/` shows the trail surviving a deleted gateway pod on k3s.
+
+**The console reads it too.** What a run cost by component and the budget proof both need the calls themselves, so the
+same command mounts the claim into the console, read only, and sets its `TOKENFUSE_DATA_DIR`. For that the claim has to be
+one that many nodes can mount: on a cluster with the class `stack-rwx` (the installers make it for the events bus) it is
+`ReadWriteMany` on that class. With `--storage-class NAME`, or with a claim made before stack-k8s 1.29.0, it is
+`ReadWriteOnce`, the gateway alone gets it, and the script says so; to move such a claim, `./traces/down.sh --delete-claim`
+(which deletes the trail in it) and then `./traces/up.sh`. Until the claim is there the console says that the trace is
+not configured. If you run the gateway with a `TOKENFUSE_PRICE_BOOK` file of your own, mount the same file into the
+console and name it in the console's `TOKENFUSE_PRICE_BOOK`. CLAUDE.md invariant 113 holds this.
 
 ## The Bedrock door (opt-in)
 

@@ -157,6 +157,13 @@ spec:
             # The preview key (CLAUDE.md invariant 91): the console opens the sealed arguments of a held call with it.
             # A file, mounted from the Secret console-preview-key, never a variable; wardryx holds only the public half.
             - { name: GENARYX_PREVIEW_KEY_FILE, value: "/run/preview/preview.key" }
+            # The gateway's call trace (CLAUDE.md invariant 113), for the budget proof and for what a run cost by component.
+            # Empty is "not configured", and the console says so: by default the trace is an emptyDir of the gateway's pod,
+            # which this pod cannot mount. docs/gateway.md has the command that puts it on a claim both pods mount and fills this.
+            - { name: TOKENFUSE_DATA_DIR, value: "" }
+            # The gateway's price book file. This gateway runs on the built-in book. If you give it a file of your own, mount
+            # the same file here and name it, or calls priced from it are counted here at the fallback rate.
+            - { name: TOKENFUSE_PRICE_BOOK, value: "" }
           ports: [{ name: http, containerPort: 7420 }]
           volumeMounts:
             - { name: state, mountPath: /var/lib/stack }
@@ -164,6 +171,7 @@ spec:
             - { name: environment, mountPath: /etc/genaryx/taipan/environments, readOnly: true }
             - { name: approver, mountPath: /run/approver, readOnly: true }
             - { name: preview, mountPath: /run/preview, readOnly: true }
+            - { name: traces, mountPath: /var/lib/stack/traces, readOnly: true }
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             initialDelaySeconds: 3
@@ -212,6 +220,10 @@ spec:
         # (uid 20030) unable to read it. Not optional: a console with no key waits for the mint.
         - name: preview
           secret: { secretName: console-preview-key, defaultMode: 0440 }
+        # Empty until the operator puts the gateway's trace on a claim (docs/gateway.md). Declared, so a later apply puts this pod and the gateway's
+        # back together (CLAUDE.md invariant 113).
+        - name: traces
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

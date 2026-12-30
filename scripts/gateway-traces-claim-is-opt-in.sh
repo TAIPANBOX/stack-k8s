@@ -4,7 +4,7 @@
 #
 # WHAT THIS CHECKS
 #  1. manifests/10-planes.yaml's `traces` volume is an emptyDir, and no tracked manifest names the claim gateway-traces.
-#  2. traces/up.sh creates the claim with `kubectl create -f -` (a re-run keeps it), ReadWriteOnce, and patches the
+#  2. traces/up.sh creates the claim with `kubectl create -f -` (a re-run keeps it) and patches the gateway's
 #     volume `traces` onto it with emptyDir set to null; traces/down.sh puts the emptyDir back and deletes the claim only
 #     with --delete-claim.
 #  3. No launcher and no kustomization runs traces/up.sh.
@@ -26,7 +26,6 @@ named="$(git grep -l 'gateway-traces' -- manifests ':!manifests/10-planes.yaml' 
 if [ -n "$named" ]; then fail "a tracked manifest names the claim gateway-traces, so a default apply would create it"; fi
 grep -q 'name: gateway-traces' manifests/10-planes.yaml && fail "manifests/10-planes.yaml names the claim gateway-traces"
 grep -q 'kubectl create -f -' traces/up.sh || fail "traces/up.sh does not create the claim with kubectl create -f - (a re-run must keep an existing claim)"
-grep -q 'accessModes: \[ReadWriteOnce\]' traces/up.sh || fail "traces/up.sh does not ask for a ReadWriteOnce claim"
 grep -q '"emptyDir":null,"persistentVolumeClaim":{"claimName":"gateway-traces"}' traces/up.sh || fail "traces/up.sh does not move the traces volume onto the claim"
 grep -q '"persistentVolumeClaim":null,"emptyDir":{}' traces/down.sh || fail "traces/down.sh does not put the emptyDir back"
 grep -q -- '--delete-claim' traces/down.sh || fail "traces/down.sh has no --delete-claim"
@@ -36,4 +35,4 @@ runs_up="$(git grep -l 'traces/up.sh' -- 'deploy.sh' 'install.sh' 'cloud' 'manif
 if [ -n "$runs_up" ]; then fail "a launcher or a manifest runs traces/up.sh: a billed disk must be asked for"; fi
 grep -qi 'gateway-traces' docs/gateway.md && grep -qi 'billed' docs/gateway.md || fail "docs/gateway.md does not describe the gateway-traces claim as a billed disk"
 if [ "$fails" -gt 0 ]; then echo "$fails problem(s). See CLAUDE.md invariant 105."; exit 1; fi
-echo "OK: the gateway's traces are an emptyDir unless traces/up.sh is run; the claim is created once, ReadWriteOnce, from no launcher, and docs/gateway.md names it a billed disk."
+echo "OK: the gateway's traces are an emptyDir unless traces/up.sh is run; the claim is created once, from no launcher, and docs/gateway.md names it a billed disk."

@@ -133,9 +133,10 @@ by its `dev.taipanbox.engine.*` labels. `images/console-engines.json` records
 those labels, and a gate holds them to the planes the manifests run (CLAUDE.md
 invariant 79): wardryx is v2.10.1 in the console while the policy plane runs v2.11.0, and tokenfuse
 is v1.37.0 while the gateway runs v1.38.0, both recorded lags that a genaryx
-release built with the current engines closes. On a cluster the
-budget proof has no trace directory to read, because the gateway's traces are
-a pod-local `emptyDir` that no other pod can mount.
+release built with the current engines closes. The
+budget proof reads the gateway's calls once `./traces/up.sh` has put them on a claim both pods mount; by default they are
+a pod-local `emptyDir` that no other pod can mount, and the console says that no trace is configured
+([docs/gateway.md](docs/gateway.md)).
 
 Stated plainly because it is the opposite of the obvious guess, and getting it
 wrong produces a cluster where half the console's tabs are permanently empty.

@@ -722,7 +722,29 @@ TOOL_HOLD=1 ./deploy.sh <your flags>     # turns it on, and shows anything still
 
 **Going back.** `TOOL_HOLD=0` first, and only then an older tree or image. A wardryx older than 2.6.0 refuses `when_no_grant` and `grant_tool` at load, and one older than 2.7.0 `require_preview`, and with the doors failing closed that refuses every call. By hand: `kubectl -n agent-stack delete configmap wardryx-tool-hold`, then `kubectl -n agent-stack rollout restart deployment/wardryx`. Grants written through `agent-allow` can stay in the store: 2.5.1 reads past the key.
 
-**What a person can do about one call.** The console lists each hold with the tool and its target, not the arguments. An approval there lets the agent through by repeating the same call: since wardryx v2.11.0 the policy plane keeps the signed token and applies it once, to the same agent, run, call and `on_behalf_of` chain, for at most 10 minutes, and the MCP broker tells the client to repeat (`error.data.retry` is `same_call`). The console still shows the token it was given; nobody has to carry it. A repeat is held again when it is worse than what the person saw (another holding rule, a signal that is new, gone or changed, a new domain, another model or tool list, a higher cost, another principal chain or a weaker identity). A model call, and a tool call whose arguments were cut short, still need the token presented (`x-fuse-approval-token`). A repeat before anybody answers returns the approval already waiting, one call waits in at most 8 pending approvals, and wardryx keeps at most 20 waiting per agent (`WARDRYX_PENDING_PER_AGENT`). To require the token instead, set `WARDRYX_GRANT_DELIVERY=token` in the `env` of the wardryx Deployment in `manifests/10-planes.yaml`; `POST /v1/approvals/{id}/cancel-grant` (admin) takes back a grant nobody has used.
+**One held call, from the hold to its answer.**
+
+1. **The call is held.** The agent gets an error (`-32004`) that names the approval and says what to do: once a person
+   approves, send the same call, with the same arguments, again. A client that reads the error's `data` finds
+   `kind: approval_required`, the `approval_id`, `retry: same_call` and how many seconds to wait.
+2. **A person decides in the console.** Each hold is listed with its tool and target. The person opens the arguments,
+   which only the console can read, and approves or denies with a passkey. On a cluster installed at 1.29.0 or later a
+   call with arguments can be approved only after they were opened, and one whose arguments are over 12 KiB cannot be shown
+   and so cannot be approved: deny it, or give the agent the tool. An admin key alone approves nothing.
+3. **The repeat passes once.** Nothing has to be copied to the agent. The approval lives 10 minutes at most and is for the
+   same agent, run, call and `on_behalf_of` chain.
+4. **Anything else is held again.** A second repeat, other arguments, or a call worse than the one the person saw (another
+   holding rule, a signal that is new, gone or changed, a new domain, another model or tool list, a higher cost, another
+   principal chain or a weaker identity) is a hold of its own.
+
+For a call that will come again, give the agent the tool with `./tool-hold/agents.sh agent-allow` instead.
+
+While nobody has answered, a repeat of the same held call returns the approval already waiting, at most 8 approvals wait
+for one call, and at most 20 per agent (`WARDRYX_PENDING_PER_AGENT`), so an agent repeating a call does not flood the
+queue. A model call, and a tool call whose arguments were cut short, still need the grant's token presented
+(`x-fuse-approval-token`), which the console shows. To require the token for every call, set `WARDRYX_GRANT_DELIVERY=token`
+in the `env` of the wardryx Deployment in `manifests/10-planes.yaml`; `POST /v1/approvals/{id}/cancel-grant` (admin) takes
+back a grant nobody has used. CI walks this path on a cluster (`evidence/held-call-k3s/`, CLAUDE.md invariant 114).
 
 **What it does not see.** A tool an agent reaches around the broker. On a cluster with no typed plane and no scopyx there is no broker, so no tool call reaches wardryx at all. An id with no `agent://` scheme is held and cannot be granted, so a person answers its calls one at a time.
 

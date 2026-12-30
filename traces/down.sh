@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put the gateway's trace directory back on an emptyDir (reverses traces/up.sh). The claim and what it holds are kept
+# Put the gateway's trace directory, and the console's view of it, back on an emptyDir (reverses traces/up.sh). The claim and what it holds are kept
 # unless --delete-claim is given: deleting it destroys the trail and stops its billing on a cloud.
 #
 #   ./traces/down.sh [--delete-claim]
@@ -15,6 +15,12 @@ while [ $# -gt 0 ]; do
 done
 command -v kubectl >/dev/null || { echo "kubectl not found" >&2; exit 1; }
 k() { kubectl -n "$NS" "$@"; }
+# The console first: a claim is deleted only when no pod holds it.
+if k get deployment genaryx-console >/dev/null 2>&1; then
+  k patch deployment genaryx-console --type strategic \
+    -p '{"spec":{"template":{"spec":{"containers":[{"name":"console","env":[{"name":"TOKENFUSE_DATA_DIR","value":""}]}],"volumes":[{"name":"traces","persistentVolumeClaim":null,"emptyDir":{}}]}}}}' >/dev/null
+  k rollout status deployment/genaryx-console --timeout=300s >/dev/null || true
+fi
 if k get deployment tokenfuse-gateway >/dev/null 2>&1; then
   k patch deployment tokenfuse-gateway --type strategic \
     -p '{"spec":{"template":{"spec":{"volumes":[{"name":"traces","persistentVolumeClaim":null,"emptyDir":{}}]}}}}' >/dev/null

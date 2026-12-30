@@ -188,6 +188,8 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/downloads-are-retried.sh # invariants 87 and 94
 ./scripts/node-files-are-private.sh # invariant 111
 ./scripts/policy-probe-gets-its-verdicts.sh # invariant 112
+./scripts/console-reads-the-gateway-trace.sh # invariant 113
+./scripts/a-held-call-passes-once.sh # invariant 114
 ./scripts/costcrew-reads-the-gateway-spend.sh # invariant 95
 ./scripts/vouchryx-issuer-is-the-doors.sh # invariant 99
 ./scripts/bedrock-door-is-hardened.sh # invariant 100
@@ -263,6 +265,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 57 Only consumers labelled `keyryx-consumer: "true"` reach custody on 4340, only `keyryx-witness-client: "true"` reaches the witness on 4341, and neither Keyryx role has an egress rule.
 - 77 The NetworkPolicy says which side of the line it sits on, and what it says is the label, the ports and the files the cluster has.
 - 105 The gateway's trace directory is an emptyDir by default, and a claim for it is an opt-in, billed disk that only `traces/up.sh` creates.
+- 113 The console reads the gateway's call trace read only, on a claim that many nodes can mount, and names it only when it is there.
 
 ### Bring-up, re-runs, nodes and SSH
 
@@ -351,6 +354,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 78 A read of the web by an agent passes the MCP broker in front of scopyx, which labels the run from the act, and nothing else reaches scopyx.
 - 82 An agent whose error budget is spent is held for a person, on a cluster where nobody chose anything, and a hold does not keep itself alive.
 - 83 A tool call of an agent nothing grants waits for a person on a cluster where nobody chose anything, model calls pass, only an explicit grant lifts the hold, and a cluster with a history stops the launcher with the list before anything is applied.
+- 114 A held tool call is approved by a person who saw its arguments and then passes once, and CI walks that path on a cluster.
 - 84 Chromium keeps its own sandbox on a cluster: the browser runs under a Localhost seccomp profile that is stack-single's filter in the form a node reads, every installer writes it to every node before k3s starts there, and nothing turns the sandbox off.
 - 91 A person deciding a held tool call sees its arguments, sealed by wardryx to a key only the console holds: the preview key is minted once on the console's own image, read back by exec and never through a log, mounted into the console alone, and wardryx reads only its public half.
 
