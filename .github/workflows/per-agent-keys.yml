@@ -236,6 +236,11 @@ jobs:
           kubectl -n agent-stack get pods,pvc,configmaps -o wide || true
           sudo dmesg | grep -iE 'oom|killed process|segfault|apparmor="DENIED"' | tail -20 || true
           free -m; df -h /
+          for p in $(kubectl -n agent-stack get pods -o name); do
+            echo "== $p"
+            kubectl -n agent-stack logs "$p" --all-containers --prefix --tail=400 || true
+            kubectl -n agent-stack logs "$p" --all-containers --prefix --previous --tail=200 2>/dev/null || true
+          done >"$RUNNER_TEMP/logs-held-call.txt" 2>&1
           kubectl -n agent-stack get events --sort-by=.lastTimestamp | tail -40 || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -244,4 +249,5 @@ jobs:
           name: held-call-k3s-output
           path: |
             ${{ runner.temp }}/output-held-call.txt
+            ${{ runner.temp }}/logs-held-call.txt
           if-no-files-found: ignore

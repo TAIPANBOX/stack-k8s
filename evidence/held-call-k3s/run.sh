@@ -88,7 +88,7 @@ if BROKER_URL=http://127.0.0.1:14200/mcp RELAY="kubectl -n $NS exec -i deploy/ge
   ok "held, approved by a person who saw it, passed once"
 else
   bad "the walk of a held call stopped"
-  kc logs deploy/tokenfuse-mcp-broker --tail=15 | sed 's/^/   broker | /'; kc logs deploy/wardryx --tail=15 | sed 's/^/   wardryx | /'
+  for d in tokenfuse-mcp-broker wardryx typryx; do kc logs "deploy/$d" --all-containers --tail=80 2>&1 | sed "s/^/   $d | /"; done
 fi
 
 step "the gateway's call trace, read by the console"
