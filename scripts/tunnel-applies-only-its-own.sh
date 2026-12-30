@@ -160,9 +160,10 @@ def kubectl(args, text):
     return p.stdout if p.returncode == 0 else None
 
 
+# An env entry with an empty value and one with no value are one object to the API server, and `set env` writes the second.
 def pruned(o):
     if isinstance(o, dict):
-        return {k: w for k, v in o.items() if (w := pruned(v)) not in (None, {}, [])}
+        return {k: w for k, v in o.items() if (w := pruned(v)) not in (None, {}, [], "")}
     return [pruned(x) for x in o] if isinstance(o, list) else o
 
 
