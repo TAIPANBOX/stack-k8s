@@ -6963,6 +6963,19 @@ run_case "node-files: a file made by mktemp is not a fault" pass \
 	"$NFP" \
 	"$(py 's = open("tunnel/up.sh").read(); open("tunnel/up.sh", "w").write(s + "another=\"$(mktemp \"$\x7bTMPDIR:-/tmp\x7d/up.XXXXXX\")\"\n")')"
 
+run_case "node-files: the first device's key is printed where no terminal is" fail \
+	"$NFP" \
+	"$(py 'edit("tunnel/up.sh", "  SHOW=0\n", "  SHOW=1\n")')" \
+	"private key is printed"
+run_case "node-files: a failed first device prints the key into a log" fail \
+	"$NFP" \
+	"$(py 'edit("tunnel/up.sh", "grep -vE \x27█|▀|▄|PrivateKey\x27", "grep -vE \x27nothing-is-this\x27")')" \
+	"prints a key where stderr is no terminal"
+run_case "node-files: SHOW_QR=1 shows nothing" fail \
+	"$NFP" \
+	"$(py 'edit("tunnel/up.sh", "[ \"${SHOW_QR:-0}\" = 1 ]", "[ \"${SHOW_QR:-0}\" = never ]")')" \
+	"SHOW_QR=1 does not show"
+
 # Check 11b of security-tests.sh reads a real ALLOW and a real DENY (CLAUDE.md invariant 112).
 PPV=./scripts/policy-probe-gets-its-verdicts.sh
 run_case "policy-probe: the probes send no key" fail \

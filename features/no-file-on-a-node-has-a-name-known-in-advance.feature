@@ -21,3 +21,11 @@ Feature: no script names a file in advance in a directory every user can write t
     When it makes one with mktemp
     Then the gate passes
     # -> gates-have-teeth.sh "node-files: a file made by mktemp is not a fault"
+
+  Scenario: the first device's key stays out of a log
+    Given tunnel/up.sh runs where stderr is no terminal
+    When it issues the first device
+    Then neither the key nor its QR code is printed, only the file and how to show it
+    # -> gates-have-teeth.sh "node-files: the first device's key is printed where no terminal is"
+    # -> gates-have-teeth.sh "node-files: a failed first device prints the key into a log"
+    # -> gates-have-teeth.sh "node-files: SHOW_QR=1 shows nothing"

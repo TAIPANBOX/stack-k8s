@@ -246,7 +246,10 @@ CONF_OUT="${CONF_OUT:-$PWD/${CONSOLE_DOMAIN}.conf}"
 if [ "${FIRST_DEVICE:-1}" = "1" ]; then
   say "your first device"
   # stdout is the config and stderr is the QR plus the notes, so the redirect
-  # saves the file and the QR still reaches the terminal.
+  # saves the file. The QR is the device's private key: it reaches a terminal,
+  # never a journal, a CI log or a remote command's record (SHOW_QR=1 shows it anyway).
+  SHOW=0
+  if [ -t 2 ] || [ "${SHOW_QR:-0}" = 1 ]; then SHOW=1; fi
   # Whether the QR gets colour is decided HERE, because only here can it be
   # known. `kubectl exec` without a TTY hands the pod a pipe, so the process
   # printing the QR sees "not a terminal" no matter what the operator is
@@ -265,12 +268,23 @@ if [ "${FIRST_DEVICE:-1}" = "1" ]; then
        kubectl -n "$SRC_NS" exec "$POD" -c console -- \
          genaryx-web issue-device "$QR_COLOR" > "$CONF_OUT.tmp" 2>"$ISSUE_LOG" ); then
     mv "$CONF_OUT.tmp" "$CONF_OUT"
-    cat "$ISSUE_LOG" >&2
+    if [ "$SHOW" = 1 ]; then
+      cat "$ISSUE_LOG" >&2
+      echo "   saved to $CONF_OUT (mode 0600)"
+    else
+      echo "   saved to $CONF_OUT (mode 0600). It holds the device's private key, and this is not a terminal,"
+      echo "   so neither it nor its QR code is printed. On a terminal: cat $CONF_OUT"
+      echo "   and for a QR code, with qrencode installed: qrencode -t ansiutf8 -r $CONF_OUT"
+    fi
     rm -f "$ISSUE_LOG"
-    echo "   saved to $CONF_OUT (mode 0600)"
   else
     rm -f "$CONF_OUT.tmp"
-    sed 's/^/   /' "$ISSUE_LOG" >&2
+    if [ "$SHOW" = 1 ]; then
+      sed 's/^/   /' "$ISSUE_LOG" >&2
+    else
+      # The reason, without the lines a key or its QR code would be on.
+      { grep -vE '█|▀|▄|PrivateKey' "$ISSUE_LOG" || true; } | sed 's/^/   /' >&2
+    fi
     rm -f "$ISSUE_LOG"
     die "could not issue the first device. The tunnel is up and the console can
    reach it, so this is the issuance itself: check the console's log."
@@ -291,7 +305,7 @@ $(printf '\033[1m')What you have$(printf '\033[0m')
 
 $(printf '\033[1m')What to do$(printf '\033[0m')
 
-  1. Import that file into WireGuard, or scan the QR above with a phone.
+  1. Import that file into WireGuard, or, if this ran on a terminal, scan the QR above with a phone.
   2. Connect. It routes ONLY $CONSOLE_DOMAIN, not your other traffic, so
      nothing else on this machine changes.
   3. Open https://$CONSOLE_DOMAIN/ and sign in with the operator account.
