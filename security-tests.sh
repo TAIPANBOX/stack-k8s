@@ -622,7 +622,9 @@ head_ "11b. the policy plane has actually decided something"
 #
 # So ask the gateway for one real ALLOW and one real DENY, with the drills' own key: the gateway answers an
 # unnamed caller 401 before it asks any policy (CLAUDE.md invariants 50 and 112). Both probes declare a budget
-# of one micro-dollar, less than any call costs, so whatever the policy says neither reaches the provider:
+# of one micro-dollar, less than any call costs, so whatever the policy says neither reaches the provider.
+# That holds while the gateway enforces budgets, so the probe reads TOKENFUSE_MODE in the gateway's own pod
+# first, and asks nothing in any other mode or in none.
 #
 #   ALLOW: the PDP has to say allow before the ledger gets to say 402, so a 402 IS a positive verdict.
 #   DENY:  a tool the shipped policy forbids for agent://mockryx.local/*. A 402 here means it was allowed.
@@ -637,11 +639,12 @@ pdp_key="$(kc get secret drills-client-key -o go-template='{{index .data "client
 case "$pdp_key" in *[!A-Za-z0-9_.-]*) pdp_key="" ;; esac
 pdp_file="$(mktemp "${TMPDIR:-/tmp}/sec-pdp.XXXXXX")"
 cat > "$pdp_file" <<'PDPPROBE'
+[ "${TOKENFUSE_MODE:-}" = enforce ] || { echo "ALLOWPROBE notasked ${TOKENFUSE_MODE:-not set}"; exit 0; }
 ask() {
-  run="$1"; body="$2"
+  run="$1"; body="$2"; rid="$RANDOM$RANDOM"   # an agent of its own: one that is only refused spends its error budget
   exec 3<>/dev/tcp/127.0.0.1/4100 || { echo "unreachable"; return; }
-  printf 'POST /v1/messages HTTP/1.1\r\nHost: localhost\r\nx-api-key: probe\r\nanthropic-version: 2023-06-01\r\ncontent-type: application/json\r\nx-fuse-key: %s\r\nx-fuse-run-id: sec-probe-%s-%s\r\nx-fuse-agent-id: agent://mockryx.local/sec-probe\r\nx-fuse-budget-usd: 0.000001\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s' \
-    "$probe_key" "$run" "$RANDOM$RANDOM" "${#body}" "$body" >&3
+  printf 'POST /v1/messages HTTP/1.1\r\nHost: localhost\r\nx-api-key: probe\r\nanthropic-version: 2023-06-01\r\ncontent-type: application/json\r\nx-fuse-key: %s\r\nx-fuse-run-id: sec-probe-%s-%s\r\nx-fuse-agent-id: agent://mockryx.local/sec-probe-%s\r\nx-fuse-budget-usd: 0.000001\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s' \
+    "$probe_key" "$run" "$rid" "$rid" "${#body}" "$body" >&3
   timeout 8 cat <&3 2>/dev/null | tr -d '\r' | grep -iE '^HTTP/|^x-fuse-wardryx' | tr '\n' ' '
   exec 3<&- 3>&-
 }
@@ -660,6 +663,8 @@ if [ -z "$pdp_key" ]; then
   note "no drills' key in Secret drills-client-key (your own client keys, identity/up.sh, or none yet), so the policy plane was not asked for a verdict"
 else
   case "$pdp_allow" in
+    notasked*)
+      note "the gateway is not known to enforce budgets (TOKENFUSE_MODE: ${pdp_allow#notasked }), so a probe could go on to the provider: the policy plane was not asked" ;;
     *" 402"*)
       ok "the PDP returned a real ALLOW (a 402 means policy passed and the ledger stopped it)" ;;
     *" 401"*)
@@ -675,6 +680,7 @@ else
   esac
 
   case "$pdp_allow|$pdp_deny" in
+    notasked*) ;;
     *" 402"*"|"*" 403"*deny*)
       ok "the PDP returned a real DENY (forbidden tool refused with x-fuse-wardryx: deny)" ;;
     *"|"*" 402"*|*"|"*" 200"*)

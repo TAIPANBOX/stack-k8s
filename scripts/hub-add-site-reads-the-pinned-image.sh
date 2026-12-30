@@ -43,7 +43,11 @@ case "$*" in
   "version -o json") echo '{}' ;;
   *"get deployment tokenfuse-cloud"*) printf '%s' "$STUB_IMAGE" ;;
   *"get configmap stack-hub-entry"*) printf '%s' "${STUB_HOST:-}" ;;
-  "apply -f "*) echo "APPLIED"; exit 1 ;;
+  "apply -f "*) echo "APPLIED"; [ -n "${STUB_ADDR:-}" ] || exit 1 ;;
+  *"ingress[0].ip"*) case "${STUB_ADDR:-}" in *[a-z]*) ;; *) printf '%s' "${STUB_ADDR:-}" ;; esac ;;
+  *"ingress[0].hostname"*) printf '%s' "${STUB_ADDR:-}" ;;
+  *"patch configmap stack-hub-entry"*) printf 'STORED %s\n' "$*" >&2 ;;
+  *"rollout status"*) exit 1 ;;
   *) : ;;
 esac
 exit 0
@@ -107,6 +111,13 @@ for host in hub.example.com 203-0-113-7.sslip.io; do
   OUT="$(PATH="$tmp/bin:$PATH" bash hub/up.sh --host "$host" 2>&1)" || true
   grep -q APPLIED <<<"$OUT" || bad "up.sh refuses the good host $host: $(printf '%s' "$OUT" | tail -1)"
 done
+
+OUT="$(STUB_ADDR=203.0.113.7 PATH="$tmp/bin:$PATH" bash hub/up.sh --host Hub.Example.COM 2>&1)" || true
+grep -qF 'STORED -n agent-stack patch configmap stack-hub-entry --type merge -p {"data":{"host":"hub.example.com"}}' <<<"$OUT" || bad "up.sh does not store the host in lower case, and Caddy logs its names so: $OUT"
+OUT="$(STUB_ADDR=203.0.113.7 PATH="$tmp/bin:$PATH" bash hub/up.sh 2>&1)" || true
+grep -qF '"host":"203-0-113-7.sslip.io"' <<<"$OUT" || bad "up.sh does not derive a name from the address: $OUT"
+OUT="$(STUB_ADDR=k8s-hub.elb.eu-west-2.amazonaws.com PATH="$tmp/bin:$PATH" bash hub/up.sh 2>&1)" || true
+if ! grep -qF 'not an IPv4 address' <<<"$OUT" || grep -q STORED <<<"$OUT"; then bad "up.sh takes a load balancer's host name for an address: $OUT"; fi
 
 if [ "$fail" -gt 0 ]; then
   printf '%d problem(s). The pinned image reference is read by hub/add-site.sh.\n' "$fail"

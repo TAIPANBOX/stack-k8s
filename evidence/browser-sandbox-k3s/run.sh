@@ -216,7 +216,8 @@ deploy() { # FILE: apply it, and wait for its one pod to run
 }
 # One fetch, the answer in $work/browse.json; the key goes on curl's stdin. A page the runner's network did not
 # bring is asked for again, three times at most and said in the output: every control here is about the
-# sandbox. An answer that names anything else, a refusal by the sandbox first of all, is the answer.
+# sandbox. An answer that names anything else is the answer at once. A block that looks like a lost network is
+# asked for three times and stays the answer.
 browse() {
   local code i
   for i in 1 2 3; do

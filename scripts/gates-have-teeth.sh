@@ -5618,9 +5618,9 @@ run_case "tool-hold-is-seeded: a cluster with a history is given the preview" fa
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "[ \"$total\" != 0 ] || TOOL_HOLD_FRESH=1", "TOOL_HOLD_FRESH=1")')" \
 	"gets the preview nobody there chose"
-run_case "tool-hold-is-seeded: an operator's True is read as no" fail \
+run_case "tool-hold-is-seeded: an operator's True is not read" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "true|True|TRUE|yes", "true|yes")')" \
+	"$(py 'edit("lib/tool-hold.sh", "true|True|TRUE|y|Y|yes|Yes", "true|y|yes")')" \
 	"takes the preview out of a floor that asks for it, written as: - name: tool-hold\\n  target: \"*\"\\n  require_preview: True"
 run_case "tool-hold-is-seeded: a line end from another system hides the preview" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -5629,15 +5629,35 @@ run_case "tool-hold-is-seeded: a line end from another system hides the preview"
 run_case "tool-hold-is-seeded: a value nobody can read is taken out" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "else print \"unclear \" $0", "else print \"no\"")')" \
-	"a value nobody can read is taken out or replaced"
+	"a value nobody can read is not taken as asked for"
 run_case "tool-hold-is-seeded: a key hidden by an escape or a merge is taken out" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "    /\\\\/ || /<</ || /#.*require_preview/ \x7b print \"unclear \" $0; next \x7d\n", "")')" \
-	"a value nobody can read is taken out or replaced: '<<: *ours"
+	"a value nobody can read is not taken as asked for: '<<: *ours'"
 run_case "tool-hold-is-seeded: the hold turned off forgets that it asked for the preview" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("lib/tool-hold.sh", "then keep=asks; fi", "then keep=; fi")')" \
 	"turned off and on again no longer asks"
+run_case "tool-hold-is-seeded: an operator's no is read as asking" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "(false|False|FALSE|n|N|no|No|NO|off|Off|OFF)", "(false|False|FALSE)")')" \
+	"whose operator said no (no) asks for the preview"
+run_case "tool-hold-is-seeded: a line nobody can read is not named" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "  [ -z \"$unclear\" ] || note ", "  [ -z \"$unclear\" ] || : ")')" \
+	"is not named in one line"
+run_case "tool-hold-is-seeded: a first run cut short forgets that the cluster was new" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "case \"$TOOL_HOLD_NS\" in */1)", "case \"$TOOL_HOLD_NS\" in */2)")')" \
+	"a first run cut short forgets that the cluster was new"
+run_case "tool-hold-is-seeded: a launcher does not record a new cluster" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("deploy.sh", "\ntool_hold_fresh_mark\n", "\n")')" \
+	"does not record a new cluster as new"
+run_case "tool-hold-is-seeded: the question is asked with half a floor" fail \
+	'./scripts/tool-hold-is-seeded.sh' \
+	"$(py 'edit("lib/tool-hold.sh", "block=\"$(tool_hold_block)\" || die \"the tool hold this run would write could not be made. Nothing was applied.\"", "block=\"$(tool_hold_block)\" || :")')" \
+	"a question with half a floor was asked"
 run_case "tool-hold-is-seeded: a launcher writes the block before the preview key" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
 	"$(py 'edit("deploy.sh", "\npreview_mint_settle\n", "\n"); edit("deploy.sh", "\ntool_hold_settle\n", "\ntool_hold_settle\npreview_mint_settle\n")')" \
@@ -5728,7 +5748,7 @@ run_case "tool-hold-is-seeded: the question leaves its Job behind" fail \
 	"leaves its Job or its ConfigMap behind"
 run_case "tool-hold-is-seeded: the question leaves the seeds out" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
-	"$(py 'edit("lib/tool-hold.sh", "  tool_hold_block | sed \x27s/^/    /\x27\n", "  printf \x27    - name: tool-hold\\n      target: \"*\"\\n      when_no_grant: hold\\n\x27\n")')" \
+	"$(py 'edit("lib/tool-hold.sh", "  sed \x27s/^/    /\x27 <<<\"$block\"\n", "  printf \x27    - name: tool-hold\\n      target: \"*\"\\n      when_no_grant: hold\\n\x27\n")')" \
 	"the question leaves the seeds out"
 run_case "tool-hold-is-seeded: the question leaves the starter policy out" fail \
 	'./scripts/tool-hold-is-seeded.sh' \
@@ -5828,6 +5848,10 @@ run_case "tool-hold-is-seeded: a comment that names the hold is not a fault" pas
 
 # invariant 106: a deploy leaves the operator's own policy file in the cluster. Braces and single
 # quotes are \x7b, \x7d and \x27, for the reason in the head.
+run_case "operator-policy-is-kept: a kept rule that passes by an id with no scheme is not named" fail \
+	'./scripts/operator-policy-is-kept.sh' \
+	"$(py 'edit("lib/policy-kept.sh", "  if [ -n \"$schemeless\" ]; then", "  if false; then")')" \
+	"does not get one line that names them"
 run_case "operator-policy-is-kept: a launcher ships the starter over the edit" fail \
 	'./scripts/operator-policy-is-kept.sh' \
 	"$(py 'edit("deploy.sh", "policy_tree_tar | sh_", "tar -cz -C \"$ROOT\" manifests policy | sh_")')" \
@@ -6865,8 +6889,20 @@ run_case "downloads-are-retried: a pull the registry refused is tried again" fai
 	"pull-denied: docker was asked"
 run_case "downloads-are-retried: a clone that was cut stands where the build reads its source" fail \
 	"$DAR" \
-	"$(py 'edit("lib/try-again.sh", "$r.git $r.new && mv $r.new $r", "$r.git $r")')" \
+	"$(py 'edit("lib/try-again.sh", "$r.git $r.new && rm -rf $r && mv $r.new $r", "$r.git $r")')" \
 	"clone-dead: a half clone stands"
+run_case "downloads-are-retried: a directory with no .git is taken for the source" fail \
+	"$DAR" \
+	"$(py 'edit("lib/try-again.sh", "if [ -d $r/.git ]", "if [ -d $r ]")')" \
+	"clone-half: it did not pass"
+run_case "downloads-are-retried: a source that was not brought up to date is not said" fail \
+	"$DAR" \
+	"$(py 'edit("lib/try-again.sh", "|| echo \x27   $r: could not be brought up to date, building what is there\x27 >&2", "|| true")')" \
+	"clone-stale: it did not pass"
+run_case "downloads-are-retried: a rate limit is asked again" fail \
+	"$DAR" \
+	"$(py 'edit("lib/try-again.sh", "*toomanyrequests* | ", "")')" \
+	"pull-limited: docker was asked"
 run_case "downloads-are-retried: a pull goes round the helper" fail \
 	"$DAR" \
 	"$(py 'edit("identity/up.sh", "docker_pull \"$img\"", "docker pull -q \"$img\"")')" \
@@ -6886,6 +6922,14 @@ run_case "node-files: a process id is taken for a private name" fail \
 	"$NFP" \
 	"$(py 's = open("tunnel/up.sh").read(); open("tunnel/up.sh", "w").write(s + "ls >\"/var/tmp/up.$$\"\n")')" \
 	"is a name known in advance"
+run_case "node-files: a script goes to /tmp first and names the file after" fail \
+	"$NFP" \
+	"$(py 's = open("cloud/gcp/install-gcp.sh").read(); open("cloud/gcp/install-gcp.sh", "w").write(s + "sh_ \"$FIRST\" \"cd /tmp && cat > fw.py\" </dev/null\n")')" \
+	"/tmp is a name known in advance"
+run_case "node-files: the program is written beside the shell again" fail \
+	"$NFP" \
+	"$(py 'edit("install.sh", "export HCLOUD_TOKEN; exec python3 - ", "export HCLOUD_TOKEN; cat > fw.py; exec python3 - ")')" \
+	"the firewall step leaves a file behind"
 run_case "node-files: the Hetzner token goes on the firewall step's command line" fail \
 	"$NFP" \
 	"$(py 'edit("install.sh", "\"IFS= read -r HCLOUD_TOKEN; export HCLOUD_TOKEN; exec python3", "\"IFS= read -r HCLOUD_TOKEN; export HCLOUD_TOKEN=\x27$HCLOUD_TOKEN\x27; exec python3")')" \
@@ -6920,6 +6964,18 @@ run_case "policy-probe: a denial with no verdict behind it counts as a DENY" fai
 	"$PPV" \
 	"$(py 'edit("security-tests.sh", "    *\" 402\"*\"|\"*\" 403\"*deny*)", "    *\"|\"*\" 403\"*deny*)")')" \
 	"a denial nobody decided is read as a real DENY"
+run_case "policy-probe: a gateway that only warns is asked all the same" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "[ \"$\x7bTOKENFUSE_MODE:-\x7d\" = enforce ] || ", "[ 1 = 1 ] || ")')" \
+	"is asked all the same"
+run_case "policy-probe: every run asks as one agent" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "sec-probe-%s\\r\\nx-fuse-budget", "sec-probe-0%.0s\\r\\nx-fuse-budget")')" \
+	"every run asks as the same agent"
+run_case "policy-probe: the key is read from a field the Secret does not have" fail \
+	"$PPV" \
+	"$(py 'edit("security-tests.sh", "\x7b\x7bindex .data \"client_key\" |", "\x7b\x7bindex .data \"key\" |")')" \
+	"there is no real ALLOW"
 run_case "policy-probe: the key goes on kubectl's command line" fail \
 	"$PPV" \
 	"$(py 'edit("security-tests.sh", "kc exec -i deploy/tokenfuse-gateway -- bash -s 2>/dev/null)\"\nrm -f \"$pdp_file\"", "kc exec -i deploy/tokenfuse-gateway -- bash -s \"$pdp_key\" 2>/dev/null)\"\nrm -f \"$pdp_file\"")')" \
@@ -6939,6 +6995,14 @@ run_case "hub-host: up.sh stores any host" fail \
 	"$HAS" \
 	"$(py 'edit("hub/up.sh", "|| hub_host_ok \"$HOST\" ||", "|| true ||")')" \
 	"up.sh takes a host that is not a DNS name"
+run_case "hub-host: up.sh stores a host in the case it was typed in" fail \
+	"$HAS" \
+	"$(py 'edit("hub/up.sh", "tr \x27[:upper:]\x27 \x27[:lower:]\x27", "cat")')" \
+	"does not store the host in lower case"
+run_case "hub-host: up.sh takes a load balancer's name for an address" fail \
+	"$HAS" \
+	"$(py 'edit("hub/up.sh", "    *[!0-9.]*) ADDR_IS=name ;;\n", "")')" \
+	"host name for an address"
 run_case "hub-host: no host is good enough" fail \
 	"$HAS" \
 	"$(py 'edit("hub/host-name.sh", "-le 243", "-le 3")')" \

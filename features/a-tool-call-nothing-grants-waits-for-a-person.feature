@@ -26,16 +26,21 @@ Feature: A tool call nothing grants waits for a person
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a new cluster's floor does not ask for the preview"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: the floor asks for a preview nobody can open"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a launcher writes the block before the preview key"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a first run cut short forgets that the cluster was new"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a launcher does not record a new cluster"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: the question is asked with half a floor"
 
   Scenario: An existing floor keeps what it says about the preview
     Given a cluster whose floor was written before, or by the operator's own hand
     When a launcher runs again
-    Then the field is not added and not taken out, in whatever form it was written, and one line says what to add
+    Then the field is not added and not taken out, in whatever form it was written, one line says what to add, and a line nobody can read is taken as asked for and named
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a floor that was there is rewritten to ask for the preview"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a cluster with a history is given the preview"
-    # -> gates-have-teeth.sh "tool-hold-is-seeded: an operator's True is read as no"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: an operator's True is not read"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a line end from another system hides the preview"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a value nobody can read is taken out"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: an operator's no is read as asking"
+    # -> gates-have-teeth.sh "tool-hold-is-seeded: a line nobody can read is not named"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: a key hidden by an escape or a merge is taken out"
     # -> gates-have-teeth.sh "tool-hold-is-seeded: the hold turned off forgets that it asked for the preview"
 

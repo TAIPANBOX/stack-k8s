@@ -58,6 +58,7 @@ TOOL_HOLD_SAID=""
 TOOL_HOLD_STATE="absent"
 TOOL_HOLD_WHY=""
 TOOL_HOLD_FRESH=0
+TOOL_HOLD_MARKED=0
 TOOL_HOLD_SECONDS="${TOOL_HOLD_SECONDS:-3}"
 
 tool_hold_check() { # WORD: refused before anything is installed
@@ -119,8 +120,9 @@ tool_hold_sources() { # [static]: the identity sources of a grant, comma and spa
 # on. With them off nobody could open one, so no held call with arguments could be granted.
 #
 # The block is an operator's to edit, and YAML has many ways to write one boolean and to hide a key. So a value
-# is read as "asks" unless it is plainly false, and a line that is not plainly either, an escape and a merge
-# included, is named and left exactly as it is. With the hold off the answer is kept in an annotation, so the
+# is read as "asks" unless it is one of the forms yaml.v3 takes for false. The block is written anew, so a line
+# that is neither for sure, an escape and a merge included, is written as `require_preview: true` and named, as
+# stack-single does. With the hold off the answer is kept in an annotation, so the
 # hold turned on again asks for what it asked for.
 tool_hold_preview_said() { # stdin: a block. Each require_preview in it: yes, no, or "unclear" and its line
   awk '{ gsub(/\r/, "") }
@@ -129,9 +131,9 @@ tool_hold_preview_said() { # stdin: a block. Each require_preview in it: yes, no
     { n = split($0, part, /require_preview/)
       for (i = 2; i <= n; i++) {
         v = part[i]; sub(/[ \t]#.*$/, "", v)
-        sub(/^["\047]?[ \t]*:[ \t]*/, "", v); sub(/[ \t]*([,}].*)?$/, "", v)
-        if (v ~ /^(true|True|TRUE|yes|on)$/) print "yes"
-        else if (v ~ /^(false|False|FALSE)$/) print "no"
+        sub(/^["\047]?[ \t]*:[ \t]+/, "", v); sub(/[ \t]*([,}].*)?$/, "", v)
+        if (v ~ /^(true|True|TRUE|y|Y|yes|Yes|YES|on|On|ON)$/) print "yes"
+        else if (v ~ /^(false|False|FALSE|n|N|no|No|NO|off|Off|OFF)$/) print "no"
         else print "unclear " $0
       } }'
 }
@@ -156,6 +158,23 @@ tool_hold_preview_wanted() {
     return
   fi
   [ "$TOOL_HOLD_FRESH" = 1 ] && tool_hold_previews_on
+}
+# That the cluster is new is kept on the namespace from before the first apply until the ConfigMap says something:
+# a first run that was cut short is retried when the drills have already had decisions made.
+tool_hold_fresh_read() { # sets TOOL_HOLD_FRESH from the mark; leaves TOOL_HOLD_NS empty while there is no namespace
+  TOOL_HOLD_NS="$(k_ "get namespace agent-stack --ignore-not-found -o jsonpath='{.metadata.name}/{.metadata.annotations.tool-hold-fresh}'")" \
+    || die "could not read whether this cluster is new (namespace agent-stack). Nothing was applied."
+  case "$TOOL_HOLD_NS" in */1) TOOL_HOLD_FRESH=1 TOOL_HOLD_MARKED=1 ;; esac
+}
+tool_hold_fresh_mark() { # after the first apply; the guard has done it already when the namespace was there
+  [ "$TOOL_HOLD_FRESH" = 1 ] && [ "$TOOL_HOLD_MARKED" = 0 ] || return 0
+  k_ "annotate namespace agent-stack tool-hold-fresh=1 --overwrite" >/dev/null || die "could not record that this cluster is new (namespace agent-stack)"
+  TOOL_HOLD_MARKED=1
+}
+tool_hold_fresh_clear() { # the ConfigMap answers from here on
+  [ "$TOOL_HOLD_MARKED" = 1 ] || return 0
+  k_ "annotate namespace agent-stack tool-hold-fresh-" >/dev/null \
+    || note "tool hold: the mark tool-hold-fresh is still on namespace agent-stack. The next run takes it off"
 }
 tool_hold_preview_say() { # BLOCK: one line, when it and this cluster's previews do not go together
   local how="kubectl -n agent-stack edit configmap $TOOL_HOLD_CM, then kubectl -n agent-stack rollout restart deployment/wardryx"
@@ -239,13 +258,15 @@ tool_hold_loaded() {
   if grep -qE 'no_grant_floors=\[[^]]*tool-hold' <<<"$line"; then printf on; else printf off; fi
 }
 tool_hold_ask_document() { # STORED_JSON: the candidate, then the Job that reads it
-  local image stored="${1:-}"
+  local image block stored="${1:-}"
+  # Whole or not at all: half a floor holds nothing, and the answer would be that nothing is held.
+  block="$(tool_hold_block)" || die "the tool hold this run would write could not be made. Nothing was applied."
   image="$(tool_hold_image)"
   [ -n "$image" ] || die "manifests/10-planes.yaml pins no wardryx by tag and digest, so nothing can be asked. Nothing was applied."
   printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: %s, namespace: agent-stack, labels: { app: %s, plane: policy } }\ndata:\n  policy.yaml: |\n' "$TOOL_HOLD_ASK" "$TOOL_HOLD_ASK"
   tool_hold_starter
   printf '  tool-hold.yaml: |\n'
-  tool_hold_block | sed 's/^/    /'
+  sed 's/^/    /' <<<"$block"
   # What agent-allow wrote is in force too, and in no file. A wardryx that did not answer leaves
   # this key out, which errs toward listing more.
   if [ -n "$stored" ] && [ "$stored" != "[]" ]; then
@@ -300,10 +321,11 @@ tool_hold_ask_clear() {
 # Puts the cluster's own decisions to the policy this run would serve. Writes DIR/report.json when
 # wardryx could be asked, and sets TOOL_HOLD_WHY when it could not.
 tool_hold_ask() { # DIR
-  local d="$1" stored="" i=0 done_="" why
+  local d="$1" stored="" i=0 done_="" why ask
   stored="$(tool_hold_pod store 2>/dev/null)" || stored=""
+  ask="$(tool_hold_ask_document "$stored")" || { rm -rf "$d"; die "wardryx was not asked${ask:+: $ask}"; }
   tool_hold_ask_clear
-  if ! tool_hold_ask_document "$stored" | k_ "-n agent-stack apply -f -" >/dev/null 2>"$d/apply.err"; then
+  if ! k_ "-n agent-stack apply -f -" >/dev/null 2>"$d/apply.err" <<<"$ask"; then
     TOOL_HOLD_WHY="$(head -c 300 "$d/apply.err" | tr -d '\r' | sed -n 1p)"
     tool_hold_ask_clear
     return 1
@@ -373,10 +395,15 @@ tool_hold_commands() { # FILE
 tool_hold_guard() {
   local d rows="" total unexamined stop name
   tool_hold_resolve
+  tool_hold_fresh_read
   [ "$TOOL_HOLD_STATE" != on ] || return 0
   name="$(k_ "-n agent-stack get deployment wardryx --ignore-not-found -o name")" \
     || die "could not read whether this cluster runs a wardryx. Nothing was applied."
-  [ -n "$name" ] || { TOOL_HOLD_FRESH=1; return 0; }
+  if [ -z "$name" ]; then
+    TOOL_HOLD_FRESH=1
+    [ -z "$TOOL_HOLD_NS" ] || tool_hold_fresh_mark
+    return 0
+  fi
   [ "$TOOL_HOLD_ON" = 1 ] || return 0
   say "this cluster has a history: asking what the tool hold would stop, before anything is applied"
   d="$(mktemp -d)" || die "could not make a temporary directory to ask in. Nothing was applied."
@@ -427,10 +454,13 @@ tool_hold_guard() {
 # block needs. wardryx reads its policy at start, so a change restarts it, and only a change.
 tool_hold_settle() {
   local want unclear keep=""
+  unclear="$(tool_hold_current 2>/dev/null | tool_hold_preview_said | sed -n 's/^unclear //p' || true)"
+  [ -z "$unclear" ] || note "tool hold: what the block says of the argument preview is not plainly true or false, so it is taken as asked for and written as '  require_preview: true'. It said: $unclear"
   if [ "$TOOL_HOLD_ON" != 1 ]; then
-    [ "$TOOL_HOLD_STATE" != off ] || return 0
+    [ "$TOOL_HOLD_STATE" != off ] || { tool_hold_fresh_clear; return 0; }
     if tool_hold_preview_wanted; then keep=asks; fi
     tool_hold_empty_document "$keep" | k_ "apply -f -" >/dev/null || die "could not leave the tool hold out"
+    tool_hold_fresh_clear
     if [ "$TOOL_HOLD_STATE" = on ]; then
       k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
         || die "could not restart wardryx after taking the tool hold out"
@@ -438,15 +468,11 @@ tool_hold_settle() {
     note "tool hold: off, on your word. An agent's tool call passes unless a rule stops it, and the next run keeps this"
     return 0
   fi
-  unclear="$(tool_hold_current 2>/dev/null | tool_hold_preview_said | sed -n 's/^unclear //p' || true)"
-  if [ -n "$unclear" ]; then
-    note "tool hold: ConfigMap $TOOL_HOLD_CM was left exactly as it is, because what it says of the argument preview is not plainly true or false: $unclear"
-    return 0
-  fi
   want="$(tool_hold_block)" || die "the tool hold was not written${want:+: $want}"
   tool_hold_preview_say "$want"
-  if [ "$TOOL_HOLD_STATE" != absent ] && [ "$(tool_hold_current)" = "$want" ]; then return 0; fi
+  if [ "$TOOL_HOLD_STATE" != absent ] && [ "$(tool_hold_current)" = "$want" ]; then tool_hold_fresh_clear; return 0; fi
   tool_hold_document <<<"$want" | k_ "apply -f -" >/dev/null || die "could not apply the tool hold"
+  tool_hold_fresh_clear
   k_ "-n agent-stack rollout restart deployment/wardryx" >/dev/null \
     || die "could not restart wardryx to load the tool hold"
   note "tool hold: on. A tool call nothing grants waits for a person, and model calls pass. Give an agent a tool: ./tool-hold/agents.sh agent-allow <agent> <tool[,tool]|all> --why 'text'"

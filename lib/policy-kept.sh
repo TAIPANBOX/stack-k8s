@@ -88,7 +88,7 @@ sys.stdout.write(live)
 }
 
 policy_kept_guard() {
-  local answer verdict missing
+  local answer verdict missing schemeless
   answer="$(k_ "-n agent-stack get configmap wardryx-policy --ignore-not-found -o json")" \
     || die "could not read ConfigMap wardryx-policy, so this run cannot tell your policy from the starter. Nothing was applied."
   [ -n "$(policy_starter)" ] || die "manifests/00-base.yaml holds no wardryx-policy this could read. Nothing was applied."
@@ -116,8 +116,24 @@ policy_kept_guard() {
   if [ -n "$missing" ]; then
     note "        it has no line '- name:' for $missing, which this release's starter has (manifests/00-base.yaml)"
   fi
+  schemeless="$(policy_rules_schemeless <<<"$POLICY_FILE" | paste -sd, - | sed 's/,/, /g')"
+  if [ -n "$schemeless" ]; then
+    note "        $schemeless target agent://*, which an agent id with no agent:// scheme passes by. \"*\" is every agent"
+  fi
   note "        security-tests.sh asks for the starter's agent://mockryx.local/* rules, and is red without them"
   note "        to go back to the starter: save a copy, delete the ConfigMap, and run this again at once"
+}
+
+policy_rules_schemeless() { # stdin: a policy file. The names of its rules on agent://*
+  # A rule's own keys only: hold_if_signal has a name of its own, further in.
+  awk 'function out() { if (hit) print (name == "" ? "a rule with no name" : name); hit = 0; name = "" }
+    /^[ \t]*#/ { next }
+    { line = $0; sub(/\r$/, "", line); sub(/[ \t]+#.*$/, "", line); gsub(/["\047]/, "", line) }
+    match(line, /^ *- +/) { if (at == "" || match(line, /[^ ]/) <= dash) { out(); dash = match(line, /[^ ]/); match(line, /^ *- +/); at = RLENGTH } }
+    { match(line, /^[ -]*/); if (RLENGTH != at) next; line = substr(line, at + 1) }
+    line ~ /^name[ \t]*:/ { name = line; sub(/^name[ \t]*:[ \t]*/, "", name) }
+    line ~ /^target[ \t]*:[ \t]*agent:\/\/\*[ \t]*$/ { hit = 1 }
+    END { out() }'
 }
 
 policy_in_force() { # for a question asked outside a deploy: the cluster's file, whoever wrote it

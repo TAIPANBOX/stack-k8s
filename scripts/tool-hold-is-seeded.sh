@@ -110,6 +110,9 @@ for path in launchers:
         bad.append(f"{path} checks the switch before it sources the lib")
     if not (store < guard < apply_):
         bad.append(f"{path} asks the question after the first apply, so a stop no longer means nothing was applied")
+    mark = first(r"^tool_hold_fresh_mark\b")
+    if mark is None or not apply_ < mark < settle:
+        bad.append(f"{path} does not record a new cluster as new after the apply, so a run cut short forgets it")
     if not (apply_ < settle and clear < settle):
         bad.append(f"{path} writes the block before the kustomization and the typed hold")
     installed = first(r"step 1/5|install-(gcp|aws)\.sh\"") or check + 1
@@ -150,8 +153,14 @@ k_() {
   printf '%s\n' "$*" >>"$C/k.log"
   case "$*" in
     *"get configmap wardryx-tool-hold --ignore-not-found -o name") if [ -f "$C/held" ]; then printf 'configmap/wardryx-tool-hold\n'; fi ;;
-    *"get configmap wardryx-tool-hold -o jsonpath="*annotations*) sed -nE 's/^  annotations: \{ tool-hold-preview: "?([a-z]+)"? \}$/\1/p' "$C/heldcm" 2>/dev/null || true ;;
+    *"get configmap wardryx-tool-hold -o jsonpath="*annotations*)
+      if [ -f "$C/noannotation" ]; then return 1; fi
+      sed -nE 's/^  annotations: \{ tool-hold-preview: "?([a-z]+)"? \}$/\1/p' "$C/heldcm" 2>/dev/null || true ;;
     *"get configmap wardryx-tool-hold -o jsonpath="*) fact held ;;
+    "get namespace agent-stack --ignore-not-found"*)
+      if [ -f "$C/namespace" ]; then printf 'agent-stack/'; if [ -f "$C/fresh" ]; then printf 1; fi; fi ;;
+    "annotate namespace agent-stack tool-hold-fresh=1 --overwrite") : >"$C/fresh" ;;
+    "annotate namespace agent-stack tool-hold-fresh-") rm -f "$C/fresh" ;;
     *"get configmap stack-wiring"*) fact domain ;;
     *"get configmap wardryx-preview-recipient --ignore-not-found -o name")
       if [ -f "$C/unread" ]; then return 1; fi
@@ -440,36 +449,27 @@ done <<'FORMS'
 -   name: tool-hold\n    target: "*"\n    when_no_grant: hold\n    require_preview:\ttrue
 FORMS
 [ "$forms" = 9 ] || fail "C: $forms forms of the field were tried, not 9"
-for form in false False FALSE '"false"x' '# require_preview: true'; do
+for form in false False FALSE no No NO off Off OFF n N 'false # ours' '# require_preview: true'; do
 	c="$(box "c-no-$forms" wardryx previews)"
 	forms=$((forms + 1))
 	case "$form" in '#'*) line="  $form" ;; *) line="  require_preview: $form" ;; esac
 	printf '%s\n' '# tool-hold: begin' '- name: tool-hold' '  target: "*"' "$line" '  when_no_grant: hold' '# tool-hold: end' >"$c/held"
 	out="$(run "$c" "$guard")"
-	case "$form" in
-		*x)
-			[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a value nobody can read is taken out or replaced: $out"
-			grep -qF "$line" <<<"$out" || fail "C: a value nobody can read is not named: $out" ;;
-		*) asks "$c" && fail "C: a floor whose operator said no ($form) asks for the preview" ;;
-	esac
+	asks "$c" && fail "C: a floor whose operator said no ($form) asks for the preview"
+	grep -q '^settled$' <<<"$out" || fail "C: a floor whose operator said no ($form) did not go through: $out"
 done
-for form in '' '~' 1 '|' no off fAlse '&a true' '!!bool true'; do
+# What nobody can read for sure asks, is written plainly, is named, and holds nothing else of the block back. The
+# key can hide too: behind an escape, in a merge, or after a "#" that is inside quotes.
+for line in 'require_preview:' 'require_preview: ~' 'require_preview: 1' 'require_preview: |' 'require_preview: fAlse' \
+	'require_preview: &a true' 'require_preview: !!bool true' 'require_preview: "false"' 'require_preview:true' \
+	'"require\u005fpreview": true' '<<: *ours' '"note": "a #b", require_preview: true'; do
 	c="$(box "c-unclear-$forms" wardryx previews)"
 	forms=$((forms + 1))
-	printf '%s\n' '- name: tool-hold' '  target: "*"' "  require_preview: $form" '  when_no_grant: hold' >"$c/held"
+	printf '%s\n' '- name: tool-hold' '  target: "*"' "  $line" '  when_no_grant: hold' >"$c/held"
 	out="$(run "$c" "$guard")"
-	grep -q '^settled$' <<<"$out" || fail "C: a value nobody can read ended the run: $out"
-	[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a value nobody can read is taken out or replaced: '$form'"
-	grep -qF "  require_preview: $form" <<<"$out" || fail "C: a value nobody can read is not named: '$form'"
-done
-# The key can hide: behind an escape, in a merge, or after a "#" that is inside quotes.
-for form in '"require\\u005fpreview": true' '<<: *ours' '"note": "a #b", require_preview: true'; do
-	c="$(box "c-hidden-$forms" wardryx previews)"
-	forms=$((forms + 1))
-	printf '%s\n' '- name: tool-hold' '  target: "*"' "  $form" '  when_no_grant: hold' >"$c/held"
-	out="$(run "$c" "$guard")"
-	[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a value nobody can read is taken out or replaced: '$form'"
-	grep -qF "  $form" <<<"$out" || fail "C: a value nobody can read is not named: '$form'"
+	asks "$c" || fail "C: a value nobody can read is not taken as asked for: '$line' ($out)"
+	[ "$(grep -cF "  $line" <<<"$out")" = 1 ] || fail "C: a value nobody can read is not named in one line: '$line' ($out)"
+	grep -qF 'require_identity_source: [client-key]' "$(applied_block "$c" | tail -n 1)" 2>/dev/null || fail "C: a value nobody can read holds the rest of the block back: '$line'"
 done
 # The hold turned off and on again asks for what it asked for.
 for was in true false; do
@@ -488,6 +488,37 @@ cp "$(applied_block "$c" | tail -n 1)" "$c/heldcm"; : >"$c/held"; : >"$c/wardryx
 report "$c" 12 0
 run "$c" "$guard" TOOL_HOLD=1 >/dev/null
 asks "$c" || fail "C: a cluster installed with the hold off does not ask for the preview when the hold is turned on"
+# A first run cut short after the apply: the cluster was new, and stays so until the block says something.
+c="$(box c-cut previews namespace)"
+run "$c" 'tool_hold_guard' >/dev/null
+[ -f "$c/fresh" ] || fail "C: a new cluster is not recorded as new before the first apply"
+c="$(box c-cut-nons previews)"
+run "$c" 'tool_hold_guard' >/dev/null
+[ ! -f "$c/fresh" ] || fail "C: the mark is put on a namespace that is not there"
+: >"$c/namespace"
+run "$c" 'TOOL_HOLD_FRESH=1; tool_hold_fresh_mark' >/dev/null
+[ -f "$c/fresh" ] || fail "C: a new cluster whose namespace came with the apply is not recorded as new"
+for word in '' 1 0; do
+	c="$(box "c-cut-next$word" wardryx previews namespace fresh)"
+	report "$c" 3 0
+	out="$(run "$c" "$guard" TOOL_HOLD="$word")"
+	if [ "$word" = 0 ]; then
+		grep -q 'tool-hold-preview: asks' "$(applied_block "$c" | tail -n 1)" 2>/dev/null || fail "C: a new cluster with the hold off forgets that it was new: $out"
+	else asks "$c" || fail "C: a first run cut short forgets that the cluster was new, once something was decided: $out"; fi
+	[ ! -f "$c/fresh" ] || fail "C: a cluster whose block is written is still recorded as new"
+done
+c="$(box c-cut-blind wardryx previews namespace fresh)"
+report "$c" 40 0 agent://acme.example/agents/billing lookup_invoice
+run "$c" "$guard" >/dev/null
+[ -f "$c/fresh" ] || fail "C: a run that stopped forgets that the cluster was new"
+# The question is asked with the whole block or not at all.
+c="$(box c-ask-unread wardryx namespace)"
+printf 'metadata:\n' >"$c/heldcm"; : >"$c/held"; : >"$c/noannotation"
+report "$c" 12 0
+out="$(run "$c" "$guard" TOOL_HOLD=1)"
+[ "$(rc_of "$out")" = 1 ] || fail "C: a block that could not be read whole went into the question: $out"
+[ -z "$(find "$c" -name 'applied.*')" ] || fail "C: a question with half a floor was asked: $out"
+
 c="$(box c-preview-lost wardryx)"
 printf '%s\n' '- name: tool-hold' '  target: "*"' '  require_preview: true' '  when_no_grant: hold' >"$c/held"
 out="$(run "$c" "$guard")"

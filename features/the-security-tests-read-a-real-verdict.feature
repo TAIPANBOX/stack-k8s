@@ -16,6 +16,12 @@ Feature: the security tests read a real ALLOW and a real DENY from the policy pl
     # -> gates-have-teeth.sh "policy-probe: a tool the policy let through is a note"
     # -> gates-have-teeth.sh "policy-probe: the probes declare a budget a call fits in"
 
+  Scenario: a gateway that does not enforce budgets
+    Given TOKENFUSE_MODE in the gateway's pod is not enforce, or is not set
+    When check 11b runs
+    Then it asks nothing, and says why
+    # -> gates-have-teeth.sh "policy-probe: a gateway that only warns is asked all the same"
+
   Scenario: a gateway that gets no verdict
     Given the policy plane does not answer
     When both probes are refused

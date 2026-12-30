@@ -41,11 +41,12 @@ class H(http.server.BaseHTTPRequestHandler):
         agent = self.headers.get("x-fuse-agent-id", "")
         if self.headers.get("x-fuse-key") != KEY: return self.answer(401)
         open(WORK + "/asked", "a").write(self.headers.get("x-fuse-run-id", "") + "\n")
+        open(WORK + "/agents", "a").write(agent + "\n")
         if not agent.startswith("agent://mockryx.local/"): return self.answer(403, x_fuse_identity="blocked=mismatch")
         if mode == "dead": return self.answer(403, x_fuse="blocked", x_fuse_wardryx="deny")
         if mode == "held": return self.answer(403, x_fuse="blocked", x_fuse_wardryx="hold")
         if b"shell_exec" in body and mode != "no-deny": return self.answer(403, x_fuse="blocked", x_fuse_wardryx="deny")
-        if round(float(self.headers.get("x-fuse-budget-usd", "5")) * 1e6) < 40: return self.answer(402)
+        if mode != "no-budget" and round(float(self.headers.get("x-fuse-budget-usd", "5")) * 1e6) < 40: return self.answer(402)
         open(WORK + "/provider", "a").write("x\n")
         self.answer(200, x_fuse_wardryx="allow")
 s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
@@ -66,7 +67,7 @@ cat >"$work/bin/kubectl" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$WORK/argv"
 case "$*" in
-  *"get secret drills-client-key"*) cat "$WORK/key" ;;
+  *"get secret drills-client-key -o go-template="*'index .data "client_key" | base64decode'*) cat "$WORK/key" ;;
   *"exec -i deploy/tokenfuse-gateway -- bash -s"*) exec bash -s ;;
   *) echo "stub kubectl: unexpected $*" >&2; exit 1 ;;
 esac
@@ -77,7 +78,7 @@ run() { # MODE KEY: sets OUT
 	printf '%s' "$1" >"$work/mode"
 	printf '%s' "$2" >"$work/key"
 	: >"$work/asked"
-	OUT="$(WORK="$work" PATH="$work/bin:$PATH" TMPDIR="$work" bash -c '
+	OUT="$(TOKENFUSE_MODE="${GWMODE-enforce}" WORK="$work" PATH="$work/bin:$PATH" TMPDIR="$work" bash -c '
 set -uo pipefail
 NS=agent-stack
 kc() { kubectl -n "$NS" "$@"; }
@@ -110,6 +111,18 @@ want "note no drills' key" "a cluster on the operator's own keys is not told why
 [ ! -s "$work/asked" ] || bad "with no key the probes are sent all the same"
 run ok "x'; touch $work/ran; '"
 [ ! -e "$work/ran" ] || bad "a key that is not one word is run as text in the gateway's pod"
+
+for GWMODE in warn shadow ""; do
+	run no-budget "$KEY"
+	want "note the gateway is not known to enforce" "a gateway in mode '$GWMODE' is not reported as one that was not asked"
+	[ "$(grep -c . <<<"$OUT")" = 1 ] || bad "a gateway in mode '$GWMODE' is reported in more than one line: $(tr '\n' '|' <<<"$OUT")"
+	[ ! -s "$work/asked" ] || bad "a gateway in mode '$GWMODE' is asked all the same"
+done
+unset GWMODE
+: >"$work/agents"
+run ok "$KEY"; run ok "$KEY"
+[ "$(sort -u "$work/agents" | grep -c .)" = 4 ] || bad "every run asks as the same agent, so its refusals spend one agent's error budget"
+grep -q '^IDM_DRILLS_KEY=client_key$' lib/identity-mint.sh || bad "the drills' Secret no longer carries client_key, so the check reads a field that is not there"
 
 [ ! -e "$work/provider" ] || bad "a probe reached the provider, which spends"
 grep -qF "$KEY" "$work/argv" && bad "the key is on kubectl's command line"

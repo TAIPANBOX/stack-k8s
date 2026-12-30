@@ -190,11 +190,13 @@ case "$(next docker)" in
   cut) echo 'error pulling image: read tcp: connection reset by peer' >&2; exit 1 ;;
   denied) echo 'Error response from daemon: pull access denied for x, repository does not exist' >&2; exit 1 ;;
   gone) echo 'Error response from daemon: manifest unknown' >&2; exit 1 ;;
+  limited) echo 'Error response from daemon: toomanyrequests: You have reached your pull rate limit' >&2; exit 1 ;;
 esac
 STUB
 cat >"$fx/bin/git" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >>"$CASE/git"
+case " $* " in *" pull "*) [ ! -f "$CASE/nopull" ]; exit ;; esac
 [ "$1" = clone ] || exit 0
 into="${*: -1}"
 mkdir "$into" || exit 1
@@ -214,6 +216,7 @@ else
 	run pull-dead "$work/pull.sh" docker=cut; refuses 'connection reset'; tries docker 3 5
 	run pull-denied "$work/pull.sh" docker=denied; refuses 'pull access denied'; tries docker 1 1
 	run pull-gone "$work/pull.sh" docker=gone; refuses 'manifest unknown'; tries docker 1 1
+	run pull-limited "$work/pull.sh" docker=limited; refuses 'toomanyrequests'; tries docker 1 1
 	run clone-cut "$work/clone.sh" "clone=cut ok"; passes '^whole$'; tries clone 2 2
 	[ "$(ls "$work/case-clone-cut/src")" = tokenfuse ] || bad "clone-cut: a half clone is left beside the source"
 	run clone-dead "$work/clone.sh" clone=cut; refuses 'could not clone tokenfuse'; tries clone 3 5
@@ -221,6 +224,11 @@ else
 	mkdir -p "$work/case-clone-there/src/tokenfuse/.git"; echo whole >"$work/case-clone-there/src/tokenfuse/file"
 	run clone-there "$work/clone.sh"; passes '^whole$'; tries clone 0 0
 	grep -q ' pull -q --ff-only$' "$work/case-clone-there/git" 2>/dev/null || bad "clone-there: a source that is there is not brought up to date"
+	mkdir -p "$work/case-clone-half/src/tokenfuse"; echo half >"$work/case-clone-half/src/tokenfuse/file"
+	run clone-half "$work/clone.sh" clone=ok; passes '^whole$'
+	[ "$(ls "$work/case-clone-half/src")" = tokenfuse ] || bad "clone-half: something is left beside the source"
+	mkdir -p "$work/case-clone-stale/src/tokenfuse/.git"; echo whole >"$work/case-clone-stale/src/tokenfuse/file"; : >"$work/case-clone-stale/nopull"
+	run clone-stale "$work/clone.sh"; passes 'could not be brought up to date, building what is there'
 fi
 
 [ "$problems" = 0 ] || exit 1
