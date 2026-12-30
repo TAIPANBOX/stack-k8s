@@ -68,6 +68,10 @@ curl -fsSL https://github.com/TAIPANBOX/stack-k8s/releases/latest/download/deplo
   --servers ip1,ip2,ip3 --hcloud-token <token> --no-tunnel
 ```
 
+A download that is cut, or a signature check that could not finish, is tried
+again a few times before the run stops; a file that is not there, or a signature
+that does not check, is refused.
+
 Piped, `deploy.sh` is only a bootstrap, and what it runs is a signed release:
 
 - It reads the latest release tag (or `STACK_TAG=v1.17.0` for another), fetches

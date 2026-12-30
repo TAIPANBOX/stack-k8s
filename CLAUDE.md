@@ -185,6 +185,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/servers-encrypt-secrets.sh   # invariant 48; GOTCHAS 132
 ./scripts/features-are-bound.sh # invariant 92
 ./scripts/piped-tree-is-verified.sh # invariant 94
+./scripts/downloads-are-retried.sh # invariants 87 and 94
 ./scripts/costcrew-reads-the-gateway-spend.sh # invariant 95
 ./scripts/vouchryx-issuer-is-the-doors.sh # invariant 99
 ./scripts/bedrock-door-is-hardened.sh # invariant 100

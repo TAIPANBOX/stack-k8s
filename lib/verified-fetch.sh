@@ -60,6 +60,32 @@ vf_cleanup() {
   return 0
 }
 
+# fetch: begin
+# CLAUDE.md invariants 87 and 94. A download the deploy depends on is tried again, within a time limit, and what
+# is accepted does not change: the hash or the signature is judged once, on what the last try left. curl's own
+# --retry covers timeouts, 408, 429 and 5xx, waits longer each time and obeys Retry-After, and
+# --retry-connrefused a refused connection. It does not cover a connection cut in the middle of a body (18, 56,
+# 92), so those, and a name or TLS failure, are tried again here. --retry-all-errors is not used: it would
+# repeat a 404 too. FETCH_CONFIG is curl config text (a header with a bearer), given on stdin, never on argv.
+# This block is the same, byte for byte, in deploy.sh (which runs with nothing beside it) and in
+# lib/verified-fetch.sh. (gate: scripts/downloads-are-retried.sh)
+FETCH_LIMIT=300
+fetch() { # OUT URL [CURL_OPTION ...]: what curl prints (-w) is printed once, from the try that worked
+  local out="$1" url="$2" got rc try=1 end=$((SECONDS + FETCH_LIMIT))
+  shift 2
+  while :; do
+    rc=0
+    got="$(printf '%s' "${FETCH_CONFIG:-}" | curl -fsS --config - --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 4 --retry-connrefused \
+      --retry-max-time "$FETCH_LIMIT" "$@" -o "$out" "$url")" || rc=$?
+    if [ "$rc" = 0 ]; then printf '%s' "$got"; return 0; fi
+    case "$rc" in 6|7|16|18|28|35|52|55|56|92) ;; *) return "$rc" ;; esac
+    { [ "$try" -lt 4 ] && [ "$SECONDS" -lt "$end" ]; } || return "$rc"
+    sleep $((try * 2))
+    try=$((try + 1))
+  done
+}
+# fetch: end
+
 vf_sha256() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$1" | cut -d' ' -f1
@@ -112,7 +138,7 @@ vf_file() {
     rm -f "$dest"
   fi
   tmp="$(mktemp "$VF_DIR/dl.XXXXXX")" || return 1
-  if ! curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 --connect-timeout 20 -o "$tmp" "$url"; then
+  if ! fetch "$tmp" "$url" -L --proto '=https' --proto-redir '=https' --tlsv1.2; then
     rm -f "$tmp"
     echo "verified-fetch: could not download $what from $url" >&2
     return 1
