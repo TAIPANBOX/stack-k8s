@@ -5,5 +5,7 @@
     "wardryx": "v2.11.0@sha256:5d15ceb8013e400eaffd20178295d70747fac4d6cee19c0af0dc63cafc9a79c5",
     "tokenfuse": "v1.39.0@sha256:94888c2e03d913cfbf61f1f8b2b56ce7604128d6bf9e313f28fa6596ca5dd020"
   },
-  "lag": {}
+  "lag": {
+    "tokenfuse": "The console's budget backtest and run cost use tokenfuse v1.39.0 while the gateway runs v1.41.0. The columns of the trace are the same. A genaryx release built with tokenfuse v1.41.0 closes it."
+  }
 }
