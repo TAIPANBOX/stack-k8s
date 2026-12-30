@@ -1462,6 +1462,14 @@ run_case "network-policy-names-its-boundary: a harmless comment in the header is
 	"$NPB" \
 	"$(py 'edit("manifests/30-network-policy.yaml", "# Default-deny, then exactly the paths the stack actually uses.\n#\n", "# Default-deny, then exactly the paths the stack actually uses.\n# (A harmless added line that states nothing.)\n#\n")')"
 
+run_case "network-policy-names-its-boundary: an agent pod is let into the console" fail \
+	"$NPB" \
+	"$(py 'edit("manifests/58-agent-tokens-network.yaml", "  name: gateway-ingress-agent-token-pods\n  namespace: agent-stack\nspec:\n  podSelector: \x7b matchLabels: \x7b app: tokenfuse-gateway \x7d \x7d", "  name: gateway-ingress-agent-token-pods\n  namespace: agent-stack\nspec:\n  podSelector: \x7b\x7d")')" \
+	"open a connection to genaryx-console"
+run_case "network-policy-names-its-boundary: CostCrew's console is opened with the planes" fail \
+	"$NPB" \
+	"$(py 'edit("manifests/30-network-policy.yaml", "values: [\"money\", \"policy\", \"identity\"] \x7d\n  policyTypes: [\"Ingress\"]", "values: [\"money\", \"policy\", \"identity\", \"finops\"] \x7d\n  policyTypes: [\"Ingress\"]")')" \
+	"open a connection to costcrew"
 run_case "network-policy-names-its-boundary: the README section is gone" fail \
 	"$NPB" \
 	"$(py 'edit("docs/accounts.md", "## What the NetworkPolicy confines, and where your agents run", "## Something else")')" \
@@ -7196,6 +7204,18 @@ run_case "risk-level: heraldyx is too old to read the level" fail \
 	"$RLB" \
 	"$(py 'edit("manifests/45-heraldyx.yaml", "taipanbox/heraldyx:v0.11.0@", "taipanbox/heraldyx:v0.10.1@")')" \
 	"is not heraldyx 0.11.0 or later"
+run_case "risk-level: the record is sealed by a release that passes over a level" fail \
+	"$RLB" \
+	"$(py 'import re; p = "manifests/40-routines-and-secrets.yaml"; s = open(p).read(); n = re.sub(r"trailryx-node:v[0-9.]+@", "trailryx-node:v1.9.0@", s); assert n != s; open(p, "w").write(n)')" \
+	"is not trailryx-node 1.10.0 or later"
+run_case "risk-level: the seal is given one file by name" fail \
+	"$RLB" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "for f in \"\x24EVENTS_DIR\"/*.ndjson; do", "for f in \"\x24EVENTS_DIR\"/tokenfuse.ndjson; do")')" \
+	"the seal does not import idryx-risk.ndjson"
+run_case "risk-level: the seal is given every file in one run" fail \
+	"$RLB" \
+	"$(py 'edit("manifests/40-routines-and-secrets.yaml", "trailryx-node events --file \"\x24f\"", "trailryx-node events --file \"\x24EVENTS_DIR\"/tokenfuse.ndjson --file \"\x24f\"")')" \
+	"one run of the seal takes one file"
 run_case "risk-level: the deploy is silent about the skills" fail \
 	"$RLB" \
 	"$(py 'edit("lib/site-facts.sh", "egress, mcp, skills.", "egress, mcp.")')" \

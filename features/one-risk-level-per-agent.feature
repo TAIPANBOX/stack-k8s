@@ -31,6 +31,13 @@ Feature: one risk level per agent
     # -> gates-have-teeth.sh "risk-level: a tunnel's address is given to the broker"
     # -> gates-have-teeth.sh "risk-level: a run cut short is taken for done"
 
+  Scenario: the record holds each level
+    Given idryx wrote a level to idryx-risk.ndjson
+    Then the record seal imports that file in a run of its own, with a release that knows what a level is
+    # -> gates-have-teeth.sh "risk-level: the record is sealed by a release that passes over a level"
+    # -> gates-have-teeth.sh "risk-level: the seal is given one file by name"
+    # -> gates-have-teeth.sh "risk-level: the seal is given every file in one run"
+
   Scenario: somebody planted a value in the ConfigMap
     Given ConfigMap stack-site holds an address with a quote and a command in it
     Then the deploy runs nothing of it and does not keep it

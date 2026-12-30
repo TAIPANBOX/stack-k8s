@@ -12,6 +12,7 @@
 #      is loaded and the gateway's own is not among them; no --db and no --refresh 0; the journal and the domain come from
 #      ConfigMap stack-site, both optional; the broker takes the console's address from there; the pinned idryx (1.6.0),
 #      genaryx (0.4.0), heraldyx (0.11.0) and tokenfuse (1.39.0, the broker) know what they are given, and heraldyx reads the whole bus directory.
+#      The record seal is trailryx-node 1.10.0 or later, which records a level, and imports the journal in a run of its own.
 #   B. lib/site-facts.sh on a stand-in kubectl: the domain and the journal are written together or not at all, the
 #      placeholder is no domain, a value is kept by a run that is not told it, an address a person could not open or trust
 #      is not used, the planes restart once per change, and a run cut short restarts them the next time,
@@ -26,7 +27,7 @@ fail=0
 bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
 
 python3 - <<'PY' || fail=1
-import re, sys
+import os, re, subprocess, sys, tempfile
 sys.path.insert(0, "scripts/lib")
 import miniyaml
 bad = []
@@ -74,6 +75,21 @@ h = container("manifests/45-heraldyx.yaml", "heraldyx", "heraldyx")
 newer(h, "heraldyx", (0, 11, 0))
 if {e["name"]: e.get("value") for e in h["env"]}.get("HERALDYX_EVENTS") != "/var/lib/stack/events":
     bad.append("A. heraldyx does not read the whole bus directory, so idryx-risk.ndjson is not among what it reads")
+seal = next((d for d in load("manifests/40-routines-and-secrets.yaml") if d.get("kind") == "CronJob" and d["metadata"]["name"] == "record-seal"), None)
+if seal is None: print("FAIL: A. there is no CronJob record-seal: measured NOTHING"); sys.exit(1)
+seal = seal["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+newer(seal, "trailryx-node", (1, 10, 0))
+# The job's own script over three files, with stand-ins that write down what they are asked.
+with tempfile.TemporaryDirectory() as t:
+    for n in ("tokenfuse", "idryx", "idryx-risk"): os.makedirs(t + "/bus", exist_ok=True); open(f"{t}/bus/{n}.ndjson", "w").close()
+    os.mkdir(t + "/bin")
+    for n in ("trailryx-node", "trailryx-verify"):
+        open(f"{t}/bin/{n}", "w").write('#!/bin/sh\necho "$*" >>"$ASKED"\n'); os.chmod(f"{t}/bin/{n}", 0o755)
+    subprocess.run(["sh", "-c", seal["args"][0]], capture_output=True, timeout=30,
+                   env={"PATH": t + "/bin:/usr/bin:/bin", "ASKED": t + "/asked", "EVENTS_DIR": t + "/bus", "TRAILRYX_TRUST_DOMAIN": "acme.example"})
+    runs = [re.findall(r"--file (\S+)", l) for l in (open(t + "/asked") if os.path.exists(t + "/asked") else []) if l.startswith("events ")]
+    if any(len(r) != 1 for r in runs): bad.append("A. one run of the seal takes one file, and the job gives it another number")
+    if sum(f"{t}/bus/idryx-risk.ndjson" in r for r in runs) != 1: bad.append("A. the seal does not import idryx-risk.ndjson once, so no level is in the record")
 b = container("manifests/52-tokenfuse-mcp-broker.yaml", "tokenfuse-mcp-broker", "broker")
 newer(b, "tokenfuse", (1, 39, 0))
 ref({e["name"]: e for e in b["env"]}, "TOKENFUSE_APPROVAL_URL_BASE", "console_url")
