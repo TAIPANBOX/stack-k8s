@@ -7137,6 +7137,12 @@ run_case "broker-memory: the memory limit goes back to 256Mi" fail \
 	"$BFM" \
 	"$(py 'p = "manifests/52-tokenfuse-mcp-broker.yaml"; s = open(p).read(); i = s.index("cpu: 30m"); j = s.index("memory: 1Gi", i); open(p, "w").write(s[:j] + "memory: 256Mi" + s[j + 11:])')" \
 	"over the broker's limit of 256 MiB"
+# With requests this small a call holds the most while its answer is scanned: 13 of them are 1002 MiB as parsed JSON.
+run_case "broker-memory: the scanners are outside the sum" fail \
+	"$BFM" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"8\"", "TOKENFUSE_MCP_MAX_CONCURRENT_CALLS, value: \"13\"")
+edit("manifests/52-tokenfuse-mcp-broker.yaml", "TOKENFUSE_MAX_BODY_BYTES, value: \"1048576\"", "TOKENFUSE_MAX_BODY_BYTES, value: \"65536\"")')" \
+	"can take 1026 MiB, most of it while a scanner reads, over the broker's limit"
 run_case "broker-memory: the largest answer is left to the image" fail \
 	"$BFM" \
 	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "            - \x7b name: TOKENFUSE_MCP_UPSTREAM_MAX_BODY_BYTES, value: \"2097152\" \x7d\n", "")')" \
