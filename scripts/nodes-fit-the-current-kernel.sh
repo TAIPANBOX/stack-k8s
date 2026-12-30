@@ -46,6 +46,8 @@
 #      host_runtime_script into a root shell on every node, in a loop over ALL_NODES,
 #      with its failure stopping the install, before its first k3s install.
 #
+#   G. evidence/per-agent-keys-k3s/k3s-up.sh, the k3s of our own runs, gives its one node the same settings before k3s.
+#
 # AND IT REFUSES TO REPORT OK ON NOTHING: no library or no installer fails.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -232,6 +234,20 @@ for p in installers:
         problems.append(f"{p} has no k3s install invocation this gate can place")
     elif n > first_install:
         problems.append(f"{p}:{n} host_runtime_script runs after the first k3s install (line {first_install}): containerd would load its own profile first")
+
+# ---- G ------------------------------------------------------------------------
+# The k3s our own runs start on a runner's Ubuntu 26.04: without the profile Postgres there never leaves recovery either.
+UP = "evidence/per-agent-keys-k3s/k3s-up.sh"
+if not os.path.isfile(UP):
+    problems.append(f"{UP} does not exist, so nothing says how the k3s of our runs is prepared")
+else:
+    code = [(i, l) for i, l in enumerate(open(UP).read().split("\n")) if not l.lstrip().startswith("#")]
+    gives = [i for i, l in code if re.match(r"host_runtime_script \| sudo sh -s \|\| die ", l)]
+    k3s = [i for i, l in code if "INSTALL_K3S_VERSION=" in l]
+    if not k3s:
+        problems.append(f"{UP} has no k3s install this gate can place")
+    elif not gives or gives[0] > k3s[0]:
+        problems.append(f"{UP} does not give its node the host settings before k3s")
 
 if problems:
     for x in problems:

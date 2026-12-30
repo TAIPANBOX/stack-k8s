@@ -3442,6 +3442,11 @@ run_case "nodes-fit-the-current-kernel: the settings come after the first k3s in
 edit("install.sh", "  put_graceful_shutdown \"$n\"\n", "  put_graceful_shutdown \"$n\"\n  host_runtime_script | sh_ \"$n\" \"sh -s\" || die \"late\"\n")')" \
 	"runs after the first k3s install"
 
+run_case "nodes-fit-the-current-kernel: the k3s of our own runs gets no settings" fail \
+	'./scripts/nodes-fit-the-current-kernel.sh' \
+	"$(py 'edit("evidence/per-agent-keys-k3s/k3s-up.sh", "host_runtime_script | sudo sh -s || die", ": || die")')" \
+	"does not give its node the host settings before k3s"
+
 run_case "nodes-fit-the-current-kernel: no library is left to judge" fail \
 	'./scripts/nodes-fit-the-current-kernel.sh' \
 	"$(py 'import os
