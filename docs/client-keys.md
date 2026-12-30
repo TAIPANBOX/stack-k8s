@@ -19,7 +19,7 @@ serves (TokenFuse invariant 159 refuses any other key that names more than one):
 |---|---|---|---|
 | `felyx` | `console` | `agent://<trust domain>/genaryx/felyx`, exactly | the Secret `felyx-client-key`, which the console sends for Felyx |
 | `agent-<name>`, one per name in `AGENT_KEYS` | `agents` | `agent://<trust domain>/agents/<name>`, exactly | `agent-keys/<name>` beside the deploy script, 0600 in a 0700 directory, on the machine you deployed from |
-| `costcrew`, shared | `costcrew` | `agent://<trust domain>/costcrew/*`, the crew's analysts: one crew process sends each analyst's id with one key (CostCrew, v0.14.0 as pinned here) | the Secret `costcrew-client-key`, which the scheduled crew reads as its client key |
+| `costcrew`, shared | `costcrew` | `agent://<trust domain>/costcrew/*`, the crew's analysts: one crew process sends each analyst's id with one key (CostCrew, v0.15.0 as pinned here) | the Secret `costcrew-client-key`, which the scheduled crew reads as its client key |
 | `drills`, shared | `drills` | `agent://mockryx.local/*`, the drill's own namespace | the Secret `drills-client-key`, mounted into the suspended drill job, which sends it to the gateway |
 | `broker`, shared | `broker` | `agent://<trust domain>/agents/*`, the agents whose tool calls the broker relays, and no other id | the Secret `broker-taint-key`, which the MCP broker presents to the gateway's tool-call check when it relays an agent token |
 | `drills-broker`, shared | `drills` | `agent://mockryx.local/*`, and `agent://ungranted.invalid/rehearsal/*`, the id the tool-hold drill sends to be held (no grant names it) | the Secret `drills-broker-key`, mounted into the suspended `drills-broker` job; the MCP broker admits the same secret under the same id |

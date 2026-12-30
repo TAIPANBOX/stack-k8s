@@ -30,6 +30,9 @@ kubectl -n agent-stack exec deploy/keyryx-custody -c keyryx -- keyryx admin rota
 kubectl -n agent-stack exec deploy/keyryx-custody -c keyryx -- keyryx admin revoke <kid>
 ```
 
+The `<kid>` of an ML-DSA-65 key (`mldsa65:...`) is taken from keyryx 0.2.4, which is the pin here. An older one refuses
+the colon in it and changes nothing.
+
 Each change is announced on the bus as `key_rotated` (info) or `key_revoked` (high), in
 custody's own stream `keyryx-custody.ndjson` (`KEYRYX_EVENTS`, required from v0.2.0, the same
 path as stack-single's). Custody writes it only into a file its own uid owns, and every file in
