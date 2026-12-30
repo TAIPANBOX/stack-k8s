@@ -10,7 +10,7 @@ docker_pull() { # IMAGE: silent when it worked; what docker said last on stderr 
   local said try=1
   while ! said="$(docker pull -q "$1" 2>&1)"; do
     case "$said" in
-      *denied* | *toomanyrequests* | *"rate limit"* | *unauthorized* | *"manifest unknown"* | *": not found"* | *"invalid reference format"* | *"docker API"* | *"docker daemon"*) try=$TRY_AGAIN ;;
+      *denied* | *toomanyrequests* | *unauthorized* | *"manifest unknown"* | *": not found"* | *"invalid reference format"* | *"docker API"* | *"docker daemon"*) try=$TRY_AGAIN ;;
     esac
     if [ "$try" -ge "$TRY_AGAIN" ]; then printf '%s\n' "$said" | tail -n 1 >&2; return 1; fi
     sleep $((try * 2))
