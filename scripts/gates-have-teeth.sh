@@ -2753,25 +2753,85 @@ run_case "pii-config: the file is settled before the Bedrock door is made" fail 
 	"$(py 'edit("deploy.sh", "\npii_config_settle\n", "\n"); edit("deploy.sh", "\nbedrock_door_settle \"$ROOT\"\n", "\npii_config_settle\nbedrock_door_settle \"$ROOT\"\n")')" \
 	"does not settle the file after the Bedrock door"
 
-run_case "pii-config: a run without the flag loses the file" fail \
-	'./scripts/pii-config-reaches-every-door.sh' \
-	"$(py 'edit("lib/pii-config.sh", "      [ -n \"$sha\" ] || return 0\n", "      return 0\n")')" \
-	"then one without it"
-
-run_case "pii-config: off leaves the doors on the file" fail \
-	'./scripts/pii-config-reaches-every-door.sh' \
-	"$(py 'edit("lib/pii-config.sh", "  for door in $PIC_DOORS; do\n", "  for door in $([ -z \"$sha\" ] || echo \"$PIC_DOORS\"); do\n")')" \
-	"off does not free the doors"
-
 run_case "pii-config: a changed file rolls nothing" fail \
 	'./scripts/pii-config-reaches-every-door.sh' \
 	"$(py 'edit("lib/pii-config.sh", "    note=\"\\\"$3\\\"\"\n", "    note=\"\\\"on\\\"\"\n")')" \
 	"with its sha256 on the pod template"
 
+run_case "pii-config: a run without the flag loses the file" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "sha=\"$\x7bhad[0]\x7d\"", "sha=\"\"")')" \
+	"a run without the flag: the file is not kept"
+
+run_case "pii-config: off leaves the doors on the file" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "  if [ -n \"$sha$\x7bPII_CONFIG:-\x7d\" ]; then", "  if [ -n \"$sha\" ]; then")')" \
+	"off does not free the doors"
+
 run_case "pii-config: the doors are given the file only when it changed in this run" fail \
 	'./scripts/pii-config-reaches-every-door.sh' \
-	"$(py 'edit("lib/pii-config.sh", "  for door in $PIC_DOORS; do\n", "  [ \"$sha\" != \"$(k_ \"-n $PIC_NS get configmap $PIC_CM --ignore-not-found\")\" ] || return 0\n  for door in $PIC_DOORS; do\n")')" \
-	"a run cut short after the ConfigMap, then one with the flag"
+	"$(py 'edit("lib/pii-config.sh", "  if [ -n \"$sha$\x7bPII_CONFIG:-\x7d\" ]; then", "  if [ -n \"$sha$\x7bPII_CONFIG:-\x7d\" ] && [ \"$\x7bmaps%\"$\x7bsha:0:12\x7d\"\x7d\" = \"$maps\" ]; then")')" \
+	"a run cut short after the ConfigMap"
+
+run_case "pii-config: every file has one ConfigMap" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "\"name\": name + \"-\" + sha[:12]", "\"name\": name")')" \
+	"immutable and named by their sha256"
+
+run_case "pii-config: the ConfigMap can be changed in place" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "\"immutable\": True, ", "")')" \
+	"immutable and named by their sha256"
+
+run_case "pii-config: a door that refuses the file is passed over" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "    die \"$name refuses the file of countries: $said.$\x7bback", "    note \"$name refuses the file of countries: $said.$\x7bback")')" \
+	"does not end the run with the reason"
+
+run_case "pii-config: a refused file stays on the doors" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "pii_config_give \"$\x7bdoors[$i]\x7d\" \"$\x7bhad[$i]\x7d\" ||", "true ||")')" \
+	"a refused file, and a pod that starts now would read it"
+
+run_case "pii-config: a refusal that came with an error of kubectl is lost" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "2>/dev/null || true)\"", "2>/dev/null)\" || said=\"\"")')" \
+	"does not end the run with the reason"
+
+run_case "pii-config: a file goes while an old pod mounts it" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "  if [ \"$up\" = 0 ]; then", "  if false; then")')" \
+	"the file an old pod still mounts is deleted"
+
+run_case "pii-config: another ConfigMap of the namespace goes too" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "[0-9a-f]\\\x7b12\\\x7d", ".*")')" \
+	"or another one goes"
+
+run_case "pii-config: what a door names goes into a patch unread" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "^[0-9a-f]\x7b64\x7d$ && ", ". || ")')" \
+	"is taken from the cluster into a patch"
+
+run_case "pii-config: off that was cut short is undone" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "      [ -n \"$sha$maps\" ] || return 0 ;;", "      [ -n \"$sha$maps\" ] || return 0; [ -n \"$sha\" ] || sha=\"$(printf %064d 0)\" ;;")')" \
+	"one that a cut run left is given back"
+
+run_case "pii-config: doors that disagree are settled by a guess" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "          || die \"$\x7bnames[$i]\x7d reads a file", "          || note \"$\x7bnames[$i]\x7d reads a file")')" \
+	"a run without the flag guesses"
+
+run_case "pii-config: the run says on where the PII mode is off" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "  [ \"$\x7bPII_MODE:-\x7d\" != off ] ||", "  true ||")')" \
+	"where the PII mode is off"
+
+run_case "pii-config: the run names doors it did not touch" fail \
+	'./scripts/pii-config-reaches-every-door.sh' \
+	"$(py 'edit("lib/pii-config.sh", "said=\"the file given, on $\x7bnames[*]\x7d\"", "said=\"the file given, on every door and the broker\"")')" \
+	"does not say which doors"
 
 run_case "pii-config: the file is read again after it was judged" fail \
 	'./scripts/pii-config-reaches-every-door.sh' \
@@ -2797,11 +2857,6 @@ run_case "pii-config: a deploy path stops taking the flag" fail \
 	'./scripts/pii-config-reaches-every-door.sh' \
 	"$(py 'edit("cloud/aws/deploy-aws.sh", "    --pii-config) PII_CONFIG=\"$2\"; shift 2 ;;\n", "")')" \
 	"does not take --pii-config"
-
-run_case "pii-config: a door that refuses the file is passed over" fail \
-	'./scripts/pii-config-reaches-every-door.sh' \
-	"$(py 'edit("lib/pii-config.sh", "    [ -z \"$said\" ] || die \"$name refuses", "    [ -z \"$said\" ] || note \"$name refuses")')" \
-	"does not end the run with the reason"
 
 run_case "pii-config: the doors run a tokenfuse without it" fail \
 	'./scripts/pii-config-reaches-every-door.sh' \

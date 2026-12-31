@@ -104,7 +104,8 @@ KUBECONFIG=./kubeconfig.yaml ./tunnel/up.sh
 
 `tunnel/up.sh` brings up the tunnel and nothing else: it needs the stack to be there, does not upgrade it, and leaves
 every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--pii-config`, `--trust-domain`) as it is.
-`tunnel/down.sh` takes it away the same way. `kubectl apply -k manifests/` by hand puts the declared values back.
+`tunnel/down.sh` takes it away the same way. `kubectl apply -k manifests/` by hand puts the declared values back,
+but for the file of countries, which only `--pii-config off` ends.
 
 Every one of them is idempotent, and that is now true rather than merely
 claimed: the first time anyone ran this twice on the same machine it broke six

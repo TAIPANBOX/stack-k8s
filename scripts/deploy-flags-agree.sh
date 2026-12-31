@@ -41,8 +41,8 @@
 # drift apart in this file the way the three deploy scripts did. `--firewall` (CLAUDE.md
 # invariant 37) is the third flag of the same shape, and is one more row for the same reason.
 # `--pii-mode` (CLAUDE.md invariant 38) is the fourth, with one row for the gateway and one for
-# the MCP broker, which carries its own variable. `--pii-config`, the file of countries of the same invariant, is
-# patched onto the doors by lib/pii-config.sh, so its row names that call.
+# the MCP broker, which carries its own variable. `--pii-config`, the file of countries of the same invariant, has no
+# row: scripts/pii-config-reaches-every-door.sh holds its place in each deploy path.
 #
 # The second is the whole reason the flag works. Patching before the
 # kustomization is indistinguishable from patching after it by reading the flag
@@ -114,7 +114,6 @@ FLAGS=$(cat <<'ROWS'
 --pii-mode|TOKENFUSE_DLP_PII|set env
 --pii-mode|TOKENFUSE_MCP_DLP_PII|set env
 --costcrew-ceiling|COSTCREW_CEILING|patch
---pii-config|pii_config_settle|settle
 ROWS
 )
 

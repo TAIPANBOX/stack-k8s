@@ -29,11 +29,45 @@ Feature: an operator turns on the personal numbers of a country
     Then the sha256 on each pod template changes, so the pods roll
     # -> gates-have-teeth.sh "pii-config: a changed file rolls nothing"
 
+  Scenario: a pod restarts while a newer file is in the cluster
+    Given a door started on one file and the deploy brought another
+    When the old pod restarts before the new one serves
+    Then it reads the file it started with
+    # -> gates-have-teeth.sh "pii-config: every file has one ConfigMap"
+    # -> gates-have-teeth.sh "pii-config: the ConfigMap can be changed in place"
+    # -> gates-have-teeth.sh "pii-config: a file goes while an old pod mounts it"
+    # -> gates-have-teeth.sh "pii-config: another ConfigMap of the namespace goes too"
+
   Scenario: a deploy is cut short after the file reached the cluster
-    Given the ConfigMap holds the new file and the doors run on the old one
-    When the deploy runs again, with the flag or without it
-    Then every door is given the new sha256
+    Given the cluster holds the new file and the doors run on the old one
+    When the deploy runs again with the flag
+    Then every door is given the new file
     # -> gates-have-teeth.sh "pii-config: the doors are given the file only when it changed in this run"
+
+  Scenario: a deploy is cut short between two doors
+    Given the gateway door was changed and another door was not
+    When the deploy runs again without the flag
+    Then it stops and asks for the flag once more, and changes no door
+    # -> gates-have-teeth.sh "pii-config: doors that disagree are settled by a guess"
+
+  Scenario: off is cut short after the last door
+    Given no door names a file and the cluster still holds one
+    When the deploy runs again without the flag
+    Then the file is taken away and no door gets it back
+    # -> gates-have-teeth.sh "pii-config: off that was cut short is undone"
+
+  Scenario: a door names something this deploy did not write
+    Given a door whose file of countries has a name or a sha256 of another form
+    When the deploy runs without the flag
+    Then it stops, and none of it reaches a patch
+    # -> gates-have-teeth.sh "pii-config: what a door names goes into a patch unread"
+
+  Scenario: the run says what it did
+    Given a cluster with no MCP broker, or with the PII mode off
+    When the deploy gives the doors a file
+    Then it names the doors it changed, and says that nothing is looked for while the mode is off
+    # -> gates-have-teeth.sh "pii-config: the run names doors it did not touch"
+    # -> gates-have-teeth.sh "pii-config: the run says on where the PII mode is off"
 
   Scenario: the operator's file changes while the deploy runs
     Given the deploy has read the file and judged it
@@ -51,5 +85,7 @@ Feature: an operator turns on the personal numbers of a country
   Scenario: a door refuses the file
     Given a file that names a country tokenfuse has no pack for
     When the new pod ends with that reason
-    Then the deploy ends with it too, and the old pod serves on
+    Then the deploy ends with it too, and every door is put back on what it had
     # -> gates-have-teeth.sh "pii-config: a door that refuses the file is passed over"
+    # -> gates-have-teeth.sh "pii-config: a refusal that came with an error of kubectl is lost"
+    # -> gates-have-teeth.sh "pii-config: a refused file stays on the doors"
