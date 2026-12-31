@@ -41,7 +41,8 @@
 # drift apart in this file the way the three deploy scripts did. `--firewall` (CLAUDE.md
 # invariant 37) is the third flag of the same shape, and is one more row for the same reason.
 # `--pii-mode` (CLAUDE.md invariant 38) is the fourth, with one row for the gateway and one for
-# the MCP broker, which carries its own variable.
+# the MCP broker, which carries its own variable. `--pii-config`, the file of countries of the same invariant, has no
+# row: scripts/pii-config-reaches-every-door.sh holds its place in each deploy path.
 #
 # The second is the whole reason the flag works. Patching before the
 # kustomization is indistinguishable from patching after it by reading the flag

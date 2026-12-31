@@ -103,8 +103,9 @@ KUBECONFIG=./kubeconfig.yaml ./tunnel/up.sh
 ```
 
 `tunnel/up.sh` brings up the tunnel and nothing else: it needs the stack to be there, does not upgrade it, and leaves
-every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--trust-domain`) as it is.
-`tunnel/down.sh` takes it away the same way. `kubectl apply -k manifests/` by hand puts the declared values back.
+every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--pii-config`, `--trust-domain`) as it is.
+`tunnel/down.sh` takes it away the same way. `kubectl apply -k manifests/` by hand puts the declared values back,
+but for the file of countries, which only `--pii-config off` ends.
 
 Every one of them is idempotent, and that is now true rather than merely
 claimed: the first time anyone ran this twice on the same machine it broke six
@@ -219,6 +220,7 @@ unchanged. The gateway adds an `x-fuse-dlp` header to its answer with how many f
   the check here finds the mistake before the install rather than at pod start. The value
   is applied after the manifests, and the broker takes it only when the typed-answer plane is
   applied. Give the flag on every run: a re-run without it returns both to `shadow`.
+- **Personal numbers of thirteen countries** are off until `--pii-config <file>` (or `PII_CONFIG`) names a file of them, once for every gateway door and the MCP broker. The file is TokenFuse's ([what it may hold](https://github.com/TAIPANBOX/tokenfuse/blob/v1.42.0/docs/13-security-hardening.md)). Unlike the mode it is kept by a run without the flag; a changed one rolls the pods, and `--pii-config off` ends it.
 
 ```bash
 ./deploy.sh --servers ... --hcloud-token ... --trust-domain acme.example \

@@ -48,6 +48,8 @@
 # on the MCP broker (TokenFuse's PII extension, CLAUDE.md invariant 38). Without it the manifests'
 # shadow stands. Checked by pii/mode.sh before anything is installed, applied after the
 # kustomization and after the typed render, and the gateway rolls to it by itself.
+# `--pii-config <file|off>` names a JSON file of the countries whose personal numbers the gateway, the Bedrock
+# door and the MCP broker look for (tokenfuse v1.42.0). A re-run keeps it, `off` ends it. lib/pii-config.sh.
 # `--run-budget-ceiling <usd>` sets the most one run may be allowed to carry, as
 # TOKENFUSE_MAX_RUN_BUDGET_USD on the gateway (tokenfuse v1.5.0). Without it the manifest's
 # 5.00 stands, which is the gateway's own built-in run budget, so an ordinary run is
@@ -187,6 +189,8 @@ TOOL_HOLD="${TOOL_HOLD:-}"
 # checked by pii/mode.sh before anything is installed and applied AFTER the kustomization and the
 # typed render, the only position where it sticks (the same rule as the firewall).
 PII_MODE="${PII_MODE:-}"
+# The file of countries (CLAUDE.md invariant 38, lib/pii-config.sh). Empty keeps what the cluster has, none until one is given.
+PII_CONFIG="${PII_CONFIG:-}"
 # Build tokenfuse, trailryx and costcrew on a node instead of pulling them.
 #
 # Off, since 2026-09-01, because all three are published and pinned in the
@@ -231,6 +235,7 @@ while [ $# -gt 0 ]; do
     --firewall) FIREWALL_MODE="$2"; shift 2 ;;
     --tool-hold) TOOL_HOLD="$2"; shift 2 ;;
     --pii-mode) PII_MODE="$2"; shift 2 ;;
+    --pii-config) PII_CONFIG="$2"; shift 2 ;;
     --skip-install)  SKIP_INSTALL=1; shift ;;
     --skip-images)   SKIP_IMAGES=1; shift ;;
     # The header block, found rather than counted.
@@ -445,6 +450,7 @@ TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]
 . "$ROOT/lib/vouchryx-federation.sh" || die "no lib/vouchryx-federation.sh in $ROOT"
 vouchryx_federation_check "$ROOT"
 . "$ROOT/lib/bedrock-door.sh" || die "no lib/bedrock-door.sh in $ROOT"
+. "$ROOT/lib/pii-config.sh" || die "no lib/pii-config.sh in $ROOT"
 bedrock_door_check
 # The client keys' settings (CLAUDE.md invariant 102): AGENT_KEYS, KEY_RPS, KEY_BURST, KEY_CONCURRENCY and
 # UNIT_BUDGETS, from the environment, refused here before anything is installed; kept for the next deploy.
@@ -486,6 +492,7 @@ if [ -n "$PII_MODE" ]; then
   "$ROOT/pii/mode.sh" check "$PII_MODE" \
     || die "the PII scanners' mode was refused, so nothing has been installed yet."
 fi
+pii_config_check
 say "using this checkout: $ROOT"
 
 # A rebuilt cluster is likely to be handed the previous one's public addresses,
@@ -908,6 +915,9 @@ fi
 # The Bedrock door (CLAUDE.md invariant 100), after the kustomization and after the run's own ceiling,
 # firewall and PII mode, which it sets on the door too; a run without the flag removes a door left behind.
 bedrock_door_settle "$ROOT"
+
+# The file of countries (CLAUDE.md invariant 38), last, so a door this run made reads it too.
+pii_config_settle
 
 say "waiting for rollouts"
 for d in $(k_ "-n agent-stack get deploy -o name"); do

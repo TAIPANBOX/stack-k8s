@@ -6,6 +6,6 @@
     "tokenfuse": "v1.39.0@sha256:94888c2e03d913cfbf61f1f8b2b56ce7604128d6bf9e313f28fa6596ca5dd020"
   },
   "lag": {
-    "tokenfuse": "The console's budget backtest and run cost use tokenfuse v1.39.0 while the gateway runs v1.41.1. The columns of the trace are the same. A genaryx release built with tokenfuse v1.41.1 closes it."
+    "tokenfuse": "The console's budget backtest and run cost use tokenfuse v1.39.0 while the gateway runs v1.42.0. The columns of the trace are the same. A genaryx release built with tokenfuse v1.42.0 closes it."
   }
 }
