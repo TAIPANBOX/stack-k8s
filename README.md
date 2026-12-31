@@ -132,7 +132,7 @@ console's policy and budget proofs, copied into the image by digest and named
 by its `dev.taipanbox.engine.*` labels. `images/console-engines.json` records
 those labels, and a gate holds them to the planes the manifests run (CLAUDE.md
 invariant 79): wardryx is the plane's own v2.11.0, and tokenfuse is v1.39.0 while the gateway runs
-v1.41.1, a recorded lag that a genaryx release built with the current engine closes. The
+v1.42.0, a recorded lag that a genaryx release built with the current engine closes. The
 budget proof reads the gateway's calls once `./traces/up.sh` has put them on a claim both pods mount; by default they are
 a pod-local `emptyDir` that no other pod can mount, and the console says that no trace is configured
 ([docs/gateway.md](docs/gateway.md)).
