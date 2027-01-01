@@ -26,7 +26,7 @@ dlp_unread_word() { case "$1" in pictures|refuse|note) return 0 ;; *) return 1 ;
 
 dlp_unread_check() {
   [ -z "${TOKENFUSE_DLP_UNREAD:-}" ] || dlp_unread_word "$TOKENFUSE_DLP_UNREAD" \
-    || die "--dlp-unread (TOKENFUSE_DLP_UNREAD) takes exactly one of pictures, refuse or note, and nothing has been installed yet. tokenfuse does not start on any other word."
+    || die "--dlp-unread (TOKENFUSE_DLP_UNREAD) takes exactly one of pictures, refuse or note, and nothing has been installed yet. tokenfuse does not start on a word it does not know."
 }
 
 dlp_unread_settle() { # before|after
@@ -52,6 +52,7 @@ dlp_unread_settle() { # before|after
     done
   fi
   [ "$1" = after ] || return 0
+  [ -n "$doors" ] || die "there is no gateway in $DLU_NS after the apply"
   case "$word" in
     note)   said="go on unread, and each answer says so" ;;
     refuse) said="are refused, pictures too" ;;

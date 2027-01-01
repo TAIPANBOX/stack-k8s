@@ -4,10 +4,12 @@
 #
 # WHAT IT HOLDS
 #
-#   A. every Deployment under manifests/ that sets TOKENFUSE_DLP is a door lib/dlp-unread.sh knows, and runs tokenfuse v1.43.0
+#   A. every workload under manifests/ with a container that runs tokenfuse's gateway (its image, and the bare binary as its
+#      command; the MCP broker, which reads no files, has arguments) is a door lib/dlp-unread.sh knows, and runs tokenfuse v1.43.0
 #      or later: an older one passes over TOKENFUSE_DLP_UNREAD without a word. No manifest names the variable, because
 #      `kubectl apply` puts back what a manifest declares and leaves alone what it does not: a literal would take the
-#      operator's choice away on every run without the flag.
+#      operator's choice away on every run without the flag. Nothing else here names it but the library, the flag and its
+#      default in the launchers, so no patch and no later step moves it.
 #   B. lib/dlp-unread.sh, run with a stand-in for kubectl that keeps what each door has. A given word is on the doors there
 #      are before the apply, so a pod of the new image never starts on the default where the operator chose otherwise, and on
 #      a door this run made after it. Without the flag nothing is changed but a door that lacks the gateway's word. Doors
@@ -39,23 +41,35 @@ for path in sorted(pathlib.Path("manifests").glob("*.yaml")):
         doc = "\n".join(l for l in doc.split("\n") if not l.lstrip().startswith("#"))
         if VAR in doc:
             bad.append(f"{path} names {VAR}, so every apply puts that value over the operator's")
-        at = re.search(r"name:\s*[\"']?TOKENFUSE_DLP\b(?!_)", doc)
-        if not at:
-            continue
         kind, name = re.search(r"(?m)^kind:\s*(\S+)", doc), re.search(r"(?m)^metadata:\s*\{?\s*(?:\n\s+)?name:\s*([\w-]+)", doc)
         what = f"{path}: {kind and kind.group(1)} {name and name.group(1)}"
-        if not kind or kind.group(1) != "Deployment" or not name:
-            bad.append(what + " scans for secrets and is no Deployment this gate can read")
-            continue
-        doors.append(name.group(1))
-        starts = [m for m in re.finditer(r"(?m)^ {8}- (?:\{ *)?name:\s*([\w-]+)", doc) if m.start() < at.start()]
-        if not starts or starts[-1].group(1) != "gateway":
-            bad.append(what + " scans for secrets in a container that is not called gateway, which lib/dlp-unread.sh sets")
-        image = [m for m in re.finditer(r"image:\s*\S*/tokenfuse:v(\d+)\.(\d+)\.(\d+)@", doc) if m.start() < at.start()]
-        if not image or tuple(map(int, image[-1].groups())) < (1, 43, 0):
-            bad.append(what + f" runs a tokenfuse before v1.43.0, which passes over {VAR} without a word")
+        # A container, in the indented form every manifest here has: from its "- name:" to the next one at that depth.
+        for box in re.split(r"(?m)^(?= {8,12}- (?:\{ *)?name:)", doc):
+            image = re.search(r"(?m)^\s+image:\s*[\"']?\S*/tokenfuse:v?(\S+)", box)
+            if not image or not re.search(r'(?m)^\s+command:\s*\["/usr/local/bin/tokenfuse"\]\s*(?:#.*)?$', box) or re.search(r"(?m)^\s+args:", box):
+                continue
+            if not kind or kind.group(1) != "Deployment" or not name:
+                bad.append(what + " runs the gateway and is no Deployment, which lib/dlp-unread.sh sets")
+                continue
+            doors.append(name.group(1))
+            if re.search(r"name:\s*([\w-]+)", box).group(1) != "gateway":
+                bad.append(what + " runs the gateway in a container that is not called gateway, which lib/dlp-unread.sh sets")
+            v = re.match(r"(\d+)\.(\d+)\.(\d+)@", image.group(1))
+            if not v or tuple(map(int, v.groups())) < (1, 43, 0):
+                bad.append(what + f" runs a tokenfuse before v1.43.0, which passes over {VAR} without a word")
+known = re.search(r'(?m)^DLU_DOORS="([^"]*)"$', open(LIB).read())
+for d in doors:
+    if not known or d not in known.group(1).split():
+        bad.append(f"{d} runs the gateway and {LIB} does not know it, so the operator's word never reaches it")
+FLAG = (f'--dlp-unread) {VAR}="$2"; shift 2 ;;', f'{VAR}="${{{VAR}:-}}"')
+for path in sorted(pathlib.Path(".").rglob("*")):
+    if path.parts[0] in (".git", ".claude", "docs", "scripts", "evidence", "features", "lib", "manifests") or path.suffix == ".md" or not path.is_file():
+        continue
+    for line in path.read_text(errors="ignore").split("\n"):
+        if VAR in line and not line.lstrip().startswith("#") and line.strip() not in FLAG:
+            bad.append(f"{path} names {VAR} outside {LIB}, where nothing holds what it does: {line.strip()[:120]}")
 if not doors:
-    print("FAIL: no gateway sets TOKENFUSE_DLP under manifests/, so this measured NOTHING. See CLAUDE.md invariant 118.")
+    print("FAIL: no gateway under manifests/, so this measured NOTHING. See CLAUDE.md invariant 118.")
     sys.exit(1)
 
 # --- B and C
@@ -67,11 +81,11 @@ k_() {
   printf '%s\n' "$*" >>"$W/calls"
   local n
   case "$*" in
-    *"get deployment "*) n="$(sed 's/.*get deployment \([^ ]*\).*/\1/' <<<"$*")"
+    "-n agent-stack get deployment "*'containers[?(@.name=="gateway")].env[?(@.name=="TOKENFUSE_DLP_UNREAD")].value'*) n="$(sed 's/.*get deployment \([^ ]*\).*/\1/' <<<"$*")"
       [ -z "${DOWN:-}" ] || return 1
       [ ! -f "$W/doors/$n" ] || printf '%s|%s' "$n" "$(cat "$W/doors/$n")" ;;
-    *" set env deploy/"*" -c gateway TOKENFUSE_DLP_UNREAD="*) n="$(sed 's#.* deploy/\([^ ]*\).*#\1#' <<<"$*")"
-      [ -f "$W/doors/$n" ] || return 1
+    "-n agent-stack set env deploy/"*" -c gateway TOKENFUSE_DLP_UNREAD="*) n="$(sed 's#.* deploy/\([^ ]*\).*#\1#' <<<"$*")"
+      [ -f "$W/doors/$n" ] && [ "${REFUSE:-}" != "$n" ] || return 1
       printf '%s' "${*##*=}" >"$W/doors/$n" ;;
     *) printf 'UNKNOWN %s\n' "$*" >>"$W/calls"; return 1 ;;
   esac
@@ -141,6 +155,14 @@ for when, on in (("a stricter word was cut short between two doors", {**every("n
 rc, out, _, _ = run(before, "", every("note"), DOWN="1")
 if rc == 0:
     bad.append("the cluster does not answer, and the run goes on as if no word were kept")
+
+for d in doors:
+    rc, out, _, _ = run(before, "", every("note"), REFUSE=d)
+    if rc == 0:
+        bad.append(f"the cluster refuses the word on {d}, and the run goes on to the apply")
+rc, out, _, _ = run(after, "note")
+if rc == 0:
+    bad.append("no door is there after the apply, and the run says what holds on it")
 
 for w in ("Note", "notes", "off", "shadow", " note", "note ", "pictures,refuse", "1", "$(touch x)", "note;touch x"):
     rc, out, calls, _ = run("dlp_unread_check", w, every(""))

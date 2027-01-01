@@ -75,6 +75,12 @@ jobs:
         run: |
           set -o pipefail
           OLD_TREE="$RUNNER_TEMP/old" ./evidence/tunnel-keeps-values-k3s/run.sh 2>&1 | tee "$RUNNER_TEMP/output.txt"
+          for want in "as the flag said" "after the tunnel" "after an apply on its own" "after a launcher without the flag" "after the upgrade"; do
+            grep -qxF -- "PASS files no scanner reads, $want: note" "$RUNNER_TEMP/output.txt" || { echo "the run did not ask about files no scanner reads, $want"; exit 1; }
+          done
+          for want in "a door made later has the word: note" "a declared word takes the operator's away: pictures"; do
+            grep -qxF -- "PASS $want" "$RUNNER_TEMP/output.txt" || { echo "the run did not print: $want"; exit 1; }
+          done
 
       - name: the same run with the tunnel from before invariant 107, which has to go red
         if: ${{ !cancelled() }}

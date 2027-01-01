@@ -244,7 +244,8 @@ says that it was not scanned.
 
 Any other word is refused before anything is installed. Unlike `--pii-mode`, a run without the flag keeps the word. On an
 upgrade it is on the doors before the new image is, so files you let go on are not refused in between. To go back to the
-default, give `--dlp-unread pictures`. A file that was refused stays in the conversation and stops its later turns too: take
+default, give `--dlp-unread pictures`. The word lives on the Deployment: a cluster made anew, or a gateway Deployment you
+deleted, starts on the default until you give the flag again. A file that was refused stays in the conversation and stops its later turns too: take
 it out of the history, send its text, or choose `note`.
 
 ## Being told, rather than watching

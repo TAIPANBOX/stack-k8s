@@ -2932,8 +2932,28 @@ run_case "dlp-unread: a deploy path does not take the flag" fail \
 
 run_case "dlp-unread: a door runs a tokenfuse that does not know the word" fail \
 	'./scripts/dlp-unread-reaches-every-door.sh' \
-	"$(py 'import re; p="manifests/61-tokenfuse-gateway-bedrock.yaml"; t=open(p).read(); n=re.sub(r"/tokenfuse:v[0-9.]+@", "/tokenfuse:v1.42.0@", t); assert n != t or "v1.42.0@" in t; open(p, "w").write(n)')" \
+	"$(py 'import re; p="manifests/61-tokenfuse-gateway-bedrock.yaml"; t=open(p).read(); n=re.sub(r"/tokenfuse:v[0-9.]+@", "/tokenfuse:v1.41.1@", t); assert n != t; open(p, "w").write(n)')" \
 	"runs a tokenfuse before v1.43.0"
+
+run_case "dlp-unread: a third gateway the library does not know" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 't = open("manifests/61-tokenfuse-gateway-bedrock.yaml").read(); l = "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n"; assert l in t; open("manifests/62-third.yaml", "w").write(t.replace(l, "").replace("tokenfuse-gateway-bedrock", "tokenfuse-gateway-third"))')" \
+	"tokenfuse-gateway-third runs the gateway and lib/dlp-unread.sh does not know it"
+
+run_case "dlp-unread: a launcher moves the word past the library" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", "\ndlp_unread_settle after\n", "\ndlp_unread_settle after\nk_ \"-n agent-stack set env deploy/tokenfuse-gateway -c gateway TOKENFUSE_DLP_UNREAD=note\"\n")')" \
+	"deploy.sh names TOKENFUSE_DLP_UNREAD outside lib/dlp-unread.sh"
+
+run_case "dlp-unread: a cluster that refuses the word goes on to the apply" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "        || die \"could not set TOKENFUSE_DLP_UNREAD on $door\"", "        || true")')" \
+	"and the run goes on to the apply"
+
+run_case "dlp-unread: the run says what holds on no door" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "  [ -n \"$doors\" ] || die", "  true || die")')" \
+	"no door is there after the apply"
 
 run_case "dlp-unread: the library is gone (measured nothing)" fail \
 	'./scripts/dlp-unread-reaches-every-door.sh' \

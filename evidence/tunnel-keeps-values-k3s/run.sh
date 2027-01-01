@@ -19,6 +19,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 HERE="$PWD/evidence/tunnel-keeps-values-k3s"
+OWN_TREE=0
+[ -n "${TREE:-}" ] || OWN_TREE=1
 TREE="${TREE:-$PWD}"
 fails=0
 pass() { echo "PASS $*"; }
@@ -84,11 +86,12 @@ for name in ("TRUST_DOMAIN", "RUN_BUDGET_CEILING", "COSTCREW_CEILING_ARG", "FIRE
     print(blocks[0])
 PY
 # Files no scanner reads (invariant 118): the launcher's own library. The word is given once; every later launch is a run
-# without the flag. A tree from before 1.33.0 has none.
+# without the flag. A tree from before 1.33.0 has none, and only a run that was given that tree may go on without it.
 UNREAD=0
 # shellcheck disable=SC2034  # read by lib/dlp-unread.sh
 TOKENFUSE_DLP_UNREAD=note
-if [ -f "$work/tree/lib/dlp-unread.sh" ]; then . "$work/tree/lib/dlp-unread.sh"; UNREAD=1; fi
+if [ -f "$work/tree/lib/dlp-unread.sh" ]; then . "$work/tree/lib/dlp-unread.sh"; UNREAD=1
+elif [ "$OWN_TREE" = 1 ]; then nothing "no lib/dlp-unread.sh in this tree"; fi
 unread() { if [ "$UNREAD" = 1 ]; then is "files no scanner reads, $1" note "$(gw_env TOKENFUSE_DLP_UNREAD)"; fi; }
 launch() {
   if [ "$UNREAD" = 1 ]; then dlp_unread_settle before; fi
@@ -197,6 +200,22 @@ if [ -n "${OLD_TREE:-}" ]; then
   launch
   is "the console reaches the daemon after the upgrade" '{"name":"GENARYX_WG_UAPI_SOCKET","value":"wg-uapi.agent-tunnel:9090"}' "$(con_env GENARYX_WG_UAPI_SOCKET)"
   is "the run ceiling after the upgrade" 2.50 "$(gw_env TOKENFUSE_MAX_RUN_BUDGET_USD)"
+  unread "after the upgrade"
+fi
+
+# ---- the control of invariant 118 -----------------------------------------------------------------------------------
+# A manifest that declares the word takes the operator's away, which is why none does: the check above can go red.
+if [ "$UNREAD" = 1 ]; then
+  head_ "a manifest that declares the word"
+  python3 - "$work/tree/manifests/10-planes.yaml" <<'PY' || nothing "could not declare the word"
+import sys
+text = open(sys.argv[1]).read()
+line = '            - { name: TOKENFUSE_DLP, value: "block" }\n'
+assert text.count(line) == 1
+open(sys.argv[1], "w").write(text.replace(line, line + '            - { name: TOKENFUSE_DLP_UNREAD, value: "pictures" }\n'))
+PY
+  "$REAL" apply -k "$work/tree/manifests" >/dev/null || nothing "kubectl apply -k manifests failed"
+  is "a declared word takes the operator's away" pictures "$(gw_env TOKENFUSE_DLP_UNREAD)"
 fi
 
 echo
