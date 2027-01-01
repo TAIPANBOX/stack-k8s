@@ -220,7 +220,7 @@ unchanged. The gateway adds an `x-fuse-dlp` header to its answer with how many f
   the check here finds the mistake before the install rather than at pod start. The value
   is applied after the manifests, and the broker takes it only when the typed-answer plane is
   applied. Give the flag on every run: a re-run without it returns both to `shadow`.
-- **Personal numbers of thirteen countries** are off until `--pii-config <file>` (or `PII_CONFIG`) names a file of them, once for every gateway door and the MCP broker. The file is TokenFuse's ([what it may hold](https://github.com/TAIPANBOX/tokenfuse/blob/v1.42.0/docs/13-security-hardening.md)). Unlike the mode it is kept by a run without the flag; a changed one rolls the pods, and `--pii-config off` ends it.
+- **Personal numbers of thirteen countries** are off until `--pii-config <file>` (or `PII_CONFIG`) names a file of them, once for every gateway door and the MCP broker. The file is TokenFuse's ([what it may hold](https://github.com/TAIPANBOX/tokenfuse/blob/v1.43.0/docs/13-security-hardening.md)). Unlike the mode it is kept by a run without the flag; a changed one rolls the pods, and `--pii-config off` ends it.
 
 ```bash
 ./deploy.sh --servers ... --hcloud-token ... --trust-domain acme.example \
