@@ -837,7 +837,7 @@ run_case "gateway-cache-is-off: a subcommand sidecar is not a gateway container"
 # matching container from every manifest kustomization.yaml includes.
 run_case "gateway-cache-is-off: no gateway container left to judge" fail \
 	'./scripts/gateway-cache-is-off.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945be5865b5cfafff9adb0f726719a7cdb29a1d26cabcc5c4c79ed2c8ff\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the"
 
 # The gateway's declassify key (invariant 27). POST /v1/fuse/declassify lifts a
@@ -897,7 +897,7 @@ run_case "declassify-is-keyed: an installer never gives an existing Secret the k
 # Each must say it measured nothing, never OK.
 run_case "declassify-is-keyed: no gateway container left to judge" fail \
 	'./scripts/declassify-is-keyed.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945be5865b5cfafff9adb0f726719a7cdb29a1d26cabcc5c4c79ed2c8ff\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the declassify key"
 
 run_case "declassify-is-keyed: no installer left to read" fail \
@@ -2041,8 +2041,8 @@ run_case "run-budget-ceiling-is-set: a comment next to the ceiling changes" pass
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "# The operator\x27s ceiling on a run\x27s budget (tokenfuse v1.5.0,", "# The operator\x27s ceiling on the budget of a run (tokenfuse v1.5.0,")')"
 
-TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945be5865b5cfafff9adb0f726719a7cdb29a1d26cabcc5c4c79ed2c8ff\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
-edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945be5865b5cfafff9adb0f726719a7cdb29a1d26cabcc5c4c79ed2c8ff\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
+TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
 run_case "run-budget-ceiling-is-set: no gateway container left to judge" fail \
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$TEETH_EDIT_68" \
@@ -2873,6 +2873,96 @@ run_case "pii-config: the library is gone (measured nothing)" fail \
 run_case "pii-config: a comment names the file (must pass)" pass \
 	'./scripts/pii-config-reaches-every-door.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n", "            # e.g. TOKENFUSE_PII_CONFIG\n            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n")')"
+
+# dlp-unread (invariant 118): one word for the files no scanner reads, on every gateway door, kept across upgrades.
+run_case "dlp-unread: a manifest declares the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n", "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n            - \x7b name: TOKENFUSE_DLP_UNREAD, value: \"pictures\" \x7d\n")')" \
+	"so every apply puts that value over the operator's"
+
+run_case "dlp-unread: the Bedrock door is forgotten" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "DLU_DOORS=\"tokenfuse-gateway tokenfuse-gateway-bedrock\"", "DLU_DOORS=\"tokenfuse-gateway\"")')" \
+	"note, before the apply: the doors have"
+
+run_case "dlp-unread: a mistyped word is taken" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "*) return 1 ;; esac", "*) return 0 ;; esac")')" \
+	"the word 'notes' is taken"
+
+run_case "dlp-unread: a door made since has no word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "word=\"$has\"; kept=\"$has\"", "kept=\"$has\"")')" \
+	"kept and given to a door made since"
+
+run_case "dlp-unread: two doors that disagree go on" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "&& [ \"$has\" != \"$word\" ]; then", "&& false; then")')" \
+	"cut short between two doors, and a run without the flag goes on"
+
+run_case "dlp-unread: the run says that files go on where they are refused" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "*)      said=\"are refused, pictures go on", "*)      said=\"all go on")')" \
+	"the run does not say what happens to a file"
+
+run_case "dlp-unread: a cluster that does not answer counts as one with no word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      || die \"could not ask the cluster for $door\"", "      || said=\"\"")')" \
+	"the run goes on as if no word were kept"
+
+run_case "dlp-unread: the word comes after the new image" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", "\ndlp_unread_settle before\n", "\n")')" \
+	"deploy.sh does not put the word on the doors before the new release goes in"
+
+run_case "dlp-unread: a door this run made is not given the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "\ndlp_unread_settle after\n", "\n")')" \
+	"deploy-gcp.sh does not settle the word after the Bedrock door"
+
+run_case "dlp-unread: a deploy path never checks the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "\ndlp_unread_check\n", "\n")')" \
+	"deploy-aws.sh does not check the word before its first step"
+
+run_case "dlp-unread: a deploy path does not take the flag" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", "    --dlp-unread) TOKENFUSE_DLP_UNREAD=\"$2\"; shift 2 ;;\n", "")')" \
+	"deploy.sh does not take --dlp-unread"
+
+run_case "dlp-unread: a door runs a tokenfuse that does not know the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'import re; p="manifests/61-tokenfuse-gateway-bedrock.yaml"; t=open(p).read(); n=re.sub(r"/tokenfuse:v[0-9.]+@", "/tokenfuse:v1.41.1@", t); assert n != t; open(p, "w").write(n)')" \
+	"runs a tokenfuse before v1.43.0"
+
+run_case "dlp-unread: a third gateway the library does not know" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 't = open("manifests/61-tokenfuse-gateway-bedrock.yaml").read(); l = "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n"; assert l in t; open("manifests/62-third.yaml", "w").write(t.replace(l, "").replace("tokenfuse-gateway-bedrock", "tokenfuse-gateway-third"))')" \
+	"tokenfuse-gateway-third runs the gateway and lib/dlp-unread.sh does not know it"
+
+run_case "dlp-unread: a launcher moves the word past the library" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", "\ndlp_unread_settle after\n", "\ndlp_unread_settle after\nk_ \"-n agent-stack set env deploy/tokenfuse-gateway -c gateway TOKENFUSE_DLP_UNREAD=note\"\n")')" \
+	"deploy.sh names TOKENFUSE_DLP_UNREAD outside lib/dlp-unread.sh"
+
+run_case "dlp-unread: a cluster that refuses the word goes on to the apply" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "        || die \"could not set TOKENFUSE_DLP_UNREAD on $door\"", "        || true")')" \
+	"and the run goes on to the apply"
+
+run_case "dlp-unread: the run says what holds on no door" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "  [ -n \"$doors\" ] || die", "  true || die")')" \
+	"no door is there after the apply"
+
+run_case "dlp-unread: the library is gone (measured nothing)" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'import os; os.remove("lib/dlp-unread.sh")')" \
+	"measured NOTHING"
+
+run_case "dlp-unread: a comment names the variable (must pass)" pass \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n", "            # e.g. TOKENFUSE_DLP_UNREAD\n            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n")')"
 
 TEETH_EDIT_112="$(py 'edit("cloud/aws/deploy-aws.sh", "    --pii-mode) PII_MODE=\"$2\"; shift 2 ;;\n", "")')"
 run_case "deploy-flags-agree: a deploy path stops taking --pii-mode" fail \
@@ -3878,7 +3968,7 @@ run_case "broker-blocks-raw-secrets: the broker cannot reach wardryx" fail \
 
 run_case "broker-blocks-raw-secrets: the broker image cannot be pulled" fail \
 	'./scripts/broker-blocks-raw-secrets.sh' \
-	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945be5865b5cfafff9adb0f726719a7cdb29a1d26cabcc5c4c79ed2c8ff\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
 	"could not pull ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag"
 
 run_case "broker-blocks-raw-secrets: no broker left to judge" fail \
@@ -4765,7 +4855,7 @@ run_case "tokenfuse-door-origins: the gateway is left on tokenfuse v1.22.0" fail
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the control plane digest is not the release pin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "e1ac82984477eadc580a9ec34d45089a0fc035c028a3cf9d6593d35d1e60fb2a", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "6250cf99035cc4ff273b617db4bf4eef4399d6ec99bc12b431d284ce4d724923", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the gateway's list names the broker's origin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
@@ -4923,7 +5013,7 @@ d = json.load(open("images/console-engines.json")); d["lag"]["wardryx"] = "an ol
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba8", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
 	"name 2 references for ghcr.io/taipanbox/tokenfuse"
 run_case "console-engines: one console reference moves alone" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \

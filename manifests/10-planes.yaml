@@ -66,7 +66,7 @@ spec:
           # 2026-09-02 on v0.4.3, the published
           # image carries /usr/local/bin/tokenfuse-cloud exactly as the local
           # build did.
-          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.42.0@sha256:e1ac82984477eadc580a9ec34d45089a0fc035c028a3cf9d6593d35d1e60fb2a
+          image: ghcr.io/taipanbox/tokenfuse-control-plane:v1.43.0@sha256:6250cf99035cc4ff273b617db4bf4eef4399d6ec99bc12b431d284ce4d724923
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse-cloud"]
           env:
@@ -215,7 +215,7 @@ spec:
           # called `tokenfuse`. Measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3 by listing /usr/local/bin
           # in the published image, which is the only way to know.
-          image: ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945be5865b5cfafff9adb0f726719a7cdb29a1d26cabcc5c4c79ed2c8ff
+          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2
           imagePullPolicy: IfNotPresent
           command: ["/usr/local/bin/tokenfuse"]
           env:
@@ -391,6 +391,9 @@ spec:
             # half ALONE is not, and splitting a key across two phrases
             # ("part one is AKIAIOSF and part two is ...") passes untouched.
             # It catches carelessness. It does not stop intent.
+            # A file no scanner reads (a PDF, an archive) is refused with it, and a picture goes on. TOKENFUSE_DLP_UNREAD
+            # changes that and is not declared here on purpose: `apply` would put the declared word over the operator's.
+            # `--dlp-unread` on the three deploy scripts sets it and a re-run keeps it (CLAUDE.md invariant 118).
             - { name: TOKENFUSE_DLP, value: "block" }
             - { name: TOKENFUSE_DATA_DIR, value: "/var/lib/stack/traces/gateway" }
             # WHERE THE CALLS ACTUALLY GO. Leave this unset and the gateway does
@@ -531,7 +534,7 @@ spec:
           # one thing worth checking before swapping a distroless-looking image
           # in underneath it: measured 2026-09-01 on v0.4.1 and 2026-09-02 on
           # v0.4.3, the published image has one (/usr/bin/dash).
-          image: ghcr.io/taipanbox/tokenfuse:v1.42.0@sha256:aec45945be5865b5cfafff9adb0f726719a7cdb29a1d26cabcc5c4c79ed2c8ff
+          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:

@@ -148,6 +148,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/firewall-is-enforce-by-default.sh # invariant 37 (its flag half is deploy-flags-agree.sh)
 ./scripts/pii-is-shadow-by-default.sh # invariant 38 (its flag half is deploy-flags-agree.sh)
 ./scripts/pii-config-reaches-every-door.sh # invariant 38
+./scripts/dlp-unread-reaches-every-door.sh # invariant 118
 ./scripts/identity-files-are-checked.sh # invariant 39; needs Docker and pulls the gateway image
 ./scripts/metered-doors-require-keys.sh # invariant 50; needs Docker and pulls the gateway image
 ./scripts/broker-blocks-raw-secrets.sh # invariant 51; needs Docker and pulls the gateway image
@@ -326,6 +327,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 28 Every gateway container sets the operator's ceiling on a run's budget, and the figure is one the gateway can start on.
 - 37 The agent firewall runs in enforce on every gateway this launcher starts, and one switch changes it.
 - 38 The PII scanners run in shadow on every gateway and every MCP broker this launcher starts, and one switch changes them.
+- 118 A file no scanner reads is refused by tokenfuse's default, one flag changes that on every gateway door, and the operator's word outlives an upgrade.
 - 44 A cost report never under-reports: a running machine type with no published rate makes `cloud/aws/cost-live.sh` and `cloud/gcp/cost-live.sh` exit non-zero and name the type, and no total prints.
 - 66 The CostCrew run ceiling is a figure a person chose, validated before anything is installed and written after the last apply; the crew runs on its schedule, and cadence and that ceiling bound what it spends.
 - 95 The gateway's spend reaches the FinOps console: focus-export writes one whole FOCUS CSV into `focus/gateway` on the events claim, the bus owner makes that directory, and the costcrew console reads it read only.
@@ -345,7 +347,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 117 Every agent has one risk level on the evidence this stack feeds idryx, `idryx serve` is the one writer of it on the bus, and what was not looked at is said.
 - 62 A static client key is admitted at a door only when its key id is on that door's named allow-list, and every name on a list is a key this install mints and has a written reason.
 - 63 wardryx verifies the agent's own token and its DPoP proof itself, and answers 403 when the asserted agent is not the token's subject.
-- 74 The stack runs tokenfuse v1.42.0 by tag and digest, and each tokenfuse door accepts a proof only for its own addresses, while wardryx's agent-token door accepts the union.
+- 74 The stack runs tokenfuse v1.43.0 by tag and digest, and each tokenfuse door accepts a proof only for its own addresses, while wardryx's agent-token door accepts the union.
 - 85 The fire drills reach the MCP broker with a key of their own, every static key the broker admits is a gateway key of the same id and secret, and mockryx's broker drills pass against the broker as this repository configures it.
 - 99 VOUCHRYX_ISSUER is unique per site and is the doors' and the agents' issuer, a peer site is trusted with its own agents apart, and every setting is kept until it is changed.
 - 101 An agent run as a Kubernetes Job is one run under one run id, calls a model only through a door inside the cluster, holds no provider key, and carries the baseline.

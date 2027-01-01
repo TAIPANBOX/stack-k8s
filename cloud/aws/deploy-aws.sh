@@ -50,6 +50,9 @@
 # kustomization and after the typed render, and the gateway rolls to it by itself.
 # `--pii-config <file|off>` names a JSON file of the countries whose personal numbers the gateway, the Bedrock
 # door and the MCP broker look for (tokenfuse v1.42.0). A re-run keeps it, `off` ends it. lib/pii-config.sh.
+# `--dlp-unread <pictures|refuse|note>` says what happens to a file no scanner reads (a PDF, an office document, an archive,
+# a sound, a film). tokenfuse refuses it with 403 dlp_blocked and lets pictures go on; `note` lets all of it go on and says
+# so in the answer, `refuse` stops pictures too. A re-run keeps it. lib/dlp-unread.sh, CLAUDE.md invariant 118.
 # `--run-budget-ceiling <usd>` sets the most one run may be allowed to carry, as
 # TOKENFUSE_MAX_RUN_BUDGET_USD on the gateway (tokenfuse v1.5.0). Without it the manifest's
 # 5.00 stands, which is the gateway's own built-in run budget, so an ordinary run is
@@ -191,6 +194,8 @@ TOOL_HOLD="${TOOL_HOLD:-}"
 PII_MODE="${PII_MODE:-}"
 # The file of countries (CLAUDE.md invariant 38, lib/pii-config.sh). Empty keeps what the cluster has, none until one is given.
 PII_CONFIG="${PII_CONFIG:-}"
+# Files no scanner reads (CLAUDE.md invariant 118, lib/dlp-unread.sh). Empty keeps what the cluster has.
+TOKENFUSE_DLP_UNREAD="${TOKENFUSE_DLP_UNREAD:-}"
 # Build tokenfuse, trailryx and costcrew on a node instead of pulling them.
 #
 # Off, since 2026-09-01, because all three are published and pinned in the
@@ -236,6 +241,7 @@ while [ $# -gt 0 ]; do
     --tool-hold) TOOL_HOLD="$2"; shift 2 ;;
     --pii-mode) PII_MODE="$2"; shift 2 ;;
     --pii-config) PII_CONFIG="$2"; shift 2 ;;
+    --dlp-unread) TOKENFUSE_DLP_UNREAD="$2"; shift 2 ;;
     --skip-install)  SKIP_INSTALL=1; shift ;;
     --skip-images)   SKIP_IMAGES=1; shift ;;
     # The header block, found rather than counted.
@@ -451,6 +457,7 @@ TYPED_RISK_SIGNAL="$("$ROOT/typed/mode.sh" risk ${TYPED_ARGS[@]+"${TYPED_ARGS[@]
 vouchryx_federation_check "$ROOT"
 . "$ROOT/lib/bedrock-door.sh" || die "no lib/bedrock-door.sh in $ROOT"
 . "$ROOT/lib/pii-config.sh" || die "no lib/pii-config.sh in $ROOT"
+. "$ROOT/lib/dlp-unread.sh" || die "no lib/dlp-unread.sh in $ROOT"
 bedrock_door_check
 # The client keys' settings (CLAUDE.md invariant 102): AGENT_KEYS, KEY_RPS, KEY_BURST, KEY_CONCURRENCY and
 # UNIT_BUDGETS, from the environment, refused here before anything is installed; kept for the next deploy.
@@ -493,6 +500,7 @@ if [ -n "$PII_MODE" ]; then
     || die "the PII scanners' mode was refused, so nothing has been installed yet."
 fi
 pii_config_check
+dlp_unread_check
 say "using this checkout: $ROOT"
 
 # A rebuilt cluster is likely to be handed the previous one's public addresses,
@@ -715,6 +723,7 @@ policy_store_guard   # CLAUDE.md invariant 43, GOTCHAS 129: refuse before anythi
 policy_kept_guard    # CLAUDE.md invariant 106: a policy file of your own is left out of the apply
 tool_hold_guard      # CLAUDE.md invariant 83: a call the hold would stop ends the run here, with the list
 identity_mint_guard  # CLAUDE.md invariant 85: the operator's own client keys must hold drills-broker and broker-caller first
+dlp_unread_settle before
 policy_tree_tar | su_ "$FIRST" 'sh -c "mkdir -p /root/stack-k8s && tar -xz -C /root/stack-k8s"'
 # The bus owner runs on every apply (CLAUDE.md invariants 89 and 95), but a Job that finished less than ten
 # minutes ago is still there, and apply leaves an unchanged Job alone: a new directory in its script (focus/,
@@ -918,6 +927,9 @@ bedrock_door_settle "$ROOT"
 
 # The file of countries (CLAUDE.md invariant 38), last, so a door this run made reads it too.
 pii_config_settle
+
+# What happens to files no scanner reads (CLAUDE.md invariant 118), here for a door this run made.
+dlp_unread_settle after
 
 say "waiting for rollouts"
 for d in $(k_ "-n agent-stack get deploy -o name"); do

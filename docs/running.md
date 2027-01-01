@@ -103,9 +103,9 @@ KUBECONFIG=./kubeconfig.yaml ./tunnel/up.sh
 ```
 
 `tunnel/up.sh` brings up the tunnel and nothing else: it needs the stack to be there, does not upgrade it, and leaves
-every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--pii-config`, `--trust-domain`) as it is.
+every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--pii-config`, `--dlp-unread`, `--trust-domain`) as it is.
 `tunnel/down.sh` takes it away the same way. `kubectl apply -k manifests/` by hand puts the declared values back,
-but for the file of countries, which only `--pii-config off` ends.
+but for the file of countries, which only `--pii-config off` ends, and the word of `--dlp-unread`.
 
 Every one of them is idempotent, and that is now true rather than merely
 claimed: the first time anyone ran this twice on the same machine it broke six
@@ -220,12 +220,33 @@ unchanged. The gateway adds an `x-fuse-dlp` header to its answer with how many f
   the check here finds the mistake before the install rather than at pod start. The value
   is applied after the manifests, and the broker takes it only when the typed-answer plane is
   applied. Give the flag on every run: a re-run without it returns both to `shadow`.
-- **Personal numbers of thirteen countries** are off until `--pii-config <file>` (or `PII_CONFIG`) names a file of them, once for every gateway door and the MCP broker. The file is TokenFuse's ([what it may hold](https://github.com/TAIPANBOX/tokenfuse/blob/v1.42.0/docs/13-security-hardening.md)). Unlike the mode it is kept by a run without the flag; a changed one rolls the pods, and `--pii-config off` ends it.
+- **Personal numbers of thirteen countries** are off until `--pii-config <file>` (or `PII_CONFIG`) names a file of them, once for every gateway door and the MCP broker. The file is TokenFuse's ([what it may hold](https://github.com/TAIPANBOX/tokenfuse/blob/v1.43.0/docs/13-security-hardening.md)). Unlike the mode it is kept by a run without the flag; a changed one rolls the pods, and `--pii-config off` ends it.
 
 ```bash
 ./deploy.sh --servers ... --hcloud-token ... --trust-domain acme.example \
   --pii-mode mask
 ```
+
+## Files no scanner reads
+
+Secrets in a prompt stop the call here (`TOKENFUSE_DLP` is `block`). No scanner reads the inside of a PDF, an office
+document, an archive, a sound or a film, so since TokenFuse 1.43.0 both gateway doors refuse such a file with
+`403 dlp_blocked`, sent whole or as an address or a file id. A picture goes on, and the `x-fuse-dlp` header of the answer
+says that it was not scanned.
+
+`--dlp-unread <word>` on the three deploy scripts (or `TOKENFUSE_DLP_UNREAD` in the environment) changes it for every door:
+
+| Word | Pictures | PDFs, office documents, archives, sound, film |
+|---|---|---|
+| `pictures`, the default | go on, with a note | refused |
+| `note` | go on, with a note | go on, with a note |
+| `refuse` | refused | refused |
+
+Any other word is refused before anything is installed. Unlike `--pii-mode`, a run without the flag keeps the word. On an
+upgrade it is on the doors before the new image is, so files you let go on are not refused in between. To go back to the
+default, give `--dlp-unread pictures`. The word lives on the Deployment: a cluster made anew, or a gateway Deployment you
+deleted, starts on the default until you give the flag again. A file that was refused stays in the conversation and stops its later turns too: take
+it out of the history, send its text, or choose `note`.
 
 ## Being told, rather than watching
 
