@@ -19,6 +19,7 @@ on:
       - deploy.sh
       - install.sh
       - lib/verified-fetch.sh
+      - lib/dlp-unread.sh
       - evidence/per-agent-keys-k3s/k3s-up.sh
       - evidence/tunnel-keeps-values-k3s/**
       - .github/workflows/tunnel-keeps-values.yml
@@ -31,6 +32,7 @@ on:
       - deploy.sh
       - install.sh
       - lib/verified-fetch.sh
+      - lib/dlp-unread.sh
       - evidence/per-agent-keys-k3s/k3s-up.sh
       - evidence/tunnel-keeps-values-k3s/**
       - .github/workflows/tunnel-keeps-values.yml

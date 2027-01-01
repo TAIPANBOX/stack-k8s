@@ -2874,6 +2874,76 @@ run_case "pii-config: a comment names the file (must pass)" pass \
 	'./scripts/pii-config-reaches-every-door.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n", "            # e.g. TOKENFUSE_PII_CONFIG\n            - \x7b name: TOKENFUSE_DLP_PII, value: \"shadow\" \x7d\n")')"
 
+# dlp-unread (invariant 118): one word for the files no scanner reads, on every gateway door, kept across upgrades.
+run_case "dlp-unread: a manifest declares the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n", "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n            - \x7b name: TOKENFUSE_DLP_UNREAD, value: \"pictures\" \x7d\n")')" \
+	"so every apply puts that value over the operator's"
+
+run_case "dlp-unread: the Bedrock door is forgotten" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "DLU_DOORS=\"tokenfuse-gateway tokenfuse-gateway-bedrock\"", "DLU_DOORS=\"tokenfuse-gateway\"")')" \
+	"note, before the apply: the doors have"
+
+run_case "dlp-unread: a mistyped word is taken" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "*) return 1 ;; esac", "*) return 0 ;; esac")')" \
+	"the word 'notes' is taken"
+
+run_case "dlp-unread: a door made since has no word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "word=\"$has\"; kept=\"$has\"", "kept=\"$has\"")')" \
+	"kept and given to a door made since"
+
+run_case "dlp-unread: two doors that disagree go on" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "&& [ \"$has\" != \"$word\" ]; then", "&& false; then")')" \
+	"cut short between two doors, and a run without the flag goes on"
+
+run_case "dlp-unread: the run says that files go on where they are refused" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "*)      said=\"are refused, pictures go on", "*)      said=\"all go on")')" \
+	"the run does not say what happens to a file"
+
+run_case "dlp-unread: a cluster that does not answer counts as one with no word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      || die \"could not ask the cluster for $door\"", "      || said=\"\"")')" \
+	"the run goes on as if no word were kept"
+
+run_case "dlp-unread: the word comes after the new image" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", "\ndlp_unread_settle before\n", "\n")')" \
+	"deploy.sh does not put the word on the doors before the new release goes in"
+
+run_case "dlp-unread: a door this run made is not given the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("cloud/gcp/deploy-gcp.sh", "\ndlp_unread_settle after\n", "\n")')" \
+	"deploy-gcp.sh does not settle the word after the Bedrock door"
+
+run_case "dlp-unread: a deploy path never checks the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "\ndlp_unread_check\n", "\n")')" \
+	"deploy-aws.sh does not check the word before its first step"
+
+run_case "dlp-unread: a deploy path does not take the flag" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", "    --dlp-unread) TOKENFUSE_DLP_UNREAD=\"$2\"; shift 2 ;;\n", "")')" \
+	"deploy.sh does not take --dlp-unread"
+
+run_case "dlp-unread: a door runs a tokenfuse that does not know the word" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'import re; p="manifests/61-tokenfuse-gateway-bedrock.yaml"; t=open(p).read(); n=re.sub(r"/tokenfuse:v[0-9.]+@", "/tokenfuse:v1.42.0@", t); assert n != t or "v1.42.0@" in t; open(p, "w").write(n)')" \
+	"runs a tokenfuse before v1.43.0"
+
+run_case "dlp-unread: the library is gone (measured nothing)" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'import os; os.remove("lib/dlp-unread.sh")')" \
+	"measured NOTHING"
+
+run_case "dlp-unread: a comment names the variable (must pass)" pass \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("manifests/10-planes.yaml", "            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n", "            # e.g. TOKENFUSE_DLP_UNREAD\n            - \x7b name: TOKENFUSE_DLP, value: \"block\" \x7d\n")')"
+
 TEETH_EDIT_112="$(py 'edit("cloud/aws/deploy-aws.sh", "    --pii-mode) PII_MODE=\"$2\"; shift 2 ;;\n", "")')"
 run_case "deploy-flags-agree: a deploy path stops taking --pii-mode" fail \
 	'./scripts/deploy-flags-agree.sh' \

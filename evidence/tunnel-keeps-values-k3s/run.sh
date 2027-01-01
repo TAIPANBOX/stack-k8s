@@ -83,9 +83,18 @@ for name in ("TRUST_DOMAIN", "RUN_BUDGET_CEILING", "COSTCREW_CEILING_ARG", "FIRE
         sys.exit(f"{name}: {len(blocks)} blocks")
     print(blocks[0])
 PY
+# Files no scanner reads (invariant 118): the launcher's own library. The word is given once; every later launch is a run
+# without the flag. A tree from before 1.33.0 has none.
+UNREAD=0
+# shellcheck disable=SC2034  # read by lib/dlp-unread.sh
+TOKENFUSE_DLP_UNREAD=note
+if [ -f "$work/tree/lib/dlp-unread.sh" ]; then . "$work/tree/lib/dlp-unread.sh"; UNREAD=1; fi
+unread() { if [ "$UNREAD" = 1 ]; then is "files no scanner reads, $1" note "$(gw_env TOKENFUSE_DLP_UNREAD)"; fi; }
 launch() {
+  if [ "$UNREAD" = 1 ]; then dlp_unread_settle before; fi
   "$REAL" apply -k "$work/tree/manifests" >"$work/apply.txt" 2>&1 || { cat "$work/apply.txt"; nothing "kubectl apply -k manifests failed"; }
   . "$work/launcher.sh"
+  if [ "$UNREAD" = 1 ]; then dlp_unread_settle after; fi
   sed 's/@WARDRYX_APPROVAL_V2_UNTIL@/2026-01-01T00:00:00Z/' "$work/tree/keyryx/wardryx-patch.yaml" \
     | k patch deployment wardryx --type strategic --patch-file /dev/stdin >/dev/null || die "the wardryx Keyryx patch"
   k patch deployment genaryx-console --type strategic --patch-file "$work/tree/keyryx/console-findings-patch.yaml" >/dev/null || die "the console Keyryx patch"
@@ -103,6 +112,9 @@ others() {
 head_ "a launcher: manifests/, then the values it sets after them"
 "$REAL" version 2>/dev/null | tail -1
 launch
+# shellcheck disable=SC2034
+TOKENFUSE_DLP_UNREAD=""
+unread "as the flag said"
 others
 # install.sh makes this one; what it holds is not read here.
 printf 'apiVersion: v1\nkind: Secret\nmetadata: { name: stack-tunnel-proxy }\nstringData: { ca.crt: x, tls.crt: x, tls.key: x, token: x }\n' \
@@ -132,7 +144,17 @@ take again
 same "a second run changes nothing" after again
 
 head_ "the launcher again, over a cluster with a tunnel"
+unread "after the tunnel"
+"$REAL" apply -k "$work/tree/manifests" >/dev/null || nothing "kubectl apply -k manifests failed"
+unread "after an apply on its own"
 launch
+unread "after a launcher without the flag"
+if [ "$UNREAD" = 1 ]; then
+  "$REAL" apply -f "$work/tree/manifests/61-tokenfuse-gateway-bedrock.yaml" >/dev/null || nothing "could not apply the Bedrock door"
+  dlp_unread_settle after
+  is "a door made later has the word" note "$(k get deploy tokenfuse-gateway-bedrock -o jsonpath="{.spec.template.spec.containers[?(@.name=='gateway')].env[?(@.name=='TOKENFUSE_DLP_UNREAD')].value}")"
+  "$REAL" delete -f "$work/tree/manifests/61-tokenfuse-gateway-bedrock.yaml" >/dev/null || nothing "could not take the Bedrock door away"
+fi
 is "the console keeps its way to the daemon" '{"name":"GENARYX_WG_UAPI_SOCKET","value":"wg-uapi.agent-tunnel:9090"}' "$(con_env GENARYX_WG_UAPI_SOCKET)"
 
 head_ "tunnel/down.sh"

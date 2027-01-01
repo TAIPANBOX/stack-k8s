@@ -70,6 +70,7 @@ step "the typed-answer door is minted by the deploy" "./scripts/typed-door-is-mi
 step "the gateway caps what a run may declare" "./scripts/run-budget-ceiling-is-set.sh"
 step "the agent firewall runs in enforce by default" "./scripts/firewall-is-enforce-by-default.sh"
 step "the PII scanners run in shadow by default" "./scripts/pii-is-shadow-by-default.sh"
+step "one word for files no scanner reads" "./scripts/dlp-unread-reaches-every-door.sh"
 step "client keys and the identity map are checked first" "./scripts/identity-files-are-checked.sh"
 step "the gateway requires client keys, minted when none are given" "./scripts/metered-doors-require-keys.sh"
 step "the MCP broker blocks raw secrets and asks the policy plane" "./scripts/broker-blocks-raw-secrets.sh"

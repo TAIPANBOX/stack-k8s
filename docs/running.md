@@ -103,9 +103,9 @@ KUBECONFIG=./kubeconfig.yaml ./tunnel/up.sh
 ```
 
 `tunnel/up.sh` brings up the tunnel and nothing else: it needs the stack to be there, does not upgrade it, and leaves
-every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--pii-config`, `--trust-domain`) as it is.
+every value a deploy flag set (`--run-budget-ceiling`, `--firewall`, `--pii-mode`, `--pii-config`, `--dlp-unread`, `--trust-domain`) as it is.
 `tunnel/down.sh` takes it away the same way. `kubectl apply -k manifests/` by hand puts the declared values back,
-but for the file of countries, which only `--pii-config off` ends.
+but for the file of countries, which only `--pii-config off` ends, and the word of `--dlp-unread`.
 
 Every one of them is idempotent, and that is now true rather than merely
 claimed: the first time anyone ran this twice on the same machine it broke six
@@ -226,6 +226,26 @@ unchanged. The gateway adds an `x-fuse-dlp` header to its answer with how many f
 ./deploy.sh --servers ... --hcloud-token ... --trust-domain acme.example \
   --pii-mode mask
 ```
+
+## Files no scanner reads
+
+Secrets in a prompt stop the call here (`TOKENFUSE_DLP` is `block`). No scanner reads the inside of a PDF, an office
+document, an archive, a sound or a film, so since TokenFuse 1.43.0 both gateway doors refuse such a file with
+`403 dlp_blocked`, sent whole or as an address or a file id. A picture goes on, and the `x-fuse-dlp` header of the answer
+says that it was not scanned.
+
+`--dlp-unread <word>` on the three deploy scripts (or `TOKENFUSE_DLP_UNREAD` in the environment) changes it for every door:
+
+| Word | Pictures | PDFs, office documents, archives, sound, film |
+|---|---|---|
+| `pictures`, the default | go on, with a note | refused |
+| `note` | go on, with a note | go on, with a note |
+| `refuse` | refused | refused |
+
+Any other word is refused before anything is installed. Unlike `--pii-mode`, a run without the flag keeps the word. On an
+upgrade it is on the doors before the new image is, so files you let go on are not refused in between. To go back to the
+default, give `--dlp-unread pictures`. A file that was refused stays in the conversation and stops its later turns too: take
+it out of the history, send its text, or choose `note`.
 
 ## Being told, rather than watching
 

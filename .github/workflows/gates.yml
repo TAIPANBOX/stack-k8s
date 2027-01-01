@@ -178,6 +178,8 @@ jobs:
         run: ./scripts/pii-is-shadow-by-default.sh
       - name: one file of countries for every gateway door and the MCP broker, off until it is given (invariant 38)
         run: ./scripts/pii-config-reaches-every-door.sh
+      - name: one word for the files no scanner reads, on every gateway door and across upgrades (invariant 118)
+        run: ./scripts/dlp-unread-reaches-every-door.sh
 
       # Added 2026-10-13. The gateway's client keys and identity map come in as files through
       # identity/up.sh: the keys as a Secret, the map as a ConfigMap mounted read only, both

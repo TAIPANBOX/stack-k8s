@@ -108,6 +108,7 @@ spec:
             - { name: TOKENFUSE_FIREWALL, value: "enforce" }
             - { name: TOKENFUSE_DLP_PII, value: "shadow" }
             - { name: TOKENFUSE_REQUIRE_RUN_ID, value: "1" }
+            # TOKENFUSE_DLP_UNREAD is not declared: lib/dlp-unread.sh gives the door the first gateway's (CLAUDE.md invariant 118).
             - { name: TOKENFUSE_DLP, value: "block" }
             # Its own trace directory, which focus-export below reads, and its own stream on the bus:
             # tokenfuse-openai.ndjson, the stem heraldyx reads as source tokenfuse for a second gateway on the

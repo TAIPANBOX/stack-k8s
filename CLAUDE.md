@@ -148,6 +148,7 @@ Two callers, one copy of each check: `.github/workflows/gates.yml` and
 ./scripts/firewall-is-enforce-by-default.sh # invariant 37 (its flag half is deploy-flags-agree.sh)
 ./scripts/pii-is-shadow-by-default.sh # invariant 38 (its flag half is deploy-flags-agree.sh)
 ./scripts/pii-config-reaches-every-door.sh # invariant 38
+./scripts/dlp-unread-reaches-every-door.sh # invariant 118
 ./scripts/identity-files-are-checked.sh # invariant 39; needs Docker and pulls the gateway image
 ./scripts/metered-doors-require-keys.sh # invariant 50; needs Docker and pulls the gateway image
 ./scripts/broker-blocks-raw-secrets.sh # invariant 51; needs Docker and pulls the gateway image
@@ -326,6 +327,7 @@ size. Invariants 2, 4 and 5 are held by no script. The open list is `docs/invari
 - 28 Every gateway container sets the operator's ceiling on a run's budget, and the figure is one the gateway can start on.
 - 37 The agent firewall runs in enforce on every gateway this launcher starts, and one switch changes it.
 - 38 The PII scanners run in shadow on every gateway and every MCP broker this launcher starts, and one switch changes them.
+- 118 A file no scanner reads is refused by tokenfuse's default, one flag changes that on every gateway door, and the operator's word outlives an upgrade.
 - 44 A cost report never under-reports: a running machine type with no published rate makes `cloud/aws/cost-live.sh` and `cloud/gcp/cost-live.sh` exit non-zero and name the type, and no total prints.
 - 66 The CostCrew run ceiling is a figure a person chose, validated before anything is installed and written after the last apply; the crew runs on its schedule, and cadence and that ceiling bound what it spends.
 - 95 The gateway's spend reaches the FinOps console: focus-export writes one whole FOCUS CSV into `focus/gateway` on the events claim, the bus owner makes that directory, and the costcrew console reads it read only.

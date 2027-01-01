@@ -391,6 +391,9 @@ spec:
             # half ALONE is not, and splitting a key across two phrases
             # ("part one is AKIAIOSF and part two is ...") passes untouched.
             # It catches carelessness. It does not stop intent.
+            # A file no scanner reads (a PDF, an archive) is refused with it, and a picture goes on. TOKENFUSE_DLP_UNREAD
+            # changes that and is not declared here on purpose: `apply` would put the declared word over the operator's.
+            # `--dlp-unread` on the three deploy scripts sets it and a re-run keeps it (CLAUDE.md invariant 118).
             - { name: TOKENFUSE_DLP, value: "block" }
             - { name: TOKENFUSE_DATA_DIR, value: "/var/lib/stack/traces/gateway" }
             # WHERE THE CALLS ACTUALLY GO. Leave this unset and the gateway does
