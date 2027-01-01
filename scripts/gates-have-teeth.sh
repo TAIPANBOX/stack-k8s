@@ -837,7 +837,7 @@ run_case "gateway-cache-is-off: a subcommand sidecar is not a gateway container"
 # matching container from every manifest kustomization.yaml includes.
 run_case "gateway-cache-is-off: no gateway container left to judge" fail \
 	'./scripts/gateway-cache-is-off.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.1@sha256:aa33ff7c7392bd198f982575875732ceacdf0faef765b68d47e5c72c5135bb95\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the"
 
 # The gateway's declassify key (invariant 27). POST /v1/fuse/declassify lifts a
@@ -897,7 +897,7 @@ run_case "declassify-is-keyed: an installer never gives an existing Secret the k
 # Each must say it measured nothing, never OK.
 run_case "declassify-is-keyed: no gateway container left to judge" fail \
 	'./scripts/declassify-is-keyed.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.1@sha256:aa33ff7c7392bd198f982575875732ceacdf0faef765b68d47e5c72c5135bb95\n", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.0.4\n")')" \
 	"measured nothing about the declassify key"
 
 run_case "declassify-is-keyed: no installer left to read" fail \
@@ -2041,8 +2041,8 @@ run_case "run-budget-ceiling-is-set: a comment next to the ceiling changes" pass
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$(py 'edit("manifests/10-planes.yaml", "# The operator\x27s ceiling on a run\x27s budget (tokenfuse v1.5.0,", "# The operator\x27s ceiling on the budget of a run (tokenfuse v1.5.0,")')"
 
-TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
-edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
+TEETH_EDIT_68="$(py 'edit("manifests/10-planes.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.1@sha256:aa33ff7c7392bd198f982575875732ceacdf0faef765b68d47e5c72c5135bb95\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")
+edit("manifests/61-tokenfuse-gateway-bedrock.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.1@sha256:aa33ff7c7392bd198f982575875732ceacdf0faef765b68d47e5c72c5135bb95\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR", "          image: ghcr.io/taipanbox/tokenfuse-other:v1.5.0\n          imagePullPolicy: IfNotPresent\n          command: [\"/usr/local/bin/tokenfuse\"]\n          env:\n            - \x7b name: TOKENFUSE_ADDR")')"
 run_case "run-budget-ceiling-is-set: no gateway container left to judge" fail \
 	'./scripts/run-budget-ceiling-is-set.sh' \
 	"$TEETH_EDIT_68" \
@@ -2954,6 +2954,36 @@ run_case "dlp-unread: the run says what holds on no door" fail \
 	'./scripts/dlp-unread-reaches-every-door.sh' \
 	"$(py 'edit("lib/dlp-unread.sh", "  [ -n \"$doors\" ] || die", "  true || die")')" \
 	"no door is there after the apply"
+
+run_case "dlp-unread: a door that lets files go on is not named" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      note) note \"$door lets files", "      note) ok \"$door lets files")')" \
+	"and the checks do not name it"
+
+run_case "dlp-unread: the checks pass a word tokenfuse does not start on" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      *) bad \"$door has", "      *) ok \"$door has")')" \
+	"and the checks pass it or print it"
+
+run_case "dlp-unread: the checks pass on a cluster that does not answer" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      || \x7b bad \"$door: the cluster did not say", "      || \x7b ok \"$door: the cluster did not say")')" \
+	"and the checks do not fail"
+
+run_case "dlp-unread: verify.sh says nothing of files no scanner reads" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("verify.sh", "/lib/dlp-unread.sh\" 2>/dev/null; then dlp_unread_told\n", "/lib/dlp-unread.sh\" 2>/dev/null; then :\n")')" \
+	"verify.sh does not say what the doors do"
+
+run_case "dlp-unread: security-tests.sh passes without the library" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("security-tests.sh", "else bad \"what the gateways do with files", "else note \"what the gateways do with files")')" \
+	"security-tests.sh does not say what the doors do"
+
+run_case "dlp-unread: a launcher leaves the library off the node" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", " lib/browser-seccomp.sh lib/dlp-unread.sh |", " lib/browser-seccomp.sh |")')" \
+	"so they measure nothing about such files"
 
 run_case "dlp-unread: the library is gone (measured nothing)" fail \
 	'./scripts/dlp-unread-reaches-every-door.sh' \
@@ -3968,7 +3998,7 @@ run_case "broker-blocks-raw-secrets: the broker cannot reach wardryx" fail \
 
 run_case "broker-blocks-raw-secrets: the broker image cannot be pulled" fail \
 	'./scripts/broker-blocks-raw-secrets.sh' \
-	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba89ed6cca5a86d43273d8d87c9e4aacc48fc5f7130b1267de85f2bc5f2\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
+	"$(py 'edit("manifests/52-tokenfuse-mcp-broker.yaml", "          image: ghcr.io/taipanbox/tokenfuse:v1.43.1@sha256:aa33ff7c7392bd198f982575875732ceacdf0faef765b68d47e5c72c5135bb95\n", "          image: ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag\n")')" \
 	"could not pull ghcr.io/taipanbox/tokenfuse:v0.0.0-gate-no-such-tag"
 
 run_case "broker-blocks-raw-secrets: no broker left to judge" fail \
@@ -4855,7 +4885,7 @@ run_case "tokenfuse-door-origins: the gateway is left on tokenfuse v1.22.0" fail
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the control plane digest is not the release pin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "6250cf99035cc4ff273b617db4bf4eef4399d6ec99bc12b431d284ce4d724923", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "764a15ca4391ea642176951da30713d41359cde80d79d234c0a8c13bda3d929f", "3f3b9831ec1c222d776ebfbf706e207a098aff80e550494f4c78b52c1784ed8e")')" \
 	"is not the release pin"
 run_case "tokenfuse-door-origins: the gateway's list names the broker's origin" fail \
 	'./scripts/tokenfuse-door-origins.sh' \
@@ -5013,7 +5043,7 @@ d = json.load(open("images/console-engines.json")); d["lag"]["wardryx"] = "an ol
 	"the entry is stale"
 run_case "console-engines: the manifests name two tokenfuse digests" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
-	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.43.0@sha256:c6790ba8", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
+	"$(py 'edit("manifests/10-planes.yaml", "ghcr.io/taipanbox/tokenfuse:v1.43.1@sha256:aa33ff7c", "ghcr.io/taipanbox/tokenfuse:v1.33.0@sha256:16495657")')" \
 	"name 2 references for ghcr.io/taipanbox/tokenfuse"
 run_case "console-engines: one console reference moves alone" fail \
 	'GATE_OFFLINE=1 ./scripts/console-engines-are-the-stacks.sh' \
@@ -7821,7 +7851,7 @@ run_case "vouchryx-issuer: a line break in VOUCHRYX_PEER_AGENTS is accepted agai
 	"between its pairs: accepted"
 run_case "vouchryx-issuer: deploy-aws.sh copies verify.sh without the library it reads" fail \
 	"$VXF" \
-	"$(py 'edit("cloud/aws/deploy-aws.sh", "verify.sh security-tests.sh lib/vouchryx-federation.sh lib/browser-seccomp.sh |", "verify.sh security-tests.sh |")')" \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "verify.sh security-tests.sh lib/vouchryx-federation.sh lib/browser-seccomp.sh lib/dlp-unread.sh |", "verify.sh security-tests.sh |")')" \
 	"cloud/aws/deploy-aws.sh: copies verify.sh to the first node without lib/vouchryx-federation.sh"
 run_case "vouchryx-issuer: verify.sh passes quietly when the library is not beside it" fail \
 	"$VXF" \

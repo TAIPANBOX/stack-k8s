@@ -17,6 +17,9 @@
 #   C. the words: pictures, refuse and note, exactly. Any other is refused, by name of the flag and with the three words.
 #   D. every deploy path takes --dlp-unread, checks it and settles it once before its first apply and once after the
 #      Bedrock door.
+#   E. verify.sh and security-tests.sh say what each door does with such a file, and name the door that lets it go on: a
+#      note, because the operator chose it, and a failure for a word tokenfuse does not start on, for a cluster that does not
+#      answer and for no door at all. Each launcher puts the library beside them on the node.
 #
 # It refuses to report OK when it measured nothing: no door, no library, no deploy path.
 #
@@ -197,6 +200,60 @@ for path in sorted(pathlib.Path(".").rglob("*.sh")):
 if not paths:
     bad.append("no deploy path applies the manifests, so this measured NOTHING about --dlp-unread")
 
+# --- E
+TOLD = """
+NS=agent-stack
+ok() { printf 'ok: %s\\n' "$*"; }; note() { printf 'note: %s\\n' "$*"; }; bad() { printf 'bad: %s\\n' "$*"; }
+kc() { k_ "-n agent-stack get deployment $3 $*"; }
+dlp_unread_told
+"""
+
+
+def told(on, **env):
+    rc, out, calls, _ = run(TOLD, "", on, **env)
+    return rc, out, calls
+
+
+lines = lambda out, d: [l for l in out.split("\n") if re.search(rf"(?<![\w-]){re.escape(d)}(?![\w-])", l)]
+for d in doors:
+    rc, out, calls = told({**every(""), d: "note"})
+    mine = lines(out, d)
+    if rc or len(mine) != 1 or not mine[0].startswith("note: ") or "TOKENFUSE_DLP_UNREAD=note" not in mine[0]:
+        bad.append(f"{d} lets files no scanner reads go on, and the checks do not name it: {out.strip()[:200]}")
+    if any(not l.startswith("ok: ") for o in doors if o != d for l in lines(out, o)) or len(out.strip().split("\n")) != len(doors):
+        bad.append(f"only {d} lets files go on, and the checks say so of another door: {out.strip()[:200]}")
+    if "set env" in calls:
+        bad.append("the checks change the cluster")
+    rc, out, _ = told({**every(""), d: "no-such-word"})
+    if rc or [l for l in lines(out, d) if not l.startswith("bad: ")] or not lines(out, d) or "no-such-word" in out:
+        bad.append(f"{d} has a word tokenfuse does not start on, and the checks pass it or print it: {out.strip()[:200]}")
+for w in ("", "pictures", "refuse"):
+    rc, out, _ = told(every(w))
+    if rc or any(not l.startswith("ok: ") for l in out.strip().split("\n")) or len(out.strip().split("\n")) != len(doors):
+        bad.append(f"every door refuses such files (word '{w}'), and the checks say something else: {out.strip()[:200]}")
+rc, out, _ = told({first: "note"})
+if rc or not lines(out, first) or any(lines(out, d) for d in rest):
+    bad.append(f"a door that is not installed is spoken of, or the one that is not: {out.strip()[:200]}")
+for when, on, env in (("the cluster does not answer", every("note"), {"DOWN": "1"}), ("there is no gateway", {}, {})):
+    rc, out, _ = told(on, **env)
+    if rc or "bad: " not in out or "ok: " in out:
+        bad.append(f"{when}, and the checks do not fail: {out.strip()[:200]}")
+for path in ("verify.sh", "security-tests.sh"):
+    s = "\n".join(l for l in open(path).read().split("\n") if not l.lstrip().startswith("#"))
+    if not re.search(r'(?m)^if \. "\$\(dirname "\$\{BASH_SOURCE\[0\]:-\$0\}"\)/lib/dlp-unread\.sh" 2>/dev/null; then dlp_unread_told\nelse bad ".*measured NOTHING.*"; fi$', s):
+        bad.append(f"{path} does not say what the doors do with a file no scanner reads, or passes without {LIB}")
+sent = 0
+for path in sorted(pathlib.Path(".").rglob("deploy*.sh")):
+    if ".claude" in path.parts or path.parts[0] in ("scripts", "evidence"):
+        continue
+    for line in path.read_text().split("\n"):
+        if re.match(r'\s*tar -cz .* verify\.sh security-tests\.sh ', line):
+            sent += 1
+            if f" {LIB} " not in line:
+                bad.append(f"{path} puts the checks on the node without {LIB}, so they measure nothing about such files")
+if sent != paths:
+    bad.append(f"{paths} deploy path(s), and {sent} put the checks on a node")
+
 bad = list(dict.fromkeys(bad))
 for b in bad:
     print("FAIL: " + b)
@@ -204,5 +261,5 @@ if bad:
     print(f"{len(bad)} problem(s). See CLAUDE.md invariant 118.")
     sys.exit(1)
 print(f"OK: {', '.join(sorted(doors))} take one word for the files no scanner reads, tokenfuse's default until --dlp-unread gives it, kept without the flag; "
-      f"{paths} deploy path(s) check it first and set it before and after the apply.")
+      f"{paths} deploy path(s) check it first and set it before and after the apply; verify.sh and security-tests.sh name the door that lets them go on.")
 PY

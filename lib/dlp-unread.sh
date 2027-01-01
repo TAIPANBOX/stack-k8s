@@ -16,7 +16,10 @@
 #                            be kept stops the run here, with nothing applied.
 # dlp_unread_settle after    after the Bedrock door: a door this run made gets the word too, and the run says what holds.
 #
-# The callers define die, say and k_ (kubectl, local or on the node). (gate: scripts/dlp-unread-reaches-every-door.sh)
+# dlp_unread_told            for verify.sh and security-tests.sh, which define kc, ok, note and bad: what each door does, and
+#                            by name the one that lets such files go on. Changes nothing.
+#
+# The launchers define die, say and k_ (kubectl, local or on the node). (gate: scripts/dlp-unread-reaches-every-door.sh)
 
 DLU_NS=agent-stack
 # The first gateway leads: a door with no word is given its word.
@@ -59,4 +62,20 @@ dlp_unread_settle() { # before|after
     *)      said="are refused, pictures go on (--dlp-unread note lets files go on)" ;;
   esac
   say "files no scanner reads, such as PDFs: $said${kept:+; kept from an earlier run}"
+}
+
+dlp_unread_told() {
+  local door said seen=0
+  for door in $DLU_DOORS; do
+    said="$(kc get deployment "$door" --ignore-not-found -o jsonpath='{.metadata.name}|{.spec.template.spec.containers[?(@.name=="gateway")].env[?(@.name=="TOKENFUSE_DLP_UNREAD")].value}' 2>/dev/null)" \
+      || { bad "$door: the cluster did not say what it does with files no scanner reads"; seen=1; continue; }
+    case "$said" in "$door|"*) seen=1 ;; *) continue ;; esac
+    case "${said#*|}" in
+      note) note "$door lets files no scanner reads go on, such as PDFs and archives (TOKENFUSE_DLP_UNREAD=note): each answer says so, and --dlp-unread pictures refuses them" ;;
+      refuse) ok "$door refuses files no scanner reads, pictures too" ;;
+      ''|pictures) ok "$door refuses files no scanner reads, such as PDFs; pictures go on with a note" ;;
+      *) bad "$door has a TOKENFUSE_DLP_UNREAD that is not pictures, refuse or note, and tokenfuse does not start on it. Deploy with --dlp-unread and one of them" ;;
+    esac
+  done
+  [ "$seen" = 1 ] || bad "there is no gateway in $NS, so nothing says what happens to files no scanner reads"
 }
