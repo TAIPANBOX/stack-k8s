@@ -611,6 +611,11 @@ set -- $gw_env
 [ "${4:-unset}" != "unset" ] && ok "the gateway has a real upstream ($4)" \
   || bad "TOKENFUSE_UPSTREAM is unset: the gateway answers from a stub and meters invented tokens (GOTCHAS 22)"
 
+head_ "11a. a file no scanner reads is not let through without a word"
+# An operator may choose it (CLAUDE.md invariant 118), so it is a note and names the door.
+if . "$(dirname "${BASH_SOURCE[0]:-$0}")/lib/dlp-unread.sh" 2>/dev/null; then dlp_unread_told
+else bad "what the gateways do with files no scanner reads is measured NOTHING: lib/dlp-unread.sh is not beside security-tests.sh"; fi
+
 head_ "11b. the policy plane has actually decided something"
 # 11 reads four environment variables and passes when they are set correctly.
 # That is worth checking and it is not the same question as whether a verdict

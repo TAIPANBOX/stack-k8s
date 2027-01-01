@@ -364,6 +364,11 @@ print('withkey', code(GATEWAY, os.environ.get('TOKENFUSE_GATEWAY_ADMIN_KEY', '')
     || bad "gateway did not serve /v1/runs with the admin key: got '$withkey_code', expected 200"
 fi
 
+head_ "files no scanner reads"
+# One line a door (CLAUDE.md invariant 118); the launchers copy lib/ beside this file.
+if . "$(dirname "${BASH_SOURCE[0]:-$0}")/lib/dlp-unread.sh" 2>/dev/null; then dlp_unread_told
+else bad "what the gateways do with files no scanner reads is measured NOTHING: lib/dlp-unread.sh is not beside verify.sh"; fi
+
 head_ "client keys and the identity map"
 # identity/up.sh writes the gateway's client keys into the Secret
 # gateway-client-keys and its identity map into the ConfigMap

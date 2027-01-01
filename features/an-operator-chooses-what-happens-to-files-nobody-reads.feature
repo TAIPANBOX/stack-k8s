@@ -38,3 +38,15 @@ Feature: an operator chooses what happens to files nobody reads
     When the deploy runs without the flag
     Then it stops before it applies anything and asks for the flag
     # -> gates-have-teeth.sh "dlp-unread: two doors that disagree go on"
+
+  Scenario: the checks name the door that lets such files go on
+    Given a cluster with TOKENFUSE_DLP_UNREAD=note on one gateway and not on the other
+    When verify.sh or security-tests.sh runs
+    Then it names that gateway and says that files no scanner reads go on there, as a note and not as a failure
+    And a word tokenfuse does not start on, and a cluster that does not answer, are failures
+    # -> gates-have-teeth.sh "dlp-unread: a door that lets files go on is not named"
+    # -> gates-have-teeth.sh "dlp-unread: the checks pass a word tokenfuse does not start on"
+    # -> gates-have-teeth.sh "dlp-unread: the checks pass on a cluster that does not answer"
+    # -> gates-have-teeth.sh "dlp-unread: verify.sh says nothing of files no scanner reads"
+    # -> gates-have-teeth.sh "dlp-unread: security-tests.sh passes without the library"
+    # -> gates-have-teeth.sh "dlp-unread: a launcher leaves the library off the node"

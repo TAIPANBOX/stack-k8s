@@ -2955,6 +2955,36 @@ run_case "dlp-unread: the run says what holds on no door" fail \
 	"$(py 'edit("lib/dlp-unread.sh", "  [ -n \"$doors\" ] || die", "  true || die")')" \
 	"no door is there after the apply"
 
+run_case "dlp-unread: a door that lets files go on is not named" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      note) note \"$door lets files", "      note) ok \"$door lets files")')" \
+	"and the checks do not name it"
+
+run_case "dlp-unread: the checks pass a word tokenfuse does not start on" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      *) bad \"$door has", "      *) ok \"$door has")')" \
+	"and the checks pass it or print it"
+
+run_case "dlp-unread: the checks pass on a cluster that does not answer" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("lib/dlp-unread.sh", "      || \x7b bad \"$door: the cluster did not say", "      || \x7b ok \"$door: the cluster did not say")')" \
+	"and the checks do not fail"
+
+run_case "dlp-unread: verify.sh says nothing of files no scanner reads" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("verify.sh", "/lib/dlp-unread.sh\" 2>/dev/null; then dlp_unread_told\n", "/lib/dlp-unread.sh\" 2>/dev/null; then :\n")')" \
+	"verify.sh does not say what the doors do"
+
+run_case "dlp-unread: security-tests.sh passes without the library" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("security-tests.sh", "else bad \"what the gateways do with files", "else note \"what the gateways do with files")')" \
+	"security-tests.sh does not say what the doors do"
+
+run_case "dlp-unread: a launcher leaves the library off the node" fail \
+	'./scripts/dlp-unread-reaches-every-door.sh' \
+	"$(py 'edit("deploy.sh", " lib/browser-seccomp.sh lib/dlp-unread.sh |", " lib/browser-seccomp.sh |")')" \
+	"so they measure nothing about such files"
+
 run_case "dlp-unread: the library is gone (measured nothing)" fail \
 	'./scripts/dlp-unread-reaches-every-door.sh' \
 	"$(py 'import os; os.remove("lib/dlp-unread.sh")')" \
@@ -7821,7 +7851,7 @@ run_case "vouchryx-issuer: a line break in VOUCHRYX_PEER_AGENTS is accepted agai
 	"between its pairs: accepted"
 run_case "vouchryx-issuer: deploy-aws.sh copies verify.sh without the library it reads" fail \
 	"$VXF" \
-	"$(py 'edit("cloud/aws/deploy-aws.sh", "verify.sh security-tests.sh lib/vouchryx-federation.sh lib/browser-seccomp.sh |", "verify.sh security-tests.sh |")')" \
+	"$(py 'edit("cloud/aws/deploy-aws.sh", "verify.sh security-tests.sh lib/vouchryx-federation.sh lib/browser-seccomp.sh lib/dlp-unread.sh |", "verify.sh security-tests.sh |")')" \
 	"cloud/aws/deploy-aws.sh: copies verify.sh to the first node without lib/vouchryx-federation.sh"
 run_case "vouchryx-issuer: verify.sh passes quietly when the library is not beside it" fail \
 	"$VXF" \
